@@ -60,8 +60,9 @@ export function MasterSync({ enabled, canSync }: { enabled: boolean; canSync: bo
       <CardHeader title="Master dari SAP" subtitle="Supplier, part, dan vendor part dari staging SAP · ditarik manual" icon={Database} />
       <div className="space-y-4 p-5">
         <p className="text-sm text-ink-muted">
-          Hanya supplier dan part yang punya pasangan vendor part di SAP atau sudah ada di ARES. Nama, alamat, dan status ikut SAP;
-          pabrik, jadwal kirim, email, dan kemasan vendor part yang sudah ada tidak diubah. Vendor part baru memakai qty per box dari kanban SAP, lalu master part.
+          Supplier dan part mengikuti master staging SAP. Vendor part mengikuti pasangan supplier–part dan kemasan staging.
+          Data lama di luar sumber dinonaktifkan untuk order baru; riwayat transaksi tetap tersimpan.
+          Pabrik, jadwal kirim, email, dan mode penerimaan tetap dikelola di ARES.
         </p>
         {!enabled && <p className="text-sm text-warn">Penarikan data SAP belum aktif. Pratinjau tetap dapat membaca data staging.</p>}
         {canSync && (

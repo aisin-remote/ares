@@ -18,7 +18,7 @@ export function kanbanDocument(
   qr: Map<string, Buffer>,
 ): React.ReactElement<ReactPdf.DocumentProps> {
   const { Document, Page, View, Text, Image, StyleSheet } = pdf;
-  const no = nomorRevisi(data.picklistNo, data.revision);
+  const no = data.preview ? 'PREVIEW' : nomorRevisi(data.picklistNo, data.revision);
   const LINE = 0.8;
   const INK = '#111';
   // Lebar kolom terhadap kartu; bagian kiri baris tengah = 76 %, jadi dihitung ulang terhadap 76.
@@ -47,13 +47,13 @@ export function kanbanDocument(
   return (
     <Document title={`Kanban ${no}`} author="ARES" subject={`Kanban ${data.vendorName}`}>
       {pages.map((cards, page) => (
-        <Page key={page} size="A4" style={s.page}>
+        <Page key={page} size={data.preview ? [595.28, 298] : 'A4'} style={s.page}>
           {cards.map((card) => (
             <View key={card.kanbanId} style={s.card} wrap={false}>
               {/* Kepala kartu */}
               <View style={[s.row, s.header]}>
                 <View style={{ width: '33%' }}><Text style={{ fontSize: 9, fontFamily: 'Helvetica-Bold' }}>&lt;PURCHASE&gt;</Text></View>
-                <View style={{ width: '34%', alignItems: 'center' }}><Text style={s.badge}>Additional</Text></View>
+                <View style={{ width: '34%', alignItems: 'center' }}><Text style={s.badge}>{data.preview ? 'PREVIEW' : 'Additional'}</Text></View>
                 <View style={{ width: '33%', alignItems: 'flex-end' }}><Image src={AISIN_LOGO} style={s.logo} /></View>
               </View>
 
@@ -71,8 +71,8 @@ export function kanbanDocument(
                 </View>
                 <View style={[s.cell, s.last, { width: col.d }]}>
                   <Text style={s.label}>Order Sheet / Cycle</Text>
-                  <Text style={s.value}>{no}</Text>
-                  <Text style={{ fontSize: 8 }}>Cycle {data.cycle}</Text>
+                  <Text style={s.value}>{data.preview ? '-' : no}</Text>
+                  <Text style={{ fontSize: 8 }}>Cycle {data.preview ? '-' : data.cycle}</Text>
                 </View>
               </View>
 
@@ -82,11 +82,11 @@ export function kanbanDocument(
                   <View style={[s.row, { height: 42 }]}>
                     <View style={[s.cell, { width: inLeft(24) }]}>
                       <Text style={s.label}>Shipping date / time</Text>
-                      <Text style={s.value}>{tanggalJamPabrik(data.cutoffAt)}</Text>
+                      <Text style={s.value}>{data.preview ? '-' : tanggalJamPabrik(data.cutoffAt)}</Text>
                     </View>
                     <View style={[s.cell, { width: inLeft(26) }]}>
                       <Text style={s.label}>Delivery date / time</Text>
-                      <Text style={s.value}>{tanggalCetak(data.deliveryDate)} · {jamCetak(data.arrivalTime)}</Text>
+                      <Text style={s.value}>{data.preview ? '-' : `${tanggalCetak(data.deliveryDate)} · ${jamCetak(data.arrivalTime)}`}</Text>
                     </View>
                     <View style={[s.cell, s.last, { width: inLeft(26) }]}>
                       <Text style={s.label}>Supplier part no.</Text>
@@ -96,7 +96,7 @@ export function kanbanDocument(
                   <View style={{ flexDirection: 'row', height: 42 }}>
                     <View style={[s.cell, { width: inLeft(24) }]}>
                       <Text style={s.label}>DO#</Text>
-                      <Text style={s.value}>{no}</Text>
+                      <Text style={s.value}>{data.preview ? '-' : no}</Text>
                     </View>
                     <View style={[s.cell, s.last, { width: inLeft(52) }]}>
                       <Text style={s.label}>Box qty / UOM</Text>
@@ -127,7 +127,7 @@ export function kanbanDocument(
                 <View style={[s.cell, s.last, { width: col.d }]}>
                   <Text style={s.label}>Serial</Text>
                   <View style={s.fill}>
-                    <Text style={{ fontSize: 24, fontFamily: 'Helvetica-Bold', textAlign: 'right' }}>{String(card.serial).padStart(5, '0')}</Text>
+                    <Text style={{ fontSize: 24, fontFamily: 'Helvetica-Bold', textAlign: 'right' }}>{data.preview ? '-' : String(card.serial).padStart(5, '0')}</Text>
                     <Text style={[s.small, { textAlign: 'right', marginTop: 2 }]}>{card.boxType ?? ''}</Text>
                   </View>
                 </View>

@@ -18,14 +18,15 @@ import { plants } from './org';
 
 /**
  * Master supplier, part, vendor part, cutoff, libur, PO cache, dan penomoran
- * (PRD §7, F-01–F-06). Supplier dan part adalah salinan SAP; sebelum sinkron
- * tersedia diisi manual dengan nomor SAP wajib (F-01).
+ * (PRD §7, F-01–F-06). Master operasional wajib terverifikasi dari staging SAP.
+ * Baris LOCAL hanya dipertahankan untuk relasi historis.
  */
 
 export const vendors = mysqlTable(
   'TM_VENDOR',
   {
     id: pk(),
+    source: mysqlEnum('SOURCE', ['LOCAL', 'SAP']).notNull().default('LOCAL'),
     /** NULL hanya untuk hasil impor SUPPLIER LIST yang belum dipetakan ke SAP. */
     sapVendorNo: varchar('SAP_VENDOR_NO', { length: 16 }),
     plantId: fk('PLANT_ID').references(() => plants.id),
@@ -61,6 +62,7 @@ export const parts = mysqlTable(
   'TM_PARTS',
   {
     id: pk(),
+    source: mysqlEnum('SOURCE', ['LOCAL', 'SAP']).notNull().default('LOCAL'),
     sapMaterialNo: varchar('SAP_MATERIAL_NO', { length: 40 }).notNull(),
     partNo: varchar('PART_NO', { length: 64 }).notNull(),
     name: varchar('NAME', { length: 128 }).notNull(),
@@ -129,6 +131,7 @@ export const vendorParts = mysqlTable(
   'TM_VENDOR_PARTS',
   {
     id: pk(),
+    source: mysqlEnum('SOURCE', ['LOCAL', 'SAP']).notNull().default('LOCAL'),
     partId: fk('PART_ID')
       .notNull()
       .references(() => parts.id),

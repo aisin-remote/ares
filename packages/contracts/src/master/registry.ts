@@ -22,6 +22,7 @@ export interface FieldDef {
   defaultValue?: string | number | boolean;
   /** Kolom database nullable dapat dikosongkan lagi lewat formulir. */
   nullable?: boolean;
+  readOnly?: boolean;
   /**
    * Boleh diubah supplier untuk barisnya sendiri lewat portal.
    * Hanya atribut kemasan yang tercetak di kanban; qty per box tetap milik
@@ -51,11 +52,11 @@ export const ENTITY_DEFS: Record<MasterEntity, EntityDef> = {
   vendors: {
     allowCreate: false,
     key: 'vendors', label: 'Supplier', singular: 'Supplier', icon: 'Building2',
-    description: 'Pemasok, pabrik, dan pola pengiriman dari SUPPLIER LIST', searchFields: ['sapVendorNo', 'name', 'scheduleCode', 'truckStation', 'location', 'email'],
+    description: 'Supplier dari staging SAP beserta pengaturan operasional ARES', searchFields: ['sapVendorNo', 'name', 'scheduleCode', 'truckStation', 'location', 'email'],
     defaultSort: 'name', fields: [
       { name: 'plantId', label: 'Pabrik', kind: 'reference', refEntity: 'plants', required: true, inList: true },
-      { name: 'sapVendorNo', label: 'Nomor vendor SAP', kind: 'text', required: true, max: 16, inList: true },
-      { name: 'name', label: 'Nama', kind: 'text', required: true, max: 128, inList: true },
+      { name: 'sapVendorNo', label: 'Nomor vendor SAP', kind: 'text', required: true, max: 16, inList: true, readOnly: true },
+      { name: 'name', label: 'Nama', kind: 'text', required: true, max: 128, inList: true, readOnly: true },
       { name: 'scheduleCode', label: 'Kode supplier jadwal', kind: 'text', max: 64, nullable: true,
         hint: 'Nama/kode persis dari sheet SUPPLIER LIST.' },
       { name: 'deliveryDayLabel', label: 'Periode pengiriman', kind: 'text', max: 64, nullable: true, inList: true,
@@ -68,9 +69,9 @@ export const ENTITY_DEFS: Record<MasterEntity, EntityDef> = {
       { name: 'palletPerDelivery', label: 'Pallet per delivery', kind: 'text', max: 64, nullable: true },
       { name: 'loadingOperator', label: 'Operator loading', kind: 'text', max: 64, nullable: true },
       { name: 'location', label: 'Lokasi', kind: 'text', max: 64, nullable: true, inList: true },
-      { name: 'address', label: 'Alamat', kind: 'text', max: 255, nullable: true },
+      { name: 'address', label: 'Alamat', kind: 'text', max: 255, nullable: true, readOnly: true },
       { name: 'email', label: 'Email kontak', kind: 'text', max: 191, nullable: true, inList: true },
-      activeField,
+      { ...activeField, readOnly: true },
     ],
   },
   parts: {
@@ -78,11 +79,11 @@ export const ENTITY_DEFS: Record<MasterEntity, EntityDef> = {
     key: 'parts', label: 'Part', singular: 'Part', icon: 'Package',
     description: 'Material beserta nomor material SAP', searchFields: ['sapMaterialNo', 'partNo', 'name'],
     defaultSort: 'partNo', fields: [
-      { name: 'sapMaterialNo', label: 'Nomor material SAP', kind: 'text', required: true, max: 40, inList: true },
-      { name: 'partNo', label: 'Nomor part', kind: 'text', required: true, max: 64, inList: true },
-      { name: 'name', label: 'Nama', kind: 'text', required: true, max: 128, inList: true },
-      { name: 'uom', label: 'Satuan', kind: 'text', max: 16, defaultValue: 'PC', inList: true },
-      activeField,
+      { name: 'sapMaterialNo', label: 'Nomor material SAP', kind: 'text', required: true, max: 40, inList: true, readOnly: true },
+      { name: 'partNo', label: 'Nomor part', kind: 'text', required: true, max: 64, inList: true, readOnly: true },
+      { name: 'name', label: 'Nama', kind: 'text', required: true, max: 128, inList: true, readOnly: true },
+      { name: 'uom', label: 'Satuan', kind: 'text', max: 16, defaultValue: 'PC', inList: true, readOnly: true },
+      { ...activeField, readOnly: true },
     ],
   },
   vendorParts: {
@@ -90,8 +91,8 @@ export const ENTITY_DEFS: Record<MasterEntity, EntityDef> = {
     key: 'vendorParts', label: 'Vendor Part', singular: 'Vendor Part', icon: 'PackageSearch',
     description: 'Kemasan dan lokasi part untuk setiap supplier', searchFields: ['backNo', 'rack', 'boxType'],
     defaultSort: 'id', fields: [
-      { name: 'partId', label: 'Part', kind: 'reference', refEntity: 'parts', required: true, inList: true },
-      { name: 'vendorId', label: 'Supplier', kind: 'reference', refEntity: 'vendors', required: true, inList: true },
+      { name: 'partId', label: 'Part', kind: 'reference', refEntity: 'parts', required: true, inList: true, readOnly: true },
+      { name: 'vendorId', label: 'Supplier', kind: 'reference', refEntity: 'vendors', required: true, inList: true, readOnly: true },
       { name: 'usesKanban', label: 'Menggunakan kanban', kind: 'boolean', defaultValue: true, inList: true,
         hint: 'Matikan untuk part seperti ingot. Jumlah per box otomatis 1, order memakai satuan part, dan qty diterima diisi PPIC.' },
       { name: 'qtyPerBox', label: 'Jumlah per box', kind: 'number', required: true, min: 1, numeric: true, inList: true },

@@ -2,6 +2,7 @@ import 'server-only';
 import {
   getReadDb,
   MASTER_TABLES,
+  masterSourceFilter,
   and,
   asc,
   count,
@@ -81,7 +82,7 @@ export async function listMaster(
     filters.push(inArray(vendorCutoffs.vendorId, db.select({ id: vendors.id }).from(vendors)
       .where(or(like(vendors.name, `%${q}%`), like(vendors.sapVendorNo, `%${q}%`)))));
   }
-  const where = filters.length ? or(...filters) : undefined;
+  const where = and(masterSourceFilter(entity), filters.length ? or(...filters) : undefined);
   const [rows, totals] = await Promise.all([
     db
       .select(columns)
@@ -135,6 +136,7 @@ export async function getMasterOptions(
       .from(poLines)
       .innerJoin(poHeaders, eq(poLines.poId, poHeaders.id))
       .innerJoin(parts, eq(poLines.partId, parts.id))
+      .where(and(eq(poHeaders.source, 'SAP'), eq(parts.source, 'SAP')))
       .orderBy(asc(poHeaders.sapPoNo), asc(poLines.item));
     return rows.map((row) => ({
       value: row.id,
@@ -154,6 +156,7 @@ export async function getMasterOptions(
       .from(vendorParts)
       .innerJoin(vendors, eq(vendorParts.vendorId, vendors.id))
       .innerJoin(parts, eq(vendorParts.partId, parts.id))
+      .where(and(eq(vendorParts.source, 'SAP'), eq(vendors.source, 'SAP'), eq(parts.source, 'SAP')))
       .orderBy(asc(vendors.name), asc(parts.partNo));
     return rows
       .filter((row) => includeInactive || row.isActive)
@@ -178,6 +181,7 @@ export async function getMasterOptions(
   const all = (await db
     .select(columns)
     .from(table)
+    .where(masterSourceFilter(entity))
     .orderBy(asc(table[sort] ?? table.id))) as Array<Record<string, unknown> & { id: number }>;
   const rows = includeInactive ? all : all.filter((row) => row.isActive !== false);
   return rows.map((row) => {
@@ -665,11 +669,11 @@ export async function searchGlobalData(opts: {
           })
           .from(parts)
           .where(
-            or(
+            and(eq(parts.source, 'SAP'), or(
               like(parts.partNo, pattern),
               like(parts.name, pattern),
               like(parts.sapMaterialNo, pattern),
-            ),
+            )),
           )
           .orderBy(asc(parts.partNo))
           .limit(6)
@@ -683,11 +687,11 @@ export async function searchGlobalData(opts: {
           })
           .from(vendors)
           .where(
-            or(
+            and(eq(vendors.source, 'SAP'), or(
               like(vendors.name, pattern),
               like(vendors.sapVendorNo, pattern),
               like(vendors.scheduleCode, pattern),
-            ),
+            )),
           )
           .orderBy(asc(vendors.name))
           .limit(5)
@@ -1102,7 +1106,7 @@ export async function getOrderOptions() {
     db
       .select({ id: vendors.id, name: vendors.name, sapVendorNo: vendors.sapVendorNo })
       .from(vendors)
-      .where(eq(vendors.isActive, true))
+      .where(and(eq(vendors.isActive, true), eq(vendors.source, 'SAP')))
       .orderBy(asc(vendors.name)),
     db
       .select({
@@ -1126,7 +1130,7 @@ export async function getOrderOptions() {
       })
       .from(vendorParts)
       .innerJoin(parts, eq(vendorParts.partId, parts.id))
-      .where(and(eq(vendorParts.isActive, true), eq(parts.isActive, true)))
+      .where(and(eq(vendorParts.isActive, true), eq(parts.isActive, true), eq(vendorParts.source, 'SAP'), eq(parts.source, 'SAP')))
       .orderBy(asc(parts.partNo)),
     db
       .select({
@@ -1171,7 +1175,7 @@ export async function getOrderStandardOptions() {
     db
       .select({ id: vendors.id, name: vendors.name, sapVendorNo: vendors.sapVendorNo })
       .from(vendors)
-      .where(eq(vendors.isActive, true))
+      .where(and(eq(vendors.isActive, true), eq(vendors.source, 'SAP')))
       .orderBy(asc(vendors.name)),
     db
       .select({
@@ -1189,7 +1193,7 @@ export async function getOrderStandardOptions() {
       .from(vendorParts)
       .innerJoin(parts, eq(vendorParts.partId, parts.id))
       .leftJoin(orderStandards, eq(orderStandards.vendorPartId, vendorParts.id))
-      .where(and(eq(vendorParts.isActive, true), eq(parts.isActive, true)))
+      .where(and(eq(vendorParts.isActive, true), eq(parts.isActive, true), eq(vendorParts.source, 'SAP'), eq(parts.source, 'SAP')))
       .orderBy(asc(parts.partNo)),
   ]);
 
@@ -2036,7 +2040,7 @@ export async function listVendorPartsForVendor(vendorId: number) {
     })
     .from(vendorParts)
     .innerJoin(parts, eq(vendorParts.partId, parts.id))
-    .where(and(eq(vendorParts.vendorId, vendorId), eq(vendorParts.isActive, true)))
+    .where(and(eq(vendorParts.vendorId, vendorId), eq(vendorParts.isActive, true), eq(vendorParts.source, 'SAP')))
     .orderBy(asc(parts.partNo));
 }
 

@@ -145,9 +145,10 @@ Prioritas: **M** = wajib di v1, **S** = sebaiknya v1, **L** = setelah v1.
 
 | ID | Kebutuhan | Prio |
 | --- | --- | --- |
-| F-01 | Supplier dan part berasal dari staging SAP. Pembuatan manual melalui menu Supplier, Part, dan Vendor Part ditutup. | M |
+| F-01 | Supplier dan part berasal dari staging SAP. Daftar master dan pilihan hanya memuat sumber SAP yang terverifikasi. Pembuatan manual melalui menu Supplier, Part, dan Vendor Part ditutup; seed/Excel tidak membuat identitas master. Data lama di luar staging dinonaktifkan untuk order baru, ID dan riwayat tetap tersimpan. | M |
 | F-02 | Vendor part berasal dari staging SAP dan menyimpan pengaturan penerimaan, kemasan, serta PO item default ARES. | M |
-| F-02a | Menu Create Kanban untuk Admin membaca supplier, part, lokasi, dan master kanban dari staging. Admin hanya mengisi qty per kanban. Simpan memperbarui qty master yang ada atau membuat master supplier baru di staging, lalu menyelaraskan kemasan vendor part ARES. | M |
+| F-02a | Menu Create Kanban untuk Admin membaca supplier, part, lokasi, dan master kanban dari staging. Admin mengisi qty per kanban dan wajib melengkapi back number maksimal 6 karakter bila TM_KANBAN.CHR_BACK_NO kosong atau master kanban belum dibuat, meskipun master part sudah memiliki back number. Qty dan back number tetap dapat diedit ulang setelah disimpan. Simpan memperbarui kedua nilai pada master yang ada atau membuat master supplier baru di staging, lalu menyelaraskan kemasan vendor part ARES. Perubahan dari form lama ditolak bila nilai sumber sudah berubah. | M |
+| F-02b | Preview Kanban pada halaman edit memakai template PDF supplier dan isian qty/back number saat ini. Modal menampilkan seluruh kartu dengan mode fit-page tanpa tombol unduh; preview tidak menyimpan master, membuat serial/order, atau mengubah status unduhan supplier. QR diberi prefix PREVIEW dan tidak dapat dipakai untuk receiving. | M |
 | F-03 | Data BOM dipakai untuk menghitung konsumsi hasil produksi; menu BOM di ARES dihilangkan. | M |
 | F-04 | Setting cutoff per supplier: satu jadwal per supplier berisi hari cutoff (tanpa jam), lead time ke tanggal kirim, dan jam kedatangan | M |
 | F-05 | Kalender hari libur dan aturan geser: cutoff jatuh di libur → maju ke hari kerja sebelumnya atau mundur ke sesudahnya (pilihan per supplier) | M |
@@ -225,7 +226,7 @@ Prioritas: **M** = wajib di v1, **S** = sebaiknya v1, **L** = setelah v1.
 
 | ID | Kebutuhan | Prio |
 | --- | --- | --- |
-| F-44 | Tarik PO bulanan dari SAP (nomor PO, item, qty) ke cache ARES tiap tanggal tarik yang diatur Admin/PPIC (default 24), untuk order bulan berikutnya: PO yang dibuat SAP bulan M berlaku bulan M+1; tombol tarik manual tetap ada. Order Sheet memakai PO bulan tanggal kirimnya; sisa per item = qty PO − pesanan ARES yang tidak batal (F-19) | M |
+| F-44 | Tarik PO bulanan dari SAP (nomor PO, item, qty) ke cache ARES tiap tanggal tarik yang diatur Admin/PPIC (default 24), untuk order bulan berikutnya: PO yang dibuat SAP bulan M berlaku bulan M+1. Menu PO Supplier memakai satu pilihan bulan untuk daftar dan tombol Tarik PO dari SAP. Pratinjau serta jadwal otomatis berada di Opsi lainnya; rincian hasil penarikan dibuka sesuai kebutuhan. Order Sheet memakai PO bulan tanggal kirimnya; sisa per item = qty PO − pesanan ARES yang tidak batal (F-19) | M |
 | F-45 | Outbox GR: satu baris per receipt, status `PENDING/PROCESSING/STAGED/POSTED/FAILED/HELD`, percobaan, jadwal retry, error, nomor dokumen SAP | M |
 | F-46 | Layar error posting: daftar `FAILED`, detail pesan, kirim ulang, tahan | M |
 | F-47 | Kunci idempoten lintas sistem (nomor receipt) agar kirim ulang tidak dobel | M |

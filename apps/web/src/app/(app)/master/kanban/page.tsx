@@ -32,7 +32,7 @@ export default async function KanbanMasterPage({
   return (
     <>
       <PageHeader crumbs={[{ label: 'Master Data' }, { label: 'Create Kanban' }]}
-        title="Create Kanban" description="Isi qty per kanban. Data supplier, part, dan lokasi berasal dari staging SAP."
+        title="Create Kanban" description="Atur qty per kanban dan back number. Keduanya dapat diedit kembali. Data lainnya berasal dari staging SAP."
         actions={<form action="/master/kanban" className="relative">
           <Search aria-hidden className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
           <input name="q" type="search" defaultValue={query} key={query} aria-label="Cari supplier, part, atau back number"
@@ -47,7 +47,7 @@ export default async function KanbanMasterPage({
           <QrCode aria-hidden className="size-5 text-ink-muted" />
           <h2 className="font-semibold">{result.total.toLocaleString('id-ID')} data kanban supplier</h2>
         </div>
-        <SapKanbanTable key={`${query}-${result.page}`} rows={result.rows} />
+        <SapKanbanTable rows={result.rows} query={query} page={result.page} />
       </Card>}
       {result && result.totalPages > 1 && <nav aria-label="Halaman master kanban" className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm">
         <p className="text-ink-muted">Halaman {result.page} dari {result.totalPages}</p>

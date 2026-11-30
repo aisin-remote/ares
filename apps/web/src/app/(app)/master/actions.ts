@@ -39,6 +39,7 @@ export async function saveMasterAction(_state: FormState, formData: FormData): P
 
   const body: Record<string, unknown> = {};
   for (const field of getEntityDef(rawEntity).fields) {
+    if (field.readOnly) continue;
     if (field.kind === 'boolean') body[field.name] = formData.has(field.name);
     else {
       const value = String(formData.get(field.name) ?? '');

@@ -16,6 +16,7 @@
   --color-canvas: #e6e0d8;
   --color-shell: #ffffff;
   --color-surface: #f7f6f3;
+  --color-field: var(--color-surface);
   --color-card: #ffffff;
 
   --color-line: #ebeae5;
@@ -36,6 +37,7 @@
 
   --radius-card: 1.5rem;
   --radius-panel: 2rem;
+  --radius-input: 1rem;
 
   --shadow-card: 0 1px 2px rgb(22 22 15 / 0.04);
   --shadow-lift: 0 8px 24px -8px rgb(22 22 15 / 0.12);

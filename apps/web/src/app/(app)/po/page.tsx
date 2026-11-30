@@ -2,13 +2,16 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Building2 } from 'lucide-react';
 import { sapPoMonth } from '@ares/domain';
+import type { PoSyncStatus } from '@ares/contracts';
+import { apiFetch } from '@/lib/api';
 import { requirePermission } from '@/lib/session';
 import { getPoOverview } from '@/lib/queries';
 import { PageHeader } from '@/components/ui/page-header';
-import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { Card, CardHeader } from '@/components/ui/card';
 import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
 import { ClickableRow } from '@/components/ui/clickable-row';
 import { waktu } from '@/components/picklist/status';
+import { PoSync } from '@/components/po/po-sync';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +29,10 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
   const params = await searchParams;
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month ?? '') ? params.month! : sapPoMonth();
   const status = params.status && STATUS[params.status] ? params.status : 'ALL';
-  const { suppliers, items } = await getPoOverview(month);
+  const [{ suppliers }, poStatus] = await Promise.all([
+    getPoOverview(month),
+    apiFetch<PoSyncStatus>(`/sap/po/status?month=${month}`),
+  ]);
 
   const ready = suppliers.filter((s) => s.itemCount > 0);
   // Yang sudah punya PO di atas; urutan nama dari query tetap terjaga (sort stabil).
@@ -38,54 +44,29 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
     for (const [key, value] of Object.entries({ ...params, month, ...overrides })) if (value) query.set(key, value);
     return `/po?${query}`;
   };
-  const inputClass = 'h-11 rounded-2xl border border-line bg-surface px-3 text-[14px] text-ink outline-none focus:border-line-strong';
 
   return (
     <>
       <PageHeader
         crumbs={[{ label: 'PO Supplier' }]}
         title="PO Supplier"
-        description="Supplier yang sudah punya PO pada bulan berlaku, beserta qty dan sisa yang masih bisa dipesan"
+        description="Pilih bulan untuk melihat PO supplier dan sisa qty yang bisa dipesan."
       />
 
-      <Card className="mb-5">
-        <CardBody>
-          <form action="/po" method="get" className="flex flex-wrap items-end gap-4">
-            <label className="grid gap-2 text-[12px] font-semibold text-ink-muted">Bulan berlaku PO
-              <input type="month" name="month" defaultValue={month} required className={inputClass} />
-            </label>
-            {status !== 'ALL' ? <input type="hidden" name="status" value={status} /> : null}
-            <button className="h-11 rounded-full bg-accent px-5 text-sm font-semibold text-white">Tampilkan</button>
-          </form>
-          <p className="mt-3 text-xs text-ink-muted">
-            PO yang dibuat SAP di satu bulan berlaku untuk order bulan berikutnya, dan Order Sheet memakai PO bulan tanggal kirimnya.
-            Sisa = qty PO − pesanan ARES yang tidak dibatalkan. Tarik PO diatur di <Link href="/sap" className="font-semibold text-ink hover:underline">Integrasi SAP</Link>.
-          </p>
-        </CardBody>
-      </Card>
-
-      <div className="mb-5 grid gap-4 sm:grid-cols-3 a-rise">
-        {[
-          { label: 'Supplier aktif', value: number(suppliers.length), hint: `Bulan berlaku ${month}` },
-          { label: 'Sudah ada PO', value: number(ready.length), hint: `${number(items.length)} item PO` },
-          { label: 'Belum ada PO', value: number(suppliers.length - ready.length), hint: 'Belum bisa diorder untuk kirim bulan ini' },
-        ].map((metric) => (
-          <Card key={metric.label} className="p-5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{metric.label}</p>
-            <p className="mt-3 text-[30px] font-extrabold tabular-nums tracking-tight">{metric.value}</p>
-            <p className="mt-2 text-xs leading-5 text-ink-muted">{metric.hint}</p>
-          </Card>
-        ))}
-      </div>
+      <PoSync key={month} status={poStatus} supplierFilter={status}
+        canSync={user.permissions.includes('sap.po.sync')}
+        canSchedule={user.permissions.includes('setting.write')} />
 
       <Card>
-        <CardHeader icon={Building2} title="Status PO per supplier" subtitle={`${shown.length} supplier ditampilkan · klik baris untuk melihat item PO`} />
+        <CardHeader icon={Building2} title="Daftar supplier"
+          subtitle={`${suppliers.length} supplier · ${ready.length} sudah ada PO · ${suppliers.length - ready.length} belum ada PO`} />
         <div className="flex flex-wrap gap-2 border-t border-line px-5 py-3">
           {Object.entries(STATUS).map(([value, label]) => (
             <Link key={value} href={href({ status: value === 'ALL' ? undefined : value })}
               className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${status === value ? 'border-ink text-ink' : 'border-line text-ink-muted hover:border-ink'}`}>{label}</Link>
           ))}
         </div>
+        <p className="px-5 pb-3 text-xs text-ink-soft">Klik supplier yang sudah ada PO untuk melihat rincian. Sisa qty sudah dikurangi pesanan ARES yang tidak dibatalkan.</p>
         <Table scroll>
           <thead><tr>
             <Th sticky="left">Supplier</Th><Th>Status</Th><Th>Nomor PO</Th><Th align="right">Item</Th>

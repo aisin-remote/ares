@@ -57,7 +57,8 @@ export function MasterTable({
   const listFields = def.fields.filter((f) =>
     listFieldNames ? listFieldNames.includes(f.name) : f.inList,
   );
-  const canToggleActive = def.fields.some((f) => f.name === 'isActive');
+  const canToggleActive = def.fields.some((f) => f.name === 'isActive' && !f.readOnly);
+  const canEdit = def.fields.some((f) => !f.readOnly);
 
   function openCreate() {
     if (def.allowCreate === false) return;
@@ -207,7 +208,7 @@ export function MasterTable({
                         // sama sekali — aksi yang hanya muncul saat hover
                         // menjadi mustahil ditemukan.
                         <>
-                          <button
+                          {canEdit && <button
                             type="button"
                             onClick={() => openEdit(row)}
                             aria-label={`Ubah ${entity === 'vendorCutoffs' ? `cutoff ${refLabels.vendorId?.[String(row.vendorId)] ?? row.vendorId}` : String(row.sapVendorNo ?? row.partNo ?? row.npk ?? row.id)}`}
@@ -215,7 +216,7 @@ export function MasterTable({
                           >
                             <Pencil className="size-4" strokeWidth={1.8} aria-hidden />
                             {entity === 'vendorCutoffs' ? 'Ubah' : null}
-                          </button>
+                          </button>}
                           {canToggleActive ? (
                             <button
                               type="button"

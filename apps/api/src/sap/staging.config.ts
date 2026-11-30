@@ -22,7 +22,7 @@ export const stagingEnvSchema = z.object({
   STAGING_ENCRYPT: flag(false),
   STAGING_TRUST_CERT: flag(true),
   STAGING_PUSH_ENABLED: flag(false),
-  STAGING_PULL_ENABLED: flag(false),
+  STAGING_PULL_ENABLED: flag(true),
 });
 
 export function readStagingConfig(env: NodeJS.ProcessEnv = process.env) {

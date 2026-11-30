@@ -162,6 +162,14 @@ export function MasterForm({
                 ) : null}
 
                 {def.fields.map((field) => {
+                  if (field.readOnly) {
+                    const value = row?.[field.name];
+                    const label = field.kind === 'reference' ? options[field.refEntity ?? '']?.find((option) => option.value === value)?.label
+                      : field.kind === 'boolean' ? value ? 'Aktif' : 'Nonaktif' : value;
+                    return <div key={field.name} className="space-y-1 text-sm">
+                      <p className="text-ink-muted">{field.label}</p><p className="font-semibold">{String(label ?? value ?? '—')}</p>
+                    </div>;
+                  }
                   if (entity === 'vendorParts' && usesKanban === 'false' &&
                     (field.name === 'qtyPerBox' || field.name === 'backNo')) {
                     return <input key={field.name} type="hidden" name={field.name}

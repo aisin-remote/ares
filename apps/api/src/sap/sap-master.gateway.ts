@@ -29,7 +29,7 @@ export class SapMasterGateway {
         FROM dbo.TM_VENDOR_PARTS`),
       query<SapKanbanRow>(`SELECT TOP (${LIMIT + 1}) CHR_PART_NO AS material, CHR_WC_VENDOR AS wcVendor,
         CHR_BACK_NO AS backNo, CHR_BOX_TYPE AS boxType, INT_QTY_PER_BOX AS qtyPerBox, CHR_RAKNO AS rack,
-        CHR_FLAG_DELETE AS deleted FROM dbo.TM_KANBAN`),
+        CHR_FLAG_DELETE AS deleted FROM dbo.TM_KANBAN WHERE CHR_KANBAN_TYPE = 'S'`),
     ]);
     return { vendors, parts, vendorParts, kanbans };
   }

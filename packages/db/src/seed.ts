@@ -87,7 +87,6 @@ async function main() {
       ...row,
       plantId: plantId(row.plantCode),
     })),
-    plantId('UNIT'),
   );
   await syncSupplierCutoffTemplates(ALL_SUPPLIERS, supplierIds);
 
@@ -265,27 +264,17 @@ async function main() {
   // ── Master contoh (F-01, F-02, F-04) ────────────────────────────────────
   // Demo selalu opt-in agar seed produksi tidak menyisipkan master/PO contoh.
   if (process.env.SEED_DEMO === 'on') {
-    await seedMasterContoh(plant.id);
     const internalPassword =
       process.env.DEMO_INTERNAL_PASSWORD?.trim() ||
       (process.env.NODE_ENV === 'production' ? '' : 'user123');
-    const supplierPassword =
-      process.env.DEMO_SUPPLIER_PASSWORD?.trim() ||
-      (process.env.NODE_ENV === 'production' ? '' : 'supplier123');
     if (
       process.env.NODE_ENV === 'production' &&
       (internalPassword.length < 15 || bcryptByteLength(internalPassword) > 72)
     )
       throw new Error('seed: DEMO_INTERNAL_PASSWORD wajib 15–72 byte untuk demo produksi');
-    if (
-      process.env.NODE_ENV === 'production' &&
-      (supplierPassword.length < 15 || bcryptByteLength(supplierPassword) > 72)
-    )
-      throw new Error('seed: DEMO_SUPPLIER_PASSWORD wajib 15–72 byte untuk demo produksi');
     const rounds = Number(process.env.BCRYPT_ROUNDS ?? 12);
     await seedAkunInternal(plant.id, roleId, await bcrypt.hash(internalPassword, rounds));
-    await seedAkunSupplier(roleId('supplier'), await bcrypt.hash(supplierPassword, rounds));
-    await seedFlowContoh(plant.id);
+    console.log('[seed]   master, PO, akun supplier, dan transaksi demo dilewati: sumber master wajib staging SAP');
   } else {
     console.log('[seed]   data demo dilewati (aktifkan dengan SEED_DEMO=on)');
   }
@@ -1399,21 +1388,14 @@ async function syncDeliverySchedules(
 type SupplierSeedRow = (typeof ALL_SUPPLIERS)[number] & { plantId: number };
 
 /**
- * Workbook supplier adalah sumber master operasional. SUPPLIER LIST lama tidak
- * memuat nomor SAP, sedangkan daftar ELECTRIC membawa kode 7D yang langsung
- * dipakai dan diaktifkan. Sinkron ulang hanya menimpa kolom milik workbook.
+ * Workbook hanya melengkapi pengaturan pengiriman supplier yang sudah
+ * terverifikasi dari staging; tidak membuat atau mengganti identitas master.
  */
 async function syncSupplierListVendors(
   values: readonly SupplierSeedRow[],
-  legacyUnitPlantId: number,
 ): Promise<Map<string, number>> {
   const db = getDb();
-  let existing = await db.select().from(vendors);
-  const withoutPlant = existing.filter((row) => row.plantId === null);
-  for (const row of withoutPlant) {
-    await db.update(vendors).set({ plantId: legacyUnitPlantId }).where(eq(vendors.id, row.id));
-  }
-  if (withoutPlant.length > 0) existing = await db.select().from(vendors);
+  const existing = await db.select().from(vendors).where(eq(vendors.source, 'SAP'));
 
   const bySource = new Map(
     existing.filter((row) => row.sourceKey).map((row) => [row.sourceKey!, row]),
@@ -1422,12 +1404,10 @@ async function syncSupplierListVendors(
     existing.map((row) => [`${row.plantId}\u0000${row.name.trim().toUpperCase()}`, row]),
   );
   const ids = new Map<string, number>();
-  let inserted = 0;
 
   for (const row of values) {
     const sourceValues = {
       plantId: row.plantId,
-      name: row.name,
       scheduleCode: row.scheduleCode,
       truckStation: row.truckStation,
       deliveryCycle: row.deliveryCycle,
@@ -1441,6 +1421,7 @@ async function syncSupplierListVendors(
     };
     const authoritativeSapNo = 'sapVendorNo' in row ? row.sapVendorNo : undefined;
     const matched =
+      (authoritativeSapNo ? existing.find((vendor) => vendor.sapVendorNo === authoritativeSapNo) : undefined) ??
       bySource.get(row.sourceKey) ??
       byPlantName.get(`${row.plantId}\u0000${row.name.trim().toUpperCase()}`);
     if (matched) {
@@ -1448,26 +1429,13 @@ async function syncSupplierListVendors(
         .update(vendors)
         .set({
           ...sourceValues,
-          ...(authoritativeSapNo ? { sapVendorNo: authoritativeSapNo, isActive: true } : {}),
         })
         .where(eq(vendors.id, matched.id));
       ids.set(row.sourceKey, matched.id);
       continue;
     }
-    const id = (
-      await db
-        .insert(vendors)
-        .values({
-          ...sourceValues,
-          sapVendorNo: authoritativeSapNo ?? null,
-          isActive: Boolean(authoritativeSapNo),
-        })
-        .$returningId()
-    )[0]!.id;
-    ids.set(row.sourceKey, id);
-    inserted += 1;
   }
-  console.log(`[seed]   ${values.length} supplier workbook disinkronkan (${inserted} baru)`);
+  console.log(`[seed]   pengaturan workbook dipetakan ke ${ids.size} supplier staging; tidak membuat master supplier`);
   return ids;
 }
 
@@ -1508,7 +1476,7 @@ async function syncSupplierCutoffTemplates(
   let scheduled = 0;
   for (const row of values) {
     const vendorId = supplierIds.get(row.sourceKey);
-    if (!vendorId) throw new Error(`seed: supplier ${row.sourceKey} tidak ditemukan`);
+    if (!vendorId) continue;
     const cutoffs = byVendor.get(vendorId) ?? [];
 
     // Workbook ELECTRIC menyediakan hari cutoff, jam shipping/cutoff, dan jam

@@ -14,6 +14,7 @@ import {
   desc,
   eq,
   getMasterTable,
+  masterSourceFilter,
   inArray,
   like,
   or,
@@ -150,7 +151,7 @@ export class MasterService {
   async list(entity: MasterEntity, params: ListParams, actor: MasterActor) {
     await this.assertReadPermission(entity, actor);
     const table = this.table(entity);
-    const where = this.searchCondition(entity, params.q);
+    const where = and(masterSourceFilter(entity), this.searchCondition(entity, params.q));
     const [rows, totals] = await Promise.all([
       this.db
         .select()
@@ -176,7 +177,7 @@ export class MasterService {
   async get(entity: MasterEntity, id: number, actor?: MasterActor) {
     if (actor) await this.assertReadPermission(entity, actor);
     const table = this.table(entity);
-    const [row] = await this.db.select().from(table).where(eq(table.id, id)).limit(1);
+    const [row] = await this.db.select().from(table).where(and(eq(table.id, id), masterSourceFilter(entity))).limit(1);
     if (!row)
       throw new NotFoundException(`${getEntityDef(entity).singular} tidak ditemukan`);
     return publicRow(entity, row as Row);
@@ -206,6 +207,7 @@ export class MasterService {
         .from(poLines)
         .innerJoin(poHeaders, eq(poLines.poId, poHeaders.id))
         .innerJoin(parts, eq(poLines.partId, parts.id))
+        .where(and(eq(poHeaders.source, 'SAP'), eq(parts.source, 'SAP')))
         .orderBy(asc(poHeaders.sapPoNo), asc(poLines.item));
       return rows.map((row) => ({
         value: row.id,
@@ -224,7 +226,7 @@ export class MasterService {
         .from(vendorParts)
         .innerJoin(vendors, eq(vendorParts.vendorId, vendors.id))
         .innerJoin(parts, eq(vendorParts.partId, parts.id))
-        .where(eq(vendorParts.isActive, true))
+        .where(and(eq(vendorParts.isActive, true), eq(vendorParts.source, 'SAP'), eq(vendors.source, 'SAP'), eq(parts.source, 'SAP')))
         .orderBy(asc(vendors.name), asc(parts.partNo));
       return rows.map((row) => ({
         value: row.id,
@@ -240,9 +242,8 @@ export class MasterService {
       .select()
       .from(table)
       .where(
-        getEntityDef(entity).fields.some((field) => field.name === 'isActive')
-          ? eq(table.isActive, true)
-          : undefined,
+        and(masterSourceFilter(entity), getEntityDef(entity).fields.some((field) => field.name === 'isActive')
+          ? eq(table.isActive, true) : undefined),
       )
       .orderBy(asc(this.sortColumn(entity)));
     return (rows as Row[]).map((row) => ({ value: row.id, ...labelOf(row) }));
@@ -470,6 +471,14 @@ export class MasterService {
           .for('update');
         if (!before)
           throw new NotFoundException(`${getEntityDef(entity).singular} tidak ditemukan`);
+        if (['vendors', 'parts', 'vendorParts'].includes(entity) && before.source !== 'SAP') {
+          throw new BadRequestException('Master belum terverifikasi dari staging SAP. Jalankan Tarik master.');
+        }
+        for (const field of getEntityDef(entity).fields.filter((field) => field.readOnly)) {
+          if (field.name in provided && String(provided[field.name] ?? '') !== String(before[field.name] ?? '')) {
+            throw new BadRequestException(`${field.label} mengikuti staging SAP dan tidak dapat diubah di sini.`);
+          }
+        }
         const values =
           entity === 'users' ? await this.userValues(provided, before as Row, actor) : provided;
         const candidate = { ...(before as Row), ...values };

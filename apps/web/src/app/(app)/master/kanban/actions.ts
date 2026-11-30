@@ -11,6 +11,7 @@ export async function saveSapKanbanAction(input: SaveSapKanbanInput) {
       method: 'PUT', body: JSON.stringify(input),
     });
     revalidatePath('/master/kanban');
+    revalidatePath('/master/kanban/ubah');
     revalidatePath('/master/vendorParts');
     revalidatePath('/picklist/baru');
     return result;

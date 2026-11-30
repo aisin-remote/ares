@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Post, Put, Param, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Post, Put, Param, Query, Req, Header, StreamableFile } from '@nestjs/common';
 import { poScheduleSchema, saveSapKanbanSchema, type PoScheduleInput, type SaveSapKanbanInput } from '@ares/contracts';
 import type { Request } from 'express';
 import { z } from 'zod';
@@ -11,6 +11,7 @@ import { JOBS, QUEUES } from '../queue/queue.constants';
 import { SapPoService } from './sap-po.service';
 import { SapMasterService } from './sap-master.service';
 import { SapKanbanService } from './sap-kanban.service';
+import { LimitRequests } from '../auth/rate-limit.guard';
 
 function actorOf(req: Request): { userId: number; plantId: number } {
   if (req.principal?.kind !== 'user') throw new BadRequestException('Aksi ini hanya untuk user');
@@ -30,6 +31,9 @@ const docTypeSchema = z.enum(['ALL', 'GR', 'GR_REVERSAL']);
 const poMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Bulan harus YYYY-MM');
 const poSyncSchema = z.object({ month: poMonthSchema, preview: z.boolean().default(false) });
 const masterSyncSchema = z.object({ preview: z.boolean().default(false) });
+const kanbanDetailSchema = saveSapKanbanSchema.pick({ supplierId: true, material: true }).extend({
+  kanbanId: z.preprocess((value) => value === undefined ? null : value, z.coerce.number().int().positive().nullable()),
+});
 
 function filter<T extends z.ZodTypeAny>(schema: T, value: string | undefined, label: string) {
   if (!value) return undefined;
@@ -64,6 +68,22 @@ export class SapController {
   @RequirePermission('sap.kanban.write')
   listKanban(@Query('q') search?: string, @Query('page') page?: string) {
     return this.kanban.list(search?.slice(0, 100), Math.max(1, Math.floor(Number(page)) || 1));
+  }
+
+  @Get('kanban/detail')
+  @RequirePermission('sap.kanban.write')
+  getKanban(@Query(new ZodValidationPipe(kanbanDetailSchema)) query: z.infer<typeof kanbanDetailSchema>) {
+    return this.kanban.get(query.supplierId, query.material, query.kanbanId);
+  }
+
+  @Post('kanban/preview')
+  @RequirePermission('sap.kanban.write')
+  @LimitRequests({ limit: 20, windowSeconds: 60 })
+  @Header('Cache-Control', 'private, no-store')
+  async previewKanban(@Body(new ZodValidationPipe(saveSapKanbanSchema)) body: SaveSapKanbanInput) {
+    return new StreamableFile(await this.kanban.preview(body), {
+      type: 'application/pdf', disposition: 'inline; filename="kanban-preview.pdf"',
+    });
   }
 
   @Put('kanban')

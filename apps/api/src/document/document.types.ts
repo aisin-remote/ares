@@ -59,6 +59,7 @@ export interface KanbanCardData {
 }
 
 export interface KanbanDocData {
+  preview?: boolean;
   picklistNo: string;
   revision: number;
   cycle: number;

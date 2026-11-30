@@ -5,6 +5,8 @@ export const saveSapKanbanSchema = z.object({
   supplierId: z.string().trim().min(1).max(10),
   material: z.string().trim().min(1).max(18),
   qty: z.number().int('Qty harus angka bulat').min(1, 'Qty minimal 1').max(2_147_483_647),
+  backNo: z.string().trim().min(1, 'Back number wajib diisi').max(6, 'Back number maksimal 6 karakter').optional(),
+  expectedBackNo: z.string().trim().max(6).nullable(),
   expectedQty: z.number().int().min(-2_147_483_648).max(2_147_483_647).nullable(),
 }).strict();
 export type SaveSapKanbanInput = z.infer<typeof saveSapKanbanSchema>;
@@ -35,5 +37,6 @@ export interface SapKanbanMasterList {
 export interface SaveSapKanbanResult {
   kanbanId: number;
   qty: number;
+  backNo: string;
   localUpdated: boolean;
 }

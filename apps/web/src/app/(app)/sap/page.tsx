@@ -17,7 +17,6 @@ import { Reveal } from '@/components/motion/reveal';
 import { OutboxActions } from '@/components/sap/outbox-actions';
 import { cn } from '@/components/ui/cn';
 import { requirePermission } from '@/lib/session';
-import { PoSync } from '@/components/sap/po-sync';
 import { MasterSync } from '@/components/sap/master-sync';
 import { apiFetch } from '@/lib/api';
 import type { PoSyncStatus } from '@ares/contracts';
@@ -112,11 +111,6 @@ export default async function SapPage({
         </p>
       ) : null}
 
-      <PoSync
-        status={poStatus}
-        canSync={user.permissions.includes('sap.po.sync')}
-        canSchedule={user.permissions.includes('setting.write')}
-      />
       <MasterSync enabled={poStatus.enabled} canSync={user.permissions.includes('sap.master.sync')} />
       <Reveal>
         <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
