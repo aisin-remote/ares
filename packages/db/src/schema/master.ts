@@ -94,7 +94,11 @@ export const poHeaders = mysqlTable(
     validTo: date('VALID_TO', { mode: 'string' }),
     ...timestamps,
   },
-  (t) => [uniqueIndex('TT_PO_HEADER_SAP_PO_UNIQUE').on(t.sapPoNo), index('TT_PO_HEADER_VENDOR_IDX').on(t.vendorId)],
+  (t) => [
+    uniqueIndex('TT_PO_HEADER_SAP_PO_UNIQUE').on(t.sapPoNo),
+    index('TT_PO_HEADER_VENDOR_IDX').on(t.vendorId),
+    index('TT_PO_HEADER_MONTH_VENDOR_IDX').on(t.validFrom, t.vendorId, t.sapPoNo),
+  ],
 );
 
 export const poLines = mysqlTable(

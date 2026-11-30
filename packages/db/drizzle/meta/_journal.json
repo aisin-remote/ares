@@ -232,6 +232,20 @@
       "when": 1795747392007,
       "tag": "0032_staging_master_source",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "5",
+      "when": 1796020290519,
+      "tag": "0033_po_lookup_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "5",
+      "when": 1796025126979,
+      "tag": "0034_receiving_lookup_indexes",
+      "breakpoints": true
     }
   ]
 }

@@ -5,11 +5,11 @@ import { useRouter } from 'next/navigation';
 import { Plus, Pencil, Power, Check, X, AlertCircle } from 'lucide-react';
 import type { EntityDef, MasterEntity } from '@ares/contracts';
 import { MasterForm, type RefOptions } from './master-form';
-import { setMasterActiveAction } from '@/app/(app)/master/actions';
+import { loadMasterFormOptionsAction, setMasterActiveAction } from '@/app/(app)/master/actions';
 import { cn } from '../ui/cn';
 import { useFeedback } from '../ui/feedback-provider';
 
-type Row = Record<string, unknown> & { id: number };
+type Row = Record<string, unknown> & { id: number | string };
 
 /**
  * Tabel data master beserta aksinya.
@@ -40,6 +40,8 @@ export function MasterTable({
 }) {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
+  const [formOptions, setFormOptions] = useState<RefOptions>(options);
+  const [loadingForm, setLoadingForm] = useState(false);
   /**
    * Dinaikkan setiap kali panel dibuka, dipakai sebagai `key` MasterForm.
    *
@@ -48,7 +50,7 @@ export function MasterTable({
    * efek penutup langsung menutupnya kembali — panel seolah tidak mau terbuka.
    */
   const [formKey, setFormKey] = useState(0);
-  const [confirmId, setConfirmId] = useState<number | null>(null);
+  const [confirmId, setConfirmId] = useState<number | string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
@@ -66,18 +68,36 @@ export function MasterTable({
       router.push('/master/orderStandards/baru');
       return;
     }
-    setEditing(null);
-    setFormKey((k) => k + 1);
-    setFormOpen(true);
+    void openForm(null);
   }
 
   function openEdit(row: Row) {
-    setEditing(row);
-    setFormKey((k) => k + 1);
-    setFormOpen(true);
+    void openForm(row);
   }
 
-  function doToggleActive(id: number, isActive: boolean) {
+  async function openForm(row: Row | null) {
+    if (loadingForm || pending) return;
+    setError(null);
+    setLoadingForm(true);
+    try {
+      let nextOptions = options;
+      if (def.fields.some((field) => field.kind === 'reference' && !field.readOnly)) {
+        const result = await loadMasterFormOptionsAction(entity);
+        if ('error' in result) { setError(result.error); return; }
+        nextOptions = { ...options, ...result.options };
+      }
+      setFormOptions(nextOptions);
+      setEditing(row);
+      setFormKey((k) => k + 1);
+      setFormOpen(true);
+    } catch {
+      setError('Pilihan formulir belum dapat dimuat. Coba kembali.');
+    } finally {
+      setLoadingForm(false);
+    }
+  }
+
+  function doToggleActive(id: number | string, isActive: boolean) {
     setError(null);
     startTransition(async () => {
       const res = await setMasterActiveAction(entity, id, !isActive);
@@ -103,6 +123,7 @@ export function MasterTable({
           {def.allowCreate !== false && <button
           type="button"
           onClick={openCreate}
+          disabled={loadingForm || pending}
           className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft"
         >
           <Plus className="size-[18px]" strokeWidth={2.4} aria-hidden />
@@ -110,6 +131,8 @@ export function MasterTable({
           </button>}
         </div>
       </div>
+
+      {loadingForm && <p role="status" className="mb-4 text-sm text-ink-muted">Memuat formulir…</p>}
 
       {error ? (
         <div
@@ -152,7 +175,7 @@ export function MasterTable({
                   colSpan={listFields.length + 1}
                   className="px-5 py-14 text-center text-[14px] text-ink-muted"
                 >
-                  {def.allowCreate === false ? 'Belum ada data. Gunakan Tarik master pada menu Integrasi SAP.' : entity === 'vendorCutoffs' ? 'Tidak ada jadwal cutoff dalam daftar ini. Ubah pencarian atau tambahkan jadwal baru.' : <>
+                  {def.allowCreate === false ? 'Tidak ada data yang sesuai di staging SAP.' : entity === 'vendorCutoffs' ? 'Tidak ada jadwal cutoff dalam daftar ini. Ubah pencarian atau tambahkan jadwal baru.' : <>
                     Belum ada data {def.label.toLowerCase()}. Tekan
                     <span className="font-semibold text-ink"> Tambah {def.singular} </span>
                     untuk membuat yang pertama.
@@ -211,6 +234,7 @@ export function MasterTable({
                           {canEdit && <button
                             type="button"
                             onClick={() => openEdit(row)}
+                            disabled={loadingForm || pending}
                             aria-label={`Ubah ${entity === 'vendorCutoffs' ? `cutoff ${refLabels.vendorId?.[String(row.vendorId)] ?? row.vendorId}` : String(row.sapVendorNo ?? row.partNo ?? row.npk ?? row.id)}`}
                             className={cn('inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-line bg-card text-ink-muted transition-colors hover:border-line-strong hover:text-ink', entity === 'vendorCutoffs' ? 'px-3' : 'w-9')}
                           >
@@ -246,7 +270,7 @@ export function MasterTable({
         def={def}
         entity={entity}
         row={editing}
-        options={options}
+        options={formOptions}
         open={formOpen}
         onClose={() => setFormOpen(false)}
       />

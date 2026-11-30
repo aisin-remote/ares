@@ -1,12 +1,12 @@
 import { ConflictException, HttpException, Injectable, NotFoundException, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
-import { Int, ISOLATION_LEVEL, Transaction as SqlTransaction, VarChar, type Request as SqlRequest } from 'mssql';
+import { Int, NVarChar, ISOLATION_LEVEL, Transaction as SqlTransaction, VarChar, type Request as SqlRequest } from 'mssql';
 import { and, auditLogs, eq, parts, vendorParts, vendors, type Database } from '@ares/db';
 import { saveSapKanbanSchema, type SapKanbanMasterList, type SapKanbanMasterRow, type SaveSapKanbanInput, type SaveSapKanbanResult } from '@ares/contracts';
 import { InjectDb } from '../db/db.module';
 import { StagingDbService } from './staging-db.service';
 import { renderKanbanPreview } from '../document/kanban-preview';
 
-const CATALOG = `
+const CATALOG_SOURCE = `
 WITH pairs AS (
   SELECT DISTINCT RTRIM(CHR_SUPPLIER_ID) AS supplierId, RTRIM(CHR_PART_NO) AS material
   FROM dbo.TM_VENDOR_PARTS
@@ -14,42 +14,59 @@ WITH pairs AS (
   SELECT RTRIM(CHR_SUPPLIER_ID) AS supplierId, MIN(NULLIF(RTRIM(CHR_SUPPLIER_NAME), '')) AS supplierName
   FROM dbo.TM_VENDOR WHERE ISNULL(RTRIM(CHR_DEL_FLAG), '') IN ('', '0')
   GROUP BY RTRIM(CHR_SUPPLIER_ID)
-)
-SELECT TOP (50001)
+), catalog AS (
+SELECT
   K.INT_KANBAN_NO AS kanbanId, VP.supplierId, V.supplierName, VP.material,
   COALESCE(NULLIF(RTRIM(K.CHR_PART_NO_DASH), ''), NULLIF(RTRIM(P.CHR_PART_NO_DASH), ''), VP.material) AS partNo,
   NULLIF(RTRIM(P.CHR_PART_NAME), '') AS partName, NULLIF(RTRIM(P.CHR_PART_UOM), '') AS uom,
   NULLIF(LTRIM(RTRIM(K.CHR_BACK_NO)), '') AS backNo,
-  COALESCE(NULLIF(RTRIM(K.CHR_PLANT), ''), PO.plant) AS plant,
-  COALESCE(NULLIF(RTRIM(K.CHR_SLOC_TO), ''), S.singleSloc) AS slocTo,
-  S.locations,
+  NULLIF(RTRIM(K.CHR_PLANT), '') AS plant,
+  NULLIF(RTRIM(K.CHR_SLOC_TO), '') AS slocTo,
   COALESCE(NULLIF(RTRIM(K.CHR_BOX_TYPE), ''), NULLIF(RTRIM(P.CHR_BOX_TYPE), '')) AS boxType,
   NULLIF(RTRIM(K.CHR_RAKNO), '') AS rack, K.INT_QTY_PER_BOX AS qty
 FROM pairs VP
 LEFT JOIN supplier V ON V.supplierId = VP.supplierId
-INNER JOIN dbo.TM_PARTS P ON RTRIM(P.CHR_PART_NO) = VP.material
+INNER JOIN dbo.TM_PARTS P ON P.CHR_PART_NO = VP.material
   AND ISNULL(RTRIM(P.CHR_FLAG_DELETE), '') IN ('', '0')
 OUTER APPLY (
-  SELECT * FROM dbo.TM_KANBAN K WHERE RTRIM(K.CHR_PART_NO) = VP.material
-    AND RTRIM(K.CHR_WC_VENDOR) = VP.supplierId AND K.CHR_KANBAN_TYPE = 'S'
+  SELECT * FROM dbo.TM_KANBAN K WHERE K.CHR_PART_NO = VP.material
+    AND K.CHR_WC_VENDOR = VP.supplierId AND K.CHR_KANBAN_TYPE = 'S'
     AND ISNULL(RTRIM(K.CHR_FLAG_DELETE), '') IN ('', '0')
 ) K
+WHERE NULLIF(VP.supplierId, '') IS NOT NULL AND NULLIF(VP.material, '') IS NOT NULL
+  AND (@supplierId IS NULL OR VP.supplierId = @supplierId)
+  AND (@material IS NULL OR VP.material = @material)
+), filtered AS (
+  SELECT * FROM catalog WHERE @search IS NULL
+    OR supplierId COLLATE Latin1_General_100_CI_AS LIKE @search ESCAPE '~'
+    OR supplierName COLLATE Latin1_General_100_CI_AS LIKE @search ESCAPE '~'
+    OR material COLLATE Latin1_General_100_CI_AS LIKE @search ESCAPE '~'
+    OR partNo COLLATE Latin1_General_100_CI_AS LIKE @search ESCAPE '~'
+    OR partName COLLATE Latin1_General_100_CI_AS LIKE @search ESCAPE '~'
+    OR backNo COLLATE Latin1_General_100_CI_AS LIKE @search ESCAPE '~'
+)
+`;
+const CATALOG_DETAILS = `
+SELECT C.kanbanId, C.supplierId, C.supplierName, C.material, C.partNo, C.partName, C.uom, C.backNo,
+  COALESCE(C.plant, PO.plant) AS plant, COALESCE(C.slocTo, S.singleSloc) AS slocTo,
+  S.locations, C.boxType, C.rack, C.qty
+FROM (
+  SELECT * FROM filtered ORDER BY supplierName, supplierId, material, kanbanId
+  OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
+) C
 OUTER APPLY (
   SELECT STRING_AGG(CONVERT(varchar(max), RTRIM(CHR_SLOC)), ', ') AS locations,
     CASE WHEN COUNT(DISTINCT RTRIM(CHR_SLOC)) = 1 THEN MIN(NULLIF(RTRIM(CHR_SLOC), '')) END AS singleSloc
-  FROM dbo.TM_PARTS_SLOC WHERE RTRIM(CHR_PART_NO) = VP.material
+  FROM dbo.TM_PARTS_SLOC WHERE CHR_PART_NO = C.material
     AND ISNULL(RTRIM(CHR_FLAG_DELETE), '') IN ('', '0')
 ) S
 OUTER APPLY (
   SELECT CASE WHEN COUNT(DISTINCT NULLIF(RTRIM(L.CHR_PLANT_NO), '')) = 1
     THEN MIN(NULLIF(RTRIM(L.CHR_PLANT_NO), '')) END AS plant
   FROM dbo.TT_PO_LINE L JOIN dbo.TT_PO_HEADER H ON H.CHR_PO_NO = L.CHR_PO_NO
-  WHERE RTRIM(H.CHR_SUPPLIER_ID) = VP.supplierId AND RTRIM(L.CHR_PART_NO) = VP.material
+  WHERE H.CHR_SUPPLIER_ID = C.supplierId AND L.CHR_PART_NO = C.material
 ) PO
-WHERE NULLIF(VP.supplierId, '') IS NOT NULL AND NULLIF(VP.material, '') IS NOT NULL
-  AND (@supplierId IS NULL OR VP.supplierId = @supplierId)
-  AND (@material IS NULL OR VP.material = @material)
-ORDER BY V.supplierName, VP.supplierId, VP.material, K.INT_KANBAN_NO
+ORDER BY C.supplierName, C.supplierId, C.material, C.kanbanId
 `;
 
 type SourceRow = Omit<SapKanbanMasterRow, 'blockedReason'>;
@@ -60,28 +77,39 @@ export class SapKanbanService {
 
   private async catalog(request: SqlRequest, supplierId: string | null = null, material: string | null = null) {
     const result = await request.input('supplierId', VarChar(10), supplierId)
-      .input('material', VarChar(18), material).query<SourceRow>(CATALOG);
+      .input('material', VarChar(18), material).input('search', NVarChar(202), null)
+      .input('offset', Int, 0).input('limit', Int, 50001)
+      .query<SourceRow>(CATALOG_SOURCE + CATALOG_DETAILS);
     if (result.recordset.length > 50000) throw new UnprocessableEntityException('Data master melebihi batas pembacaan. Hubungi administrator.');
-    return result.recordset.map((row): SapKanbanMasterRow => ({
+    return result.recordset.map((row) => this.withBlockedReason(row));
+  }
+
+  private withBlockedReason(row: SourceRow): SapKanbanMasterRow {
+    return {
       ...row,
       blockedReason: !row.supplierName ? 'Supplier belum tersedia atau nonaktif di staging.'
         : !row.partName || !row.uom ? 'Data part belum lengkap atau nonaktif di staging.'
         : row.supplierId.length > 8 ? 'Kode supplier melebihi kapasitas kolom vendor kanban staging.'
         : (row.backNo?.length ?? 0) > 6 || (row.boxType?.length ?? 0) > 4 || (row.plant?.length ?? 0) > 3
           || (row.slocTo?.length ?? 0) > 8 ? 'Atribut master melebihi kapasitas kolom kanban staging.' : null,
-    }));
+    };
   }
 
   async list(search = '', page = 1): Promise<SapKanbanMasterList> {
     try {
       const pool = await this.staging.connect();
-      const catalog = await this.catalog(pool.request());
-      const query = search.trim().toLowerCase();
-      const rows = catalog.filter((row) => !query || [row.supplierId, row.supplierName, row.material, row.partNo, row.partName, row.backNo]
-        .some((value) => value?.toLowerCase().includes(query)));
-      const totalPages = Math.max(1, Math.ceil(rows.length / 50));
-      const currentPage = Math.min(Math.max(1, page), totalPages);
-      return { rows: rows.slice((currentPage - 1) * 50, currentPage * 50), page: currentPage, total: rows.length, totalPages };
+      const query = search.trim().slice(0, 100);
+      const pattern = query ? `%${query.replace(/[~%_\[]/g, '~$&')}%` : null;
+      const request = () => pool.request().input('supplierId', VarChar(10), null)
+        .input('material', VarChar(18), null).input('search', NVarChar(202), pattern);
+      const counted = await request().query<{ total: number }>(CATALOG_SOURCE + 'SELECT COUNT_BIG(*) AS total FROM filtered');
+      const total = Number(counted.recordset[0]?.total ?? 0);
+      const totalPages = Math.max(1, Math.ceil(total / 50));
+      const currentPage = Math.min(Math.max(1, Math.floor(page) || 1), totalPages);
+      if (!total) return { rows: [], page: currentPage, total, totalPages };
+      const result = await request().input('offset', Int, (currentPage - 1) * 50).input('limit', Int, 50)
+        .query<SourceRow>(CATALOG_SOURCE + CATALOG_DETAILS);
+      return { rows: result.recordset.map((row) => this.withBlockedReason(row)), page: currentPage, total, totalPages };
     } catch (error) {
       if (error instanceof HttpException) throw error;
       throw new ServiceUnavailableException('Master kanban staging belum dapat dibaca. Periksa koneksi dan tabel sumber.');

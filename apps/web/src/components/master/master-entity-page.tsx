@@ -1,13 +1,16 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, unstable_rethrow } from 'next/navigation';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
-import { getEntityDef, isMasterEntity, type MasterEntity } from '@ares/contracts';
-import { getMasterOptions, listMaster, type MasterOption } from '@/lib/queries';
+import { getEntityDef, isMasterEntity, isStagingMasterEntity, stagingMasterDef, type StagingMasterList, type MasterEntity } from '@ares/contracts';
+import { getMasterOptions, listMaster } from '@/lib/queries';
 import { PageHeader } from '@/components/ui/page-header';
 import { Reveal } from '@/components/motion/reveal';
 import { getSessionUser } from '@/lib/session';
 import { MasterTable } from './master-table';
 import { CutoffSearch } from './cutoff-search';
+import { apiFetch, ApiRequestError } from '@/lib/api';
+import { Card } from '@/components/ui/card';
+import type { RefOptions } from './master-form';
 
 type View = { path?: string; section?: string; title?: string; description?: string; listFields?: string[]; intro?: React.ReactNode };
 
@@ -21,25 +24,37 @@ export async function MasterEntityPage({ rawEntity, searchParams, view = {} }: {
   if (user?.role !== 'ppic' && user?.role !== 'admin') notFound();
   if (!isMasterEntity(rawEntity)) notFound();
   const entity: MasterEntity = rawEntity;
-  const def = getEntityDef(entity);
+  const live = isStagingMasterEntity(entity);
+  const def = live ? stagingMasterDef(entity) : getEntityDef(entity);
   const sp = await searchParams;
   const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
   const search = sp.q?.trim() || undefined;
-  const { data, meta } = await listMaster(entity, { page, perPage: 25, q: search });
+  let result: StagingMasterList | Awaited<ReturnType<typeof listMaster>>;
+  try {
+    result = live ? await apiFetch<StagingMasterList>(`/sap/master/live/${entity}?${new URLSearchParams({ page: String(page), perPage: '25', q: search ?? '' })}`)
+      : await listMaster(entity, { page, perPage: 25, q: search });
+  } catch (error) {
+    unstable_rethrow(error);
+    if (!live) throw error;
+    return <><PageHeader crumbs={[{ label: 'Master Data' }, { label: def.label }]} title={def.label} />
+      <Card className="p-6"><p role="alert" className="text-sm text-ng">{error instanceof ApiRequestError ? error.message : 'Master staging SAP belum dapat dibaca. Periksa koneksi API.'}</p></Card></>;
+  }
+  const { data, meta } = result;
   const refEntities = [...new Set(def.fields.filter((field) => field.kind === 'reference' && field.refEntity).map((field) => field.refEntity!))];
-  // Satu kali baca per entitas referensi: daftar lengkap dipakai untuk label
-  // baris (baris lama boleh menunjuk master nonaktif), bagian aktifnya dipakai
-  // sebagai pilihan formulir. Dua kueri di sini berarti dua kali tabel penuh.
-  const labelLists = await Promise.all(refEntities.map((ref) => getMasterOptions(ref, true)));
-  const options: Record<string, MasterOption[]> = {};
+  const labelLists = await Promise.all(refEntities.map((ref) => {
+    const fields = def.fields.filter((field) => field.kind === 'reference' && field.refEntity === ref);
+    const ids = [...new Set(data.flatMap((row) => fields.map((field) => row[field.name])))]
+      .filter((id): id is number => typeof id === 'number' && Number.isSafeInteger(id));
+    return getMasterOptions(ref, true, ids);
+  }));
+  const options: RefOptions = 'options' in result ? { ...result.options } : {};
   refEntities.forEach((ref, index) => {
-    options[ref] = (labelLists[index] ?? []).filter((option) => !option.inactive);
+    options[ref] ??= labelLists[index] ?? [];
   });
   const refLabels: Record<string, Record<string, string>> = {};
   for (const field of def.fields) {
     if (field.kind !== 'reference' || !field.refEntity) continue;
-    const index = refEntities.indexOf(field.refEntity);
-    refLabels[field.name] = Object.fromEntries((labelLists[index] ?? []).map((option) => [String(option.value),
+    refLabels[field.name] = Object.fromEntries((options[field.refEntity] ?? []).map((option) => [String(option.value),
       entity === 'vendorCutoffs' && field.name === 'vendorId' ? option.label : option.short ?? option.label]));
   }
   const path = view.path ?? `/master/${entity}`;

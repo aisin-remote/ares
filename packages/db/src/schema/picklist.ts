@@ -120,6 +120,7 @@ export const picklistLines = mysqlTable(
     // Satu vendor part satu baris per picklist (6.1.5).
     uniqueIndex('TT_PICKLIST_L_PICKLIST_VP_UNIQUE').on(t.picklistId, t.vendorPartId),
     index('TT_PICKLIST_L_VENDOR_PART_IDX').on(t.vendorPartId),
+    index('TT_PICKLIST_L_PO_ITEM_IDX').on(t.sapPoNo, t.sapPoItem, t.picklistId),
   ],
 );
 
@@ -155,6 +156,8 @@ export const receiptHeaders = mysqlTable(
     uniqueIndex('TT_RECEIPT_H_PUBLIC_ID_UNIQUE').on(t.publicId),
     uniqueIndex('TT_RECEIPT_H_NO_UNIQUE').on(t.receiptNo),
     index('TT_RECEIPT_H_PICKLIST_STATUS_IDX').on(t.picklistId, t.status),
+    index('TT_RECEIPT_H_PLANT_STATUS_ID_IDX').on(t.plantId, t.status, t.id),
+    index('TT_RECEIPT_H_PLANT_STATUS_CLOSED_IDX').on(t.plantId, t.status, t.closedAt),
   ],
 );
 

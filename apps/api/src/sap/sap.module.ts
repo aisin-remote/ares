@@ -11,6 +11,7 @@ import { SapPoService } from './sap-po.service';
 import { SapMasterGateway } from './sap-master.gateway';
 import { SapMasterService } from './sap-master.service';
 import { SapKanbanService } from './sap-kanban.service';
+import { StagingMasterService } from './staging-master.service';
 
 @Module({
   imports: [QueueModule],
@@ -22,6 +23,7 @@ import { SapKanbanService } from './sap-kanban.service';
     SapMasterGateway,
     SapMasterService,
     SapKanbanService,
+    StagingMasterService,
     SapOutboxService,
     SapWriterService,
     SapWorker,

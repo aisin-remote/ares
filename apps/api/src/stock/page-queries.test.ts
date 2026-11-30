@@ -1,0 +1,209 @@
+import { resolve } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { and, closeDb, eq, getDb, inArray, kanbans, parts, picklistHeaders, picklistLines, plants, receiptHeaders, receiptLines, stockMutations, stockSnapshots, vendorParts, vendors } from '@ares/db';
+
+vi.mock('../../../web/node_modules/server-only/index.js', () => ({}));
+
+type StockResult = {
+  data: Array<{ partId: number; pcs: number; mutations: number; qtyPerBox: number | null; boxes: number | null; lastAt: Date | string | null }>;
+  meta: { total: number; pcs: number; negatif: number; asOf: string | null; totalPages: number };
+};
+let queries: {
+  listStock(opts: { plantId: number; page: number; perPage: number; vendorId?: number; q?: string }): Promise<StockResult>;
+  getMasterOptions(entity: string, includeInactive: boolean, ids: readonly number[]): Promise<Array<{ value: number; inactive?: boolean }>>;
+  listReceipts(opts: { plantId: number; page: number; perPage: number; status?: 'OPEN' | 'CLOSED' | 'CANCELLED' }): Promise<{
+    data: Array<{ id: number; status: string; boxOrdered: number; boxScanned: number; grStatus: string | null }>;
+    meta: { total: number; totalPages: number };
+  }>;
+  getReceiptCounts(plantId: number): Promise<{ terbuka: number; ditutupHariIni: number; boxHariIni: number }>;
+  getDeliveryDateRange(params: { start_date?: string; end_date?: string }): { startDate: string; endDate: string };
+  getDashboardSummary(opts: { startDate: string; endDate: string; plantId: number }): Promise<{ deliveryWindow: { start: Date; end: Date } }>;
+};
+const db = getDb();
+const stamp = Date.now().toString().slice(-9);
+const plantIds: number[] = [];
+const partIds: number[] = [];
+const vendorIds: number[] = [];
+const picklistIds: number[] = [];
+const receiptIds: number[] = [];
+const stock = (extra: Partial<{ plantId: number; page: number; perPage: number; vendorId: number; q: string }> = {}) =>
+  queries.listStock({ plantId: plantIds[0]!, page: 1, perPage: 25, ...extra });
+
+beforeAll(async () => {
+  const owner = new URL(process.env.DATABASE_URL!);
+  const reader = new URL(process.env.WEB_DATABASE_URL ?? process.env.DATABASE_URL!);
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(owner.hostname)
+    || owner.host !== reader.host || owner.pathname !== reader.pathname) {
+    throw new Error('Tes fixture hanya boleh memakai database lokal yang sama untuk baca dan tulis.');
+  }
+  const modulePath = resolve(__dirname, '../../../web/src/lib/queries.ts');
+  queries = await import(modulePath);
+  for (let i = 0; i < 3; i++) plantIds.push((await db.insert(plants).values({ code: `QP${stamp}${i}`, name: 'Plant uji query' }).$returningId())[0]!.id);
+  for (let i = 0; i < 6; i++) partIds.push((await db.insert(parts).values({
+    sapMaterialNo: `QP${stamp}${i}`, partNo: `QP${stamp}${i}`, name: `Part query ${i}`,
+    source: i < 2 ? 'SAP' : 'LOCAL', isActive: i !== 1,
+  }).$returningId())[0]!.id);
+  for (let i = 0; i < 2; i++) vendorIds.push((await db.insert(vendors).values({ sapVendorNo: `QV${stamp}${i}`, name: `Vendor query ${i}` }).$returningId())[0]!.id);
+  await db.insert(vendorParts).values([
+    { vendorId: vendorIds[0]!, partId: partIds[0]!, qtyPerBox: 20, backNo: 'Q1' },
+    { vendorId: vendorIds[0]!, partId: partIds[1]!, qtyPerBox: 5, backNo: 'Q2' },
+    { vendorId: vendorIds[1]!, partId: partIds[0]!, qtyPerBox: 10, backNo: 'Q1' },
+    { vendorId: vendorIds[1]!, partId: partIds[2]!, qtyPerBox: 2, backNo: 'Q3' },
+  ]);
+  await db.insert(stockSnapshots).values([
+    { plantId: plantIds[0]!, partId: partIds[0]!, asOf: '2026-10-01', balancePcs: 50, mutationCount: 1 },
+    { plantId: plantIds[0]!, partId: partIds[1]!, asOf: '2026-10-01', balancePcs: 20, mutationCount: 1 },
+    { plantId: plantIds[0]!, partId: partIds[0]!, asOf: '2026-10-02', balancePcs: 100, mutationCount: 3, lastAt: new Date('2026-10-01T16:00:00Z') },
+    { plantId: plantIds[0]!, partId: partIds[2]!, asOf: '2026-10-02', balancePcs: 0, mutationCount: 0 },
+  ]);
+  const movement = (part: number, deltaPcs: number, at: string, plant = 0, sloc = 'WH01') => ({
+    plantId: plantIds[plant]!, partId: partIds[part]!, sloc, deltaPcs, type: 'ADJUST' as const, occurredAt: new Date(at),
+  });
+  await db.insert(stockMutations).values([
+    movement(0, 50, '2026-10-01T16:59:59Z'),
+    movement(0, 5, '2026-10-01T17:00:00Z'),
+    movement(0, -10, '2026-10-02T03:00:00Z'),
+    movement(0, 20, '2026-10-02T05:00:00Z', 0, 'WH02'),
+    movement(1, -7, '2026-10-02T01:00:00Z'),
+    movement(4, 20, '2026-10-01T16:00:00Z'),
+    movement(5, 10, '2026-10-02T02:00:00Z'),
+    movement(5, -10, '2026-10-02T03:00:00Z'),
+    movement(0, 999, '2026-10-02T03:00:00Z', 1),
+  ]);
+  for (let i = 0; i < 2; i++) picklistIds.push((await db.insert(picklistHeaders).values({
+    plantId: plantIds[i]!, vendorId: vendorIds[0]!, picklistNo: `QP${stamp}${i}`, type: 'MANUAL',
+    cutoffAt: new Date(), deliveryDate: '2026-10-02', arrivalTime: '08:00:00',
+  }).$returningId())[0]!.id);
+  const pairs = await db.select({ id: vendorParts.id }).from(vendorParts).where(eq(vendorParts.vendorId, vendorIds[0]!)).orderBy(vendorParts.id);
+  const lines = await db.insert(picklistLines).values([
+    { picklistId: picklistIds[0]!, vendorPartId: pairs[0]!.id, boxOrdered: 5, qtyPerBox: 20, pcs: 100, sapPoNo: 'QPTEST', sapPoItem: '10' },
+    { picklistId: picklistIds[0]!, vendorPartId: pairs[1]!.id, boxOrdered: 200, qtyPerBox: 1, pcs: 200, usesKanban: false, sapPoNo: 'QPTEST', sapPoItem: '20' },
+  ]).$returningId();
+  const statuses = ['CLOSED', 'OPEN', 'CANCELLED', 'OPEN', 'CLOSED', 'CANCELLED'] as const;
+  for (const [i, status] of statuses.entries()) receiptIds.push((await db.insert(receiptHeaders).values({
+    plantId: plantIds[0]!, picklistId: picklistIds[0]!, receiptNo: `QR${stamp}${i}`, status,
+    closedAt: status === 'CLOSED' ? new Date(Date.now() - (i === 4 ? 3 * 86_400_000 : 0)) : null,
+  }).$returningId())[0]!.id);
+  receiptIds.push((await db.insert(receiptHeaders).values({
+    plantId: plantIds[1]!, picklistId: picklistIds[1]!, receiptNo: `QR${stamp}other`, status: 'OPEN',
+  }).$returningId())[0]!.id);
+  await db.insert(receiptLines).values([
+    { receiptId: receiptIds[0]!, picklistLineId: lines[0]!.id, boxReceived: 2, pcsReceived: 40 },
+    { receiptId: receiptIds[4]!, picklistLineId: lines[0]!.id, boxReceived: 3, pcsReceived: 60 },
+  ]);
+  await db.insert(kanbans).values([0, 1, 2].map(i => ({
+    id: `QK${stamp}${i}`, picklistLineId: lines[0]!.id, serial: i + 1,
+    receiptId: receiptIds[3]!, status: i === 2 ? 'MISSING' as const : 'RECEIVED' as const,
+  })));
+});
+
+afterAll(async () => {
+  if (receiptIds.length) {
+    await db.delete(kanbans).where(inArray(kanbans.receiptId, receiptIds));
+    await db.delete(receiptHeaders).where(inArray(receiptHeaders.id, receiptIds));
+  }
+  if (picklistIds.length) await db.delete(picklistHeaders).where(inArray(picklistHeaders.id, picklistIds));
+  if (plantIds.length) {
+    await db.delete(stockMutations).where(inArray(stockMutations.plantId, plantIds));
+    await db.delete(stockSnapshots).where(inArray(stockSnapshots.plantId, plantIds));
+  }
+  if (vendorIds.length) {
+    await db.delete(vendorParts).where(inArray(vendorParts.vendorId, vendorIds));
+    await db.delete(vendors).where(inArray(vendors.id, vendorIds));
+  }
+  if (partIds.length) await db.delete(parts).where(inArray(parts.id, partIds));
+  if (plantIds.length) await db.delete(plants).where(inArray(plants.id, plantIds));
+  await closeDb();
+});
+
+describe('query halaman master, stok, receiving, dan dashboard', () => {
+  it('label master dibatasi ID halaman, termasuk master nonaktif, dan tetap memfilter sumber SAP', async () => {
+    const labels = await queries.getMasterOptions('parts', true, partIds);
+    expect(labels.map(row => row.value)).toEqual(partIds.slice(0, 2));
+    expect(labels[1]?.inactive).toBe(true);
+    expect((await queries.getMasterOptions('parts', false, partIds)).map(row => row.value)).toEqual([partIds[0]]);
+    expect(await queries.getMasterOptions('parts', true, [])).toEqual([]);
+  });
+
+  it('snapshot terbaru + mutasi sejak tengah malam Jakarta, tanpa menghitung snapshot atau mutasi lama dua kali', async () => {
+    const result = await stock();
+    expect(result.meta).toMatchObject({ total: 4, pcs: 108, negatif: 1, asOf: '2026-10-02' });
+    expect(result.data.map(row => [row.partId, row.pcs, row.mutations])).toEqual([
+      [partIds[0], 115, 6], [partIds[1], -7, 1], [partIds[2], 0, 0], [partIds[5], 0, 2],
+    ]);
+    const first = result.data[0]!;
+    expect(first).toMatchObject({ qtyPerBox: 10, boxes: 11.5 });
+    const lastAt = first.lastAt instanceof Date ? first.lastAt : new Date(`${String(first.lastAt).replace(' ', 'T')}Z`);
+    expect(lastAt.toISOString()).toBe('2026-10-02T05:00:00.000Z');
+    expect(result.data[2]?.lastAt).toBeNull();
+  });
+
+  it('filter supplier dan pencarian memengaruhi daftar maupun seluruh ringkasan', async () => {
+    expect((await stock({ vendorId: vendorIds[0]! })).meta).toMatchObject({ total: 2, pcs: 108, negatif: 1 });
+    expect((await stock({ vendorId: vendorIds[1]! })).meta).toMatchObject({ total: 2, pcs: 115, negatif: 0 });
+    const [part] = await db.select({ partNo: parts.partNo }).from(parts).where(and(eq(parts.id, partIds[1]!)));
+    const result = await stock({ q: part!.partNo });
+    expect(result.data.map(row => row.partId)).toEqual([partIds[1]]);
+    expect(result.meta).toMatchObject({ total: 1, pcs: -7, negatif: 1 });
+  });
+
+  it('pagination tidak mengubah ringkasan dan saldo nol tetap ditampilkan', async () => {
+    const page = await stock({ page: 2, perPage: 2 });
+    expect(page.data.map(row => row.partId)).toEqual([partIds[2], partIds[5]]);
+    expect(page.meta).toMatchObject({ total: 4, totalPages: 2, pcs: 108, negatif: 1 });
+  });
+
+  it('plant tanpa snapshot menjumlahkan mutasi; plant kosong tidak mengambil data plant lain', async () => {
+    const result = await stock({ plantId: plantIds[1]! });
+    expect(result.meta).toMatchObject({ asOf: null, total: 1, pcs: 999, negatif: 0 });
+    expect(result.data[0]).toMatchObject({ partId: partIds[0], pcs: 999, mutations: 1 });
+    const empty = await stock({ plantId: plantIds[2]! });
+    expect(empty.data).toEqual([]);
+    expect(empty.meta).toMatchObject({ asOf: null, total: 0, pcs: 0, negatif: 0 });
+  });
+
+  it('receiving tetap mengurutkan OPEN dulu, lalu ID terbaru, dengan progres dan pagination yang tepat', async () => {
+    const page = (extra: { page?: number; status?: 'OPEN' | 'CLOSED' | 'CANCELLED'; plantId?: number } = {}) =>
+      queries.listReceipts({ plantId: plantIds[0]!, page: 1, perPage: 3, ...extra });
+    const first = await page();
+    expect(first.meta).toMatchObject({ total: 6, totalPages: 2 });
+    expect(first.data.map(row => row.id)).toEqual([receiptIds[3], receiptIds[1], receiptIds[5]]);
+    expect(first.data[0]).toMatchObject({ boxOrdered: 5, boxScanned: 2, grStatus: null });
+    expect((await page({ page: 2 })).data.map(row => row.id)).toEqual([receiptIds[4], receiptIds[2], receiptIds[0]]);
+    expect((await page({ status: 'OPEN' })).data.map(row => row.id)).toEqual([receiptIds[3], receiptIds[1]]);
+    expect((await page({ status: 'CLOSED' })).data.map(row => row.id)).toEqual([receiptIds[4], receiptIds[0]]);
+    expect((await page({ status: 'CANCELLED' })).data.map(row => row.id)).toEqual([receiptIds[5], receiptIds[2]]);
+    expect((await page({ plantId: plantIds[1] })).data.map(row => row.id)).toEqual([receiptIds[6]]);
+    expect((await page({ page: 99 })).data).toEqual([]);
+    expect(await queries.getReceiptCounts(plantIds[0]!)).toEqual({ terbuka: 2, ditutupHariIni: 1, boxHariIni: 2 });
+  });
+
+  it('rentang dashboard maksimal 31 hari inklusif, termasuk lintas bulan dan tahun kabisat', () => {
+    expect(queries.getDeliveryDateRange({ start_date: '2026-01-01', end_date: '2026-01-31' }))
+      .toEqual({ startDate: '2026-01-01', endDate: '2026-01-31' });
+    expect(queries.getDeliveryDateRange({ start_date: '2000-01-01', end_date: '2030-01-01' }))
+      .toEqual({ startDate: '2000-01-01', endDate: '2000-01-31' });
+    expect(queries.getDeliveryDateRange({ start_date: '2024-02-29', end_date: '2024-04-30' }))
+      .toEqual({ startDate: '2024-02-29', endDate: '2024-03-30' });
+    expect(queries.getDeliveryDateRange({ start_date: '2026-10-02', end_date: '2026-10-02' }))
+      .toEqual({ startDate: '2026-10-02', endDate: '2026-10-02' });
+  });
+
+  it('tanggal tidak valid dan terbalik kembali ke minggu berjalan, mengikuti tanggal Jakarta', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-29T18:00:00Z'));
+    try {
+      const week = { startDate: '2026-11-30', endDate: '2026-12-06' };
+      expect(queries.getDeliveryDateRange({})).toEqual(week);
+      expect(queries.getDeliveryDateRange({ start_date: '2026-12-06', end_date: '2026-11-30' })).toEqual(week);
+      expect(queries.getDeliveryDateRange({ start_date: '2026-02-30', end_date: 'invalid' })).toEqual(week);
+      expect(queries.getDeliveryDateRange({ start_date: '2026-13-01', end_date: '9999-12-31' })).toEqual(week);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('query dashboard juga membatasi rentang sebelum membaca dan mengembangkan jadwal', async () => {
+    const result = await queries.getDashboardSummary({ startDate: '2000-01-01', endDate: '2030-01-01', plantId: plantIds[0]! });
+    expect(result.deliveryWindow.start.toISOString()).toBe('1999-12-31T17:00:00.000Z');
+    expect(result.deliveryWindow.end.toISOString()).toBe('2000-01-31T17:00:00.000Z');
+  });
+});

@@ -47,7 +47,7 @@ vi.mock('mssql', () => {
     };
   };
   return {
-    Int: 'int', VarChar: (length: number) => length,
+    Int: 'int', VarChar: (length: number) => length, NVarChar: (length: number) => length,
     ISOLATION_LEVEL: { SERIALIZABLE: 4 },
     Transaction: class {
       snapshot: typeof staging.rows = [];
@@ -64,8 +64,25 @@ const service = new SapKanbanService({ connect: async () => ({ request: () => {
   const params: Record<string, unknown> = {};
   return {
     input(name: string, _type: unknown, value: unknown) { params[name] = value; return this; },
-    query: async () => ({ recordset: structuredClone(staging.rows.filter((row) =>
-      (!params.supplierId || row.supplierId === params.supplierId) && (!params.material || row.material === params.material))) }),
+    query: async (sql: string) => {
+      staging.queries.push({ sql, params: { ...params } });
+      const search = params.search ? String(params.search).slice(1, -1).replace(/~(.)/g, '$1').toLowerCase() : '';
+      const rows = staging.rows.filter((row) =>
+        (!params.supplierId || row.supplierId === params.supplierId) && (!params.material || row.material === params.material)
+        && (!search || [row.supplierId, row.supplierName, row.material, row.partNo, row.partName, row.backNo]
+          .some(value => String(value ?? '').toLowerCase().includes(search))));
+      if (sql.includes('COUNT_BIG(*)')) return { recordset: [{ total: rows.length }] };
+      const sorted = [...rows].sort((a, b) => {
+        for (const key of ['supplierName', 'supplierId', 'material', 'kanbanId']) {
+          const order = typeof a[key] === 'number' && typeof b[key] === 'number'
+            ? Number(a[key]) - Number(b[key]) : String(a[key] ?? '').localeCompare(String(b[key] ?? ''));
+          if (order) return order;
+        }
+        return 0;
+      });
+      const offset = Number(params.offset ?? 0);
+      return { recordset: structuredClone(sorted.slice(offset, offset + Number(params.limit ?? 50001))) };
+    },
   };
 } }) } as unknown as StagingDbService, db);
 const stamp = Date.now().toString().slice(-6);
@@ -104,6 +121,34 @@ describe('master kanban staging', () => {
     expect(staging.inserts).toBe(0);
   });
 
+  it('pagination dan pencarian dikerjakan SQL, termasuk halaman terakhir dan karakter wildcard literal', async () => {
+    const original = staging.rows;
+    try {
+      staging.rows = Array.from({ length: 123 }, (_, i) => ({
+        ...original[0], kanbanId: i + 1, material: `M${String(i).padStart(4, '0')}`,
+        partName: i === 122 ? 'Part %_[~ khusus' : 'Part biasa',
+      }));
+      const result = await service.list('', 2);
+      expect(result).toMatchObject({ total: 123, page: 2, totalPages: 3 });
+      expect(result.rows).toHaveLength(50);
+      expect(result.rows[0]?.material).toBe('M0050');
+      expect(staging.queries.at(-1)?.params).toMatchObject({ offset: 50, limit: 50, search: null });
+      expect(staging.queries.at(-1)?.sql).toContain('OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY');
+      const countQuery = staging.queries.at(-2)!;
+      expect(countQuery.sql).toContain('COUNT_BIG(*)');
+      expect(countQuery.sql).not.toContain('TM_PARTS_SLOC');
+      expect(await service.list('', 999)).toMatchObject({ total: 123, page: 3, rows: expect.any(Array) });
+      expect((await service.list('', 999)).rows).toHaveLength(23);
+      const matched = await service.list('%_[~', 999);
+      expect(matched).toMatchObject({ total: 1, page: 1, totalPages: 1, rows: [{ material: 'M0122' }] });
+      expect(staging.queries.at(-1)?.params.search).toBe('%~%~_~[~~%');
+      expect((await service.list('part BIASA')).total).toBe(122);
+      const calls = staging.queries.length;
+      expect(await service.list('tidak ada', 999)).toEqual({ rows: [], page: 1, total: 0, totalPages: 1 });
+      expect(staging.queries).toHaveLength(calls + 1);
+    } finally { staging.rows = original; }
+  });
+
   it('preview memakai isian draft tanpa menyimpan master, qty, audit, atau transaksi staging', async () => {
     const render = vi.spyOn(previewRenderer, 'renderKanbanPreview').mockResolvedValueOnce(Buffer.from('%PDF-1.7 preview'));
     const before = structuredClone(staging.rows);
@@ -125,7 +170,7 @@ describe('master kanban staging', () => {
 
   it('preview PDF dibuka inline dan memerlukan izin master kanban', async () => {
     const preview = vi.spyOn(service, 'preview').mockResolvedValueOnce(Buffer.from('%PDF-1.7 preview'));
-    const controller = new SapController(null as never, null as never, null as never, null as never, null as never, service);
+    const controller = new SapController(null as never, null as never, null as never, null as never, null as never, service, null as never);
     const file = await controller.previewKanban({ ...input(8), backNo: 'TEST1' });
     expect(file.getHeaders()).toMatchObject({ type: 'application/pdf', disposition: 'inline; filename="kanban-preview.pdf"' });
     expect(Reflect.getMetadata(PERMISSION_KEY, SapController.prototype.previewKanban)).toBe('sap.kanban.write');

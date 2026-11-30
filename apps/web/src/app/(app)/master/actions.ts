@@ -1,9 +1,33 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { unstable_rethrow } from 'next/navigation';
-import { getEntityDef, isMasterEntity } from '@ares/contracts';
+import { notFound, redirect, unstable_rethrow } from 'next/navigation';
+import { getEntityDef, isMasterEntity, isStagingMasterEntity, stagingMasterDef } from '@ares/contracts';
 import { apiFetch, apiUpload, ApiRequestError } from '@/lib/api';
+import { getSessionUser } from '@/lib/session';
+import { getMasterOptions, type MasterOption } from '@/lib/queries';
+
+export async function loadMasterFormOptionsAction(rawEntity: string): Promise<
+  { options: Record<string, MasterOption[]> } | { error: string }
+> {
+  if (!isMasterEntity(rawEntity) || rawEntity === 'bom') return { error: 'Entitas master tidak dikenal.' };
+  const user = await getSessionUser();
+  if (!user) redirect('/login');
+  const allowed = user.permissions.includes(rawEntity === 'users' ? 'user.write' : 'master.read')
+    || ((rawEntity === 'vendorCutoffs' || rawEntity === 'holidays') && user.permissions.includes('setting.write'));
+  if (!allowed || (user.role !== 'admin' && user.role !== 'ppic')) notFound();
+  const def = isStagingMasterEntity(rawEntity) ? stagingMasterDef(rawEntity) : getEntityDef(rawEntity);
+  const refs = [...new Set(def.fields
+    .filter((field) => field.kind === 'reference' && !field.readOnly && field.refEntity)
+    .map((field) => field.refEntity!))];
+  try {
+    const lists = await Promise.all(refs.map((ref) => getMasterOptions(ref)));
+    return { options: Object.fromEntries(refs.map((ref, index) => [ref, lists[index]!])) };
+  } catch (error) {
+    unstable_rethrow(error);
+    return { error: 'Pilihan formulir belum dapat dimuat. Coba kembali.' };
+  }
+}
 
 export type FormState = { ok?: boolean; error?: string; fieldErrors?: Record<string, string> };
 
@@ -33,12 +57,14 @@ export async function saveMasterAction(_state: FormState, formData: FormData): P
   const rawEntity = String(formData.get('__entity') ?? '');
   if (!isMasterEntity(rawEntity)) return { error: 'Entitas master tidak dikenal.' };
   const rawId = String(formData.get('__id') ?? '');
-  const id = rawId ? Number(rawId) : null;
-  if (rawId && (!Number.isSafeInteger(id) || !id || id < 1))
+  const live = isStagingMasterEntity(rawEntity);
+  const id = rawId && !live ? Number(rawId) : null;
+  if (rawId && !live && (!Number.isSafeInteger(id) || !id || id < 1))
     return { error: 'ID data tidak valid.' };
 
   const body: Record<string, unknown> = {};
-  for (const field of getEntityDef(rawEntity).fields) {
+  const def = live ? stagingMasterDef(rawEntity) : getEntityDef(rawEntity);
+  for (const field of def.fields) {
     if (field.readOnly) continue;
     if (field.kind === 'boolean') body[field.name] = formData.has(field.name);
     else {
@@ -49,8 +75,9 @@ export async function saveMasterAction(_state: FormState, formData: FormData): P
   }
 
   try {
-    await apiFetch(`/master/${rawEntity}${id ? `/${id}` : ''}`, {
-      method: id ? 'PATCH' : 'POST',
+    if (live && !rawId) return { error: 'Pilih data yang tersedia di staging SAP.' };
+    await apiFetch(live ? `/sap/master/live/${rawEntity}/${encodeURIComponent(rawId)}` : `/master/${rawEntity}${id ? `/${id}` : ''}`, {
+      method: live || id ? 'PATCH' : 'POST',
       body: JSON.stringify(body),
     });
     refreshMaster(rawEntity);
@@ -63,10 +90,10 @@ export async function saveMasterAction(_state: FormState, formData: FormData): P
 
 export async function setMasterActiveAction(
   entity: string,
-  id: number,
+  id: number | string,
   isActive: boolean,
 ): Promise<FormState> {
-  if (!isMasterEntity(entity) || !Number.isSafeInteger(id) || id < 1)
+  if (!isMasterEntity(entity) || typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1)
     return { error: 'Data tidak valid.' };
   try {
     await apiFetch(`/master/${entity}/${id}/active`, {

@@ -14,7 +14,7 @@ import { useFeedback } from '../ui/feedback-provider';
 
 export type RefOptions = Record<
   string,
-  Array<{ value: number; label: string; short?: string; key?: string }>
+  Array<{ value: number | string; label: string; short?: string; key?: string }>
 >;
 
 const initial: FormState = {};
@@ -47,7 +47,7 @@ export function MasterForm({
 }: {
   def: EntityDef;
   entity: MasterEntity;
-  row?: (Record<string, unknown> & { id: number }) | null;
+  row?: (Record<string, unknown> & { id: number | string }) | null;
   options: RefOptions;
   open: boolean;
   onClose: () => void;
@@ -249,7 +249,7 @@ function Field({
 }: {
   field: FieldDef;
   value: unknown;
-  options: Array<{ value: number; label: string; short?: string; key?: string }>;
+  options: Array<{ value: number | string; label: string; short?: string; key?: string }>;
   error?: string;
   isEdit: boolean;
   onValueChange?: (value: string) => void;

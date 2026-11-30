@@ -1,5 +1,5 @@
-import { BadRequestException, Body, Controller, Get, Post, Put, Param, Query, Req, Header, StreamableFile } from '@nestjs/common';
-import { poScheduleSchema, saveSapKanbanSchema, type PoScheduleInput, type SaveSapKanbanInput } from '@ares/contracts';
+import { BadRequestException, Body, Controller, Get, Post, Put, Patch, Param, Query, Req, Header, StreamableFile } from '@nestjs/common';
+import { isStagingMasterEntity, poScheduleSchema, saveSapKanbanSchema, type PoScheduleInput, type SaveSapKanbanInput } from '@ares/contracts';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { SapOutboxService } from './sap-outbox.service';
@@ -12,6 +12,7 @@ import { SapPoService } from './sap-po.service';
 import { SapMasterService } from './sap-master.service';
 import { SapKanbanService } from './sap-kanban.service';
 import { LimitRequests } from '../auth/rate-limit.guard';
+import { StagingMasterService } from './staging-master.service';
 
 function actorOf(req: Request): { userId: number; plantId: number } {
   if (req.principal?.kind !== 'user') throw new BadRequestException('Aksi ini hanya untuk user');
@@ -62,7 +63,25 @@ export class SapController {
     private readonly po: SapPoService,
     private readonly master: SapMasterService,
     private readonly kanban: SapKanbanService,
+    private readonly stagingMaster: StagingMasterService,
   ) {}
+
+  @Get('master/live/:entity')
+  @RequirePermission('master.read')
+  liveMaster(@Param('entity') entity: string, @Query('q') q?: string, @Query('page') page?: string, @Query('perPage') perPage?: string) {
+    if (!isStagingMasterEntity(entity)) throw new BadRequestException('Entitas staging tidak dikenal.');
+    const currentPage = filter(z.coerce.number().int().min(1).max(1_000_000), page, 'Halaman') ?? 1;
+    const size = filter(z.coerce.number().int().min(1).max(200), perPage, 'Jumlah baris') ?? 25;
+    return this.stagingMaster.list(entity, q?.slice(0, 100), currentPage, size);
+  }
+
+  @Patch('master/live/:entity/:key')
+  @RequirePermission('master.write')
+  updateLiveMaster(@Param('entity') entity: string, @Param('key') key: string, @Body() body: unknown, @Req() req: Request) {
+    if (!isStagingMasterEntity(entity) || key.length > 80) throw new BadRequestException('Identitas staging tidak valid.');
+    if (req.principal?.kind !== 'user' || !['admin', 'ppic'].includes(req.principal.role ?? '')) throw new BadRequestException('Pengaturan master hanya untuk Admin atau PPIC.');
+    return this.stagingMaster.update(entity, key, body, { userId: req.principal.sub, role: req.principal.role! });
+  }
 
   @Get('kanban')
   @RequirePermission('sap.kanban.write')

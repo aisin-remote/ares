@@ -104,12 +104,15 @@ export async function listMaster(
 export async function getMasterOptions(
   entity: RefEntity,
   includeInactive = false,
+  ids?: readonly number[],
 ): Promise<MasterOption[]> {
+  if (ids?.length === 0) return [];
   const db = getDb();
   if (entity === 'roles') {
     const rows = await db
       .select({ id: roles.id, name: roles.name, label: roles.label })
       .from(roles)
+      .where(ids ? inArray(roles.id, [...ids]) : undefined)
       .orderBy(asc(roles.name));
     return rows.map((row) => ({
       value: row.id,
@@ -122,7 +125,7 @@ export async function getMasterOptions(
     const rows = await db
       .select({ id: plants.id, code: plants.code, name: plants.name })
       .from(plants)
-      .where(eq(plants.isActive, true))
+      .where(and(eq(plants.isActive, true), ids ? inArray(plants.id, [...ids]) : undefined))
       .orderBy(asc(plants.code));
     return rows.map((row) => ({
       value: row.id,
@@ -136,7 +139,7 @@ export async function getMasterOptions(
       .from(poLines)
       .innerJoin(poHeaders, eq(poLines.poId, poHeaders.id))
       .innerJoin(parts, eq(poLines.partId, parts.id))
-      .where(and(eq(poHeaders.source, 'SAP'), eq(parts.source, 'SAP')))
+      .where(and(eq(poHeaders.source, 'SAP'), eq(parts.source, 'SAP'), ids ? inArray(poLines.id, [...ids]) : undefined))
       .orderBy(asc(poHeaders.sapPoNo), asc(poLines.item));
     return rows.map((row) => ({
       value: row.id,
@@ -156,7 +159,7 @@ export async function getMasterOptions(
       .from(vendorParts)
       .innerJoin(vendors, eq(vendorParts.vendorId, vendors.id))
       .innerJoin(parts, eq(vendorParts.partId, parts.id))
-      .where(and(eq(vendorParts.source, 'SAP'), eq(vendors.source, 'SAP'), eq(parts.source, 'SAP')))
+      .where(and(eq(vendorParts.source, 'SAP'), eq(vendors.source, 'SAP'), eq(parts.source, 'SAP'), ids ? inArray(vendorParts.id, [...ids]) : undefined))
       .orderBy(asc(vendors.name), asc(parts.partNo));
     return rows
       .filter((row) => includeInactive || row.isActive)
@@ -181,7 +184,7 @@ export async function getMasterOptions(
   const all = (await db
     .select(columns)
     .from(table)
-    .where(masterSourceFilter(entity))
+    .where(and(masterSourceFilter(entity), ids ? inArray(table.id, [...ids]) : undefined))
     .orderBy(asc(table[sort] ?? table.id))) as Array<Record<string, unknown> & { id: number }>;
   const rows = includeInactive ? all : all.filter((row) => row.isActive !== false);
   return rows.map((row) => {
@@ -292,14 +295,18 @@ export async function getDashboardSummary(schedule?: {
   deliveryPlantId?: number | null;
 }) {
   const db = getDb();
+  const { startDate, endDate } = getDeliveryDateRange({
+    start_date: schedule?.startDate ?? hariIniJakarta(),
+    end_date: schedule?.endDate ?? hariIniJakarta(),
+  });
   const deliveryPlantId =
     schedule?.deliveryPlantId === undefined
       ? schedule?.plantId
       : (schedule.deliveryPlantId ?? undefined);
   const awalHari = new Date(`${hariIniJakarta()}T00:00:00+07:00`);
   const akhirHari = new Date(awalHari.getTime() + 24 * 60 * 60 * 1000);
-  const awalJadwal = new Date(`${schedule?.startDate ?? hariIniJakarta()}T00:00:00+07:00`);
-  const akhirJadwal = new Date(`${schedule?.endDate ?? hariIniJakarta()}T00:00:00+07:00`);
+  const awalJadwal = new Date(`${startDate}T00:00:00+07:00`);
+  const akhirJadwal = new Date(`${endDate}T00:00:00+07:00`);
   const akhirJadwalEksklusif = new Date(akhirJadwal.getTime() + 86_400_000);
   const [
     statusHariIni,
@@ -407,10 +414,10 @@ export async function getDashboardSummary(schedule?: {
             'COMPLETE',
           ]),
           deliveryPlantId ? eq(picklistHeaders.plantId, deliveryPlantId) : undefined,
-          gte(picklistHeaders.deliveryDate, schedule?.startDate ?? hariIniJakarta()),
+          gte(picklistHeaders.deliveryDate, startDate),
           lt(
             picklistHeaders.deliveryDate,
-            addCalendarDays(schedule?.endDate ?? hariIniJakarta(), 1),
+            addCalendarDays(endDate, 1),
           ),
         ),
       )
@@ -439,8 +446,8 @@ export async function getDashboardSummary(schedule?: {
   ]);
   const recurringInstances = expandRecurringSchedules(
     recurringSchedule,
-    schedule?.startDate ?? hariIniJakarta(),
-    schedule?.endDate ?? hariIniJakarta(),
+    startDate,
+    endDate,
   );
   const actualInstances = deliverySchedule.map((row) => {
     const arrivalAt = new Date(`${row.deliveryDate}T${String(row.arrivalTime).slice(0, 8)}+07:00`);
@@ -538,12 +545,16 @@ export function getDeliveryDateRange(params: { start_date?: string; end_date?: s
   const defaultStart = date.toISOString().slice(0, 10);
   date.setUTCDate(date.getUTCDate() + 6);
   const defaultEnd = date.toISOString().slice(0, 10);
-  const valid = (value: string | undefined) => /^\d{4}-\d{2}-\d{2}$/.test(value ?? '');
+  const valid = (value: string | undefined): value is string => {
+    if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '1000-01-01' || value > '9999-12-30') return false;
+    const parsed = new Date(`${value}T00:00:00Z`);
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  };
   const requestedStart = valid(params.start_date) ? params.start_date! : defaultStart;
   const requestedEnd = valid(params.end_date) ? params.end_date! : defaultEnd;
-  return requestedStart <= requestedEnd
-    ? { startDate: requestedStart, endDate: requestedEnd }
-    : { startDate: defaultStart, endDate: defaultEnd };
+  if (requestedStart > requestedEnd) return { startDate: defaultStart, endDate: defaultEnd };
+  const days = (Date.parse(requestedEnd) - Date.parse(requestedStart)) / 86_400_000 + 1;
+  return { startDate: requestedStart, endDate: days > 31 ? addCalendarDays(requestedStart, 30) : requestedEnd };
 }
 
 // ─── Picklist (F-17, F-20, F-21) ────────────────────────────────────────────
@@ -1283,6 +1294,11 @@ export async function listReceipts(opts: {
     eq(receiptHeaders.plantId, opts.plantId),
     opts.status ? eq(receiptHeaders.status, opts.status) : undefined,
   );
+  const order = opts.status ? [desc(receiptHeaders.id)] : [desc(eq(receiptHeaders.status, 'OPEN')), desc(receiptHeaders.id)];
+  // Batasi sesi sebelum membaca progres kanban dan outbox untuk setiap baris.
+  const page = db.select({ id: receiptHeaders.id }).from(receiptHeaders).where(where)
+    .orderBy(...order)
+    .limit(opts.perPage).offset((opts.page - 1) * opts.perPage).as('receipt_page');
   const [rows, totalRows] = await Promise.all([
     db
       .select({
@@ -1304,13 +1320,11 @@ export async function listReceipts(opts: {
         boxOrdered: sql<number>`(select coalesce(sum(case when l.USES_KANBAN then l.BOX_ORDERED else 0 end),0) from TT_PICKLIST_L l where l.PICKLIST_ID = TT_PICKLIST_H.ID)`,
         boxScanned: sql<number>`(select count(*) from TM_KANBAN k where k.RECEIPT_ID = TT_RECEIPT_H.ID and k.STATUS = 'RECEIVED')`,
       })
-      .from(receiptHeaders)
+      .from(page)
+      .innerJoin(receiptHeaders, eq(page.id, receiptHeaders.id))
       .innerJoin(picklistHeaders, eq(receiptHeaders.picklistId, picklistHeaders.id))
       .innerJoin(vendors, eq(picklistHeaders.vendorId, vendors.id))
-      .where(where)
-      .orderBy(desc(eq(receiptHeaders.status, 'OPEN')), desc(receiptHeaders.id))
-      .limit(opts.perPage)
-      .offset((opts.page - 1) * opts.perPage),
+      .orderBy(...order),
     db.select({ value: count() }).from(receiptHeaders).where(where),
   ]);
   const total = totalRows[0]?.value ?? 0;
@@ -1789,14 +1803,21 @@ export async function listStock(opts: {
   const asOf = snapshotTerakhir?.asOf ?? null;
   const sejak = asOf ? new Date(`${asOf}T00:00:00+07:00`) : null;
 
-  // Mutasi setelah snapshot saja. Dengan TT_STOCK_MUTATION_PLANT_TIME_IDX,
-  // MySQL membacanya dari index tanpa menyentuh barisnya.
-  const selisih = db
+  const snapshotRows = db
+    .select({
+      partId: stockSnapshots.partId,
+      pcs: stockSnapshots.balancePcs,
+      mutations: stockSnapshots.mutationCount,
+      lastAt: stockSnapshots.lastAt,
+    })
+    .from(stockSnapshots)
+    .where(and(eq(stockSnapshots.plantId, opts.plantId), asOf ? eq(stockSnapshots.asOf, asOf) : sql`1 = 0`));
+  const entries = snapshotRows.unionAll(db
     .select({
       partId: stockMutations.partId,
-      deltaPcs: sql<number>`sum(${stockMutations.deltaPcs})`.as('DELTA_PCS_SUM'),
-      mutations: count().as('MUTATION_COUNT_SUM'),
-      lastAt: sql<Date | null>`max(${stockMutations.occurredAt})`.as('LAST_AT_MAX'),
+      pcs: sql<number>`sum(${stockMutations.deltaPcs})`,
+      mutations: count(),
+      lastAt: sql<Date | null>`max(${stockMutations.occurredAt})`,
     })
     .from(stockMutations)
     .where(
@@ -1805,29 +1826,21 @@ export async function listStock(opts: {
         sejak ? gte(stockMutations.occurredAt, sejak) : undefined,
       ),
     )
-    .groupBy(stockMutations.partId)
-    .as('selisih');
-
-  const beku = db
+    .groupBy(stockMutations.partId)).as('stock_entries');
+  // UNION ALL menjaga saldo nol dan part baru; agregasi membatasi join ke part yang punya aktivitas stok.
+  const balances = db
     .select({
-      partId: stockSnapshots.partId,
-      balancePcs: stockSnapshots.balancePcs,
-      mutations: stockSnapshots.mutationCount,
-      lastAt: stockSnapshots.lastAt,
+      partId: entries.partId,
+      pcs: sql<number>`sum(${entries.pcs})`.as('STOCK_PCS'),
+      mutations: sql<number>`sum(${entries.mutations})`.as('STOCK_MUTATIONS'),
+      lastAt: sql<Date | null>`max(${entries.lastAt})`.as('STOCK_LAST_AT'),
     })
-    .from(stockSnapshots)
-    .where(
-      and(
-        eq(stockSnapshots.plantId, opts.plantId),
-        asOf ? eq(stockSnapshots.asOf, asOf) : sql`1 = 0`,
-      ),
-    )
-    .as('beku');
+    .from(entries)
+    .groupBy(entries.partId)
+    .as('stock_balances');
 
-  const pcsExpr = sql<number>`coalesce(${beku.balancePcs}, 0) + coalesce(${selisih.deltaPcs}, 0)`;
+  const pcsExpr = balances.pcs;
   const where = and(
-    // Part tanpa snapshot dan tanpa mutasi tidak punya stok — tidak ditampilkan.
-    sql`(${beku.partId} is not null or ${selisih.partId} is not null)`,
     opts.vendorId
       ? sql`exists (select 1 from TM_VENDOR_PARTS vp where vp.PART_ID = TM_PARTS.ID and vp.VENDOR_ID = ${opts.vendorId})`
       : undefined,
@@ -1842,8 +1855,8 @@ export async function listStock(opts: {
         partName: parts.name,
         uom: parts.uom,
         pcs: pcsExpr,
-        mutations: sql<number>`coalesce(${beku.mutations}, 0) + coalesce(${selisih.mutations}, 0)`,
-        lastAt: sql<Date | null>`greatest(coalesce(${beku.lastAt}, ${selisih.lastAt}), coalesce(${selisih.lastAt}, ${beku.lastAt}))`,
+        mutations: balances.mutations,
+        lastAt: balances.lastAt,
         qtyPerBox: sql<
           number | null
         >`(select min(vp.QTY_PER_BOX) from TM_VENDOR_PARTS vp where vp.PART_ID = TM_PARTS.ID and vp.IS_ACTIVE = 1)`,
@@ -1851,9 +1864,8 @@ export async function listStock(opts: {
           string | null
         >`(select group_concat(distinct v.NAME order by v.NAME separator ', ') from TM_VENDOR_PARTS vp join TM_VENDOR v on v.ID = vp.VENDOR_ID where vp.PART_ID = TM_PARTS.ID and vp.IS_ACTIVE = 1)`,
       })
-      .from(parts)
-      .leftJoin(beku, eq(beku.partId, parts.id))
-      .leftJoin(selisih, eq(selisih.partId, parts.id))
+      .from(balances)
+      .innerJoin(parts, eq(balances.partId, parts.id))
       .where(where);
 
   const [rows, ringkasan] = await Promise.all([
@@ -1868,9 +1880,8 @@ export async function listStock(opts: {
         pcs: sql<number>`coalesce(sum(${pcsExpr}), 0)`,
         negatif: sql<number>`sum(case when ${pcsExpr} < 0 then 1 else 0 end)`,
       })
-      .from(parts)
-      .leftJoin(beku, eq(beku.partId, parts.id))
-      .leftJoin(selisih, eq(selisih.partId, parts.id))
+      .from(balances)
+      .innerJoin(parts, eq(balances.partId, parts.id))
       .where(where),
   ]);
 

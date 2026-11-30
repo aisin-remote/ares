@@ -48,7 +48,7 @@ export function SapKanbanForm({ row, backHref }: { row: SapKanbanMasterRow; back
     startTransition(async () => {
       const result = await saveSapKanbanAction(input);
       if ('error' in result) { setError(result.error); return; }
-      feedback.success('Master kanban tersimpan', `${row.partNo}: ${result.qty.toLocaleString('id-ID')} ${row.uom ?? ''} per kanban.${result.localUpdated ? '' : ' Tarik master agar data tersedia untuk order di ARES.'}`);
+      feedback.success('Master kanban tersimpan', `${row.partNo}: ${result.qty.toLocaleString('id-ID')} ${row.uom ?? ''} per kanban.${result.localUpdated ? '' : ' Lengkapi pengaturan Vendor Part untuk menggunakan data ini di order ARES.'}`);
       router.push(backHref);
       router.refresh();
     });
