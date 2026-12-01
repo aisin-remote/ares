@@ -2,13 +2,14 @@
 
 import { revalidatePath } from 'next/cache';
 import { notFound, redirect, unstable_rethrow } from 'next/navigation';
-import { getEntityDef, isMasterEntity, isStagingMasterEntity, stagingMasterDef } from '@ares/contracts';
+import { getEntityDef, isMasterEntity, isStagingMasterEntity, stagingMasterDef, type SupplierReference } from '@ares/contracts';
 import { apiFetch, apiUpload, ApiRequestError } from '@/lib/api';
 import { getSessionUser } from '@/lib/session';
-import { getMasterOptions, type MasterOption } from '@/lib/queries';
+import { getMasterOptions } from '@/lib/queries';
+import type { RefOptions } from '@/components/master/master-form';
 
 export async function loadMasterFormOptionsAction(rawEntity: string): Promise<
-  { options: Record<string, MasterOption[]> } | { error: string }
+  { options: RefOptions } | { error: string }
 > {
   if (!isMasterEntity(rawEntity) || rawEntity === 'bom') return { error: 'Entitas master tidak dikenal.' };
   const user = await getSessionUser();
@@ -21,7 +22,8 @@ export async function loadMasterFormOptionsAction(rawEntity: string): Promise<
     .filter((field) => field.kind === 'reference' && !field.readOnly && field.refEntity)
     .map((field) => field.refEntity!))];
   try {
-    const lists = await Promise.all(refs.map((ref) => getMasterOptions(ref)));
+    const lists = await Promise.all(refs.map((ref) => ref === 'vendors' && rawEntity === 'vendorCutoffs'
+      ? apiFetch<SupplierReference[]>('/sap/master/suppliers') : getMasterOptions(ref)));
     return { options: Object.fromEntries(refs.map((ref, index) => [ref, lists[index]!])) };
   } catch (error) {
     unstable_rethrow(error);
@@ -64,8 +66,13 @@ export async function saveMasterAction(_state: FormState, formData: FormData): P
 
   const body: Record<string, unknown> = {};
   const def = live ? stagingMasterDef(rawEntity) : getEntityDef(rawEntity);
+  let included: string[] | null = null;
+  try {
+    const value = formData.get('__fields');
+    if (value) { const parsed = JSON.parse(String(value)); if (!Array.isArray(parsed) || parsed.some(x => typeof x !== 'string')) return { error: 'Formulir tidak valid.' }; included = parsed; }
+  } catch { return { error: 'Formulir tidak valid.' }; }
   for (const field of def.fields) {
-    if (field.readOnly) continue;
+    if (field.readOnly || (included && !included.includes(field.name))) continue;
     if (field.kind === 'boolean') body[field.name] = formData.has(field.name);
     else {
       const value = String(formData.get(field.name) ?? '');
@@ -76,7 +83,9 @@ export async function saveMasterAction(_state: FormState, formData: FormData): P
 
   try {
     if (live && !rawId) return { error: 'Pilih data yang tersedia di staging SAP.' };
-    await apiFetch(live ? `/sap/master/live/${rawEntity}/${encodeURIComponent(rawId)}` : `/master/${rawEntity}${id ? `/${id}` : ''}`, {
+    const path = rawEntity === 'vendorCutoffs' ? `/sap/master/cutoffs${id ? `/${id}` : ''}`
+      : live ? `/sap/master/live/${rawEntity}/${encodeURIComponent(rawId)}` : `/master/${rawEntity}${id ? `/${id}` : ''}`;
+    await apiFetch(path, {
       method: live || id ? 'PATCH' : 'POST',
       body: JSON.stringify(body),
     });
@@ -96,7 +105,7 @@ export async function setMasterActiveAction(
   if (!isMasterEntity(entity) || typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1)
     return { error: 'Data tidak valid.' };
   try {
-    await apiFetch(`/master/${entity}/${id}/active`, {
+    await apiFetch(entity === 'vendorCutoffs' ? `/sap/master/cutoffs/${id}` : `/master/${entity}/${id}/active`, {
       method: 'PATCH',
       body: JSON.stringify({ isActive }),
     });
@@ -115,11 +124,11 @@ export interface SaveOrderStandardsResult {
 }
 
 export async function saveOrderStandardsAction(input: {
-  vendorId: number;
-  lines: Array<{ vendorPartId: number; standardKanban: number | null }>;
+  vendorId: string;
+  lines: Array<{ vendorPartId: string; standardKanban: number | null }>;
 }): Promise<SaveOrderStandardsResult | { error: string }> {
   try {
-    const result = await apiFetch<SaveOrderStandardsResult>('/master/orderStandards/bulk', {
+    const result = await apiFetch<SaveOrderStandardsResult>('/sap/master/standards', {
       method: 'PUT',
       body: JSON.stringify(input),
     });

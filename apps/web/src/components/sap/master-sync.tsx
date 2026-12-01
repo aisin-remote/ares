@@ -7,7 +7,7 @@ import { masterJobAction, syncMasterAction } from '@/app/(app)/sap/actions';
 import { Card, CardHeader } from '../ui/card';
 import { Database, Download, Eye, RefreshCw } from 'lucide-react';
 
-/** F-01/F-02: tarik master supplier, part, dan vendor part dari staging SAP; pola sama dengan PoSync. */
+/** F-01/F-02: tarik master supplier, part, dan part supplier dari staging SAP; pola sama dengan PoSync. */
 export function MasterSync({ enabled, canSync }: { enabled: boolean; canSync: boolean }) {
   const [busy, setBusy] = useState(false);
   const [jobId, setJobId] = useState<string>();
@@ -57,10 +57,10 @@ export function MasterSync({ enabled, canSync }: { enabled: boolean; canSync: bo
 
   return (
     <Card className="mb-5">
-      <CardHeader title="Master dari SAP" subtitle="Supplier, part, dan vendor part dari staging SAP · ditarik manual" icon={Database} />
+      <CardHeader title="Master dari SAP" subtitle="Supplier, part, dan part supplier dari staging SAP · ditarik manual" icon={Database} />
       <div className="space-y-4 p-5">
         <p className="text-sm text-ink-muted">
-          Supplier dan part mengikuti master staging SAP. Vendor part mengikuti pasangan supplier–part dan kemasan staging.
+          Supplier dan part mengikuti master staging SAP. Part supplier mengikuti pasangan supplier–part dan kemasan staging.
           Data lama di luar sumber dinonaktifkan untuk order baru; riwayat transaksi tetap tersimpan.
           Pabrik, jadwal kirim, email, dan mode penerimaan tetap dikelola di ARES.
         </p>
@@ -79,7 +79,7 @@ export function MasterSync({ enabled, canSync }: { enabled: boolean; canSync: bo
             <ul className="space-y-1 text-ink-soft">
               <li>Supplier: {count(result.vendors)}</li>
               <li>Part: {count(result.parts)}</li>
-              <li>Vendor part: {count(result.vendorParts)}</li>
+              <li>Part supplier: {count(result.vendorParts)}</li>
             </ul>
             {result.vendors.created > 0 && !result.preview && (
               <p className="text-warn">Supplier baru belum punya pabrik dan jadwal cutoff; lengkapi di Master Data sebelum diorder.</p>

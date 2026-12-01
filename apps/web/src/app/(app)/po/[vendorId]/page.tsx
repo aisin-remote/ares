@@ -22,8 +22,8 @@ export default async function PoVendorPage({
 }) {
   const user = await requirePermission('outbox.read');
   if (user.vendorId !== null) notFound();
-  const vendorId = Number((await params).vendorId);
-  if (!Number.isSafeInteger(vendorId) || vendorId <= 0) notFound();
+  const vendorId = (await params).vendorId;
+  if (!vendorId || vendorId.length > 16) notFound();
   const query = await searchParams;
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(query.month ?? '') ? query.month! : sapPoMonth();
   const { suppliers, items } = await getPoOverview(month, vendorId);
@@ -36,7 +36,7 @@ export default async function PoVendorPage({
       <PageHeader
         crumbs={[{ label: 'PO Supplier', href: `/po?month=${month}` }, { label: supplier.name }]}
         title={supplier.name}
-        description={`Vendor ${supplier.sapVendorNo ?? '—'} · PO berlaku ${month}`}
+        description={`Supplier ${supplier.sapVendorNo ?? '—'} · PO berlaku ${month}`}
       />
 
       <Card className="mb-5">
@@ -53,7 +53,7 @@ export default async function PoVendorPage({
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4 a-rise">
         {[
           { label: 'Nomor PO', value: supplier.poNos.join(', ') || '—', hint: `${supplier.itemCount} item` },
-          { label: 'Qty PO', value: number(supplier.openQty), hint: supplier.syncedAt ? `Tarik terakhir ${waktu(supplier.syncedAt)}` : 'Belum pernah ditarik' },
+          { label: 'Qty PO', value: number(supplier.openQty), hint: supplier.syncedAt ? `Dibaca dari staging ${waktu(supplier.syncedAt)}` : 'Belum ada PO pada bulan ini' },
           { label: 'Sudah dipesan', value: number(supplier.orderedPcs), hint: 'Order Sheet yang tidak dibatalkan' },
           { label: 'Sisa', value: number(supplier.remainingPcs), hint: 'Masih bisa dipesan bulan ini' },
         ].map((metric) => (

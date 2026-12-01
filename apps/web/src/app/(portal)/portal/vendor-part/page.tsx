@@ -11,7 +11,7 @@ import { VendorPartRow } from '@/components/portal/vendor-part-row';
 export const dynamic = 'force-dynamic';
 
 /**
- * Vendor part milik supplier sendiri (F-02).
+ * Part supplier milik supplier sendiri (F-02).
  *
  * Supplier memelihara atribut kemasan yang tercetak di kanban — back number,
  * rak, tipe box — karena merekalah yang tahu isinya. Qty per box, part, dan
@@ -29,8 +29,8 @@ export default async function PortalVendorPartPage() {
   return (
     <>
       <PageHeader
-        crumbs={[{ label: 'Vendor part' }]}
-        title="Vendor part"
+        crumbs={[{ label: 'Part supplier' }]}
+        title="Part supplier"
         description={`${rows.length} part yang Anda pasok — perbarui back number, rak, dan tipe box`}
       />
 
@@ -55,7 +55,7 @@ export default async function PortalVendorPartPage() {
             <tbody>
               {rows.length === 0 ? (
                 <EmptyState colSpan={6}>
-                  Belum ada vendor part aktif untuk akun Anda. Hubungi PPIC bila ada part yang
+                  Belum ada part supplier aktif untuk akun Anda. Hubungi PPIC bila ada part yang
                   seharusnya Anda pasok tetapi belum terdaftar.
                 </EmptyState>
               ) : (

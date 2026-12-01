@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { ulid } from 'ulid';
@@ -75,6 +76,7 @@ import { writeAudit } from '../common/audit';
 import { QueueService } from '../queue/queue.service';
 import { QUEUES, JOBS } from '../queue/queue.constants';
 import { ManualOrderImportError, parseManualOrderWorkbook } from './manual-order-import';
+import { SapPoService } from '../sap/sap-po.service';
 
 /** Siapa yang bertindak; diambil dari token user. */
 export interface Actor {
@@ -115,6 +117,7 @@ export class PicklistService {
     private readonly sequence: SequenceService,
     private readonly queue: QueueService,
     private readonly notify: NotifyService,
+    @Optional() private readonly sapPo?: SapPoService,
   ) {}
 
   /** F-17: upload template Excel diterjemahkan ke jalur order manual yang sama. */
@@ -178,6 +181,7 @@ export class PicklistService {
    * berikutnya" (F-17) menyusul bersama job cutoff fase 2.
    */
   async issueManual(input: IssueManualPicklistInput, actor: Actor) {
+    if (this.sapPo) await this.sapPo.refreshForOrder(input.vendorId, input.deliveryDate);
     const hasil = await this.db.transaction(async (tx) => {
       const [vendor] = await tx
         .select({ id: vendors.id })
@@ -366,6 +370,16 @@ export class PicklistService {
     actor: Actor,
     anomalyReason?: string,
   ): Promise<AutoIssueResult> {
+    if (this.sapPo) {
+      const [supplier] = await this.db.select({ days: vendors.deliveryDays }).from(vendors).where(eq(vendors.id, vendorId));
+      const [cutoff] = await this.db.select().from(vendorCutoffs).where(and(eq(vendorCutoffs.vendorId, vendorId), eq(vendorCutoffs.isActive, true))).orderBy(asc(vendorCutoffs.id));
+      const holidayRows = await this.db.select({ date: holidays.date }).from(holidays).where(eq(holidays.isActive, true));
+      if (cutoff) {
+        const delivery = deliveryForCutoff({ cutoffAt, workdays: cutoff.workdays, leadDays: cutoff.leadDays,
+          arrivalTime: cutoff.arrivalTime, holidayShift: cutoff.holidayShift, holidays: holidayRows.map(h => h.date), deliveryDays: supplier?.days });
+        if (!('error' in delivery)) await this.sapPo.refreshForOrder(vendorId, delivery.deliveryDate);
+      }
+    }
     const hasil = await this.db.transaction(async (tx): Promise<AutoIssueResult> => {
       const rows = await tx
         .select({
@@ -443,7 +457,7 @@ export class PicklistService {
       if (inactive.length > 0) {
         return block(`Master supplier/part nonaktif: ${inactive.map((row) => row.partNo).join(', ')}`);
       }
-      if (!rows[0]?.vendorSapNo) return block('Nomor vendor SAP belum dipetakan');
+      if (!rows[0]?.vendorSapNo) return block('Kode supplier SAP belum dipetakan');
       if (rows[0]?.vendorPlantId !== actor.plantId) {
         return block('Pabrik supplier tidak sesuai dengan pabrik antrean');
       }
@@ -1247,6 +1261,11 @@ export class PicklistService {
    * naik lagi saat barang gantinya diterima.
    */
   async createClaim(sourceId: number, input: CreateClaimInput, actor: Actor) {
+    if (this.sapPo) {
+      const [source] = await this.db.select({ vendorId: picklistHeaders.vendorId }).from(picklistHeaders)
+        .where(and(eq(picklistHeaders.id, sourceId), eq(picklistHeaders.plantId, actor.plantId)));
+      if (source) await this.sapPo.refreshForOrder(source.vendorId, tambahHari(hariIni(), 1));
+    }
     const hasil = await this.db.transaction(async (tx) => {
       const [source] = await tx
         .select()

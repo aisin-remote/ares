@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { BarChart3, ClipboardList, Download, Info } from 'lucide-react';
 import { performancePeriod } from '@ares/domain';
 import { requirePermission } from '@/lib/session';
-import { getPerformanceSuppliers, getSupplierPerformance } from '@/lib/supplier-performance';
+import { getPerformanceSuppliers, getSupplierPerformance, performanceSupplierId } from '@/lib/supplier-performance';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardHeader, CardBody } from '@/components/ui/card';
 import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
@@ -25,16 +25,15 @@ export default async function SupplierPerformancePage({ searchParams }: { search
   if (user.plantId === null || user.vendorId !== null) notFound();
   const params = await searchParams;
   const now = new Date();
-  const supplierOptions = await getPerformanceSuppliers(user.plantId);
+  let supplierOptions: Awaited<ReturnType<typeof getPerformanceSuppliers>> = [];
   let period: ReturnType<typeof performancePeriod>;
   let report: Awaited<ReturnType<typeof getSupplierPerformance>> | null = null;
   let error: string | null = null;
   let vendorId: number | undefined;
   try {
+    supplierOptions = await getPerformanceSuppliers(user.plantId);
     period = performancePeriod(params, now);
-    if (params.vendor && (!/^\d+$/.test(params.vendor) || !Number.isSafeInteger(Number(params.vendor)) || Number(params.vendor) < 1))
-      throw new Error('Pilih supplier yang valid.');
-    vendorId = params.vendor ? Number(params.vendor) : undefined;
+    vendorId = performanceSupplierId(supplierOptions, params.vendor);
     report = await getSupplierPerformance(user.plantId, { ...period, vendorId });
   } catch (err) {
     // Pesan query database tetap di log server; hanya kesalahan filter yang ditampilkan.

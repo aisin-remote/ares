@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
-import { issueManualAction } from '@/app/(app)/picklist/actions';
-import type { OrderOption } from '@/lib/queries';
+import { issueManualAction, loadOrderPoAction } from '@/app/(app)/picklist/actions';
+import type { OrderOption, OrderPoWindow } from '@/lib/queries';
 import { SelectSearch } from '@/components/ui/select-search';
 import { cn } from '@/components/ui/cn';
 import { useFeedback } from '@/components/ui/feedback-provider';
@@ -34,7 +34,7 @@ function poTersedia(part: OrderOption['parts'][number], deliveryDate: string) {
 /**
  * Order manual PPIC (F-17).
  *
- * Semua vendor part aktif supplier langsung ditampilkan. Nilai 0 berarti tidak
+ * Semua part supplier aktif supplier langsung ditampilkan. Nilai 0 berarti tidak
  * ikut order; hanya baris positif yang dikirim ke API sebagai satu order.
  */
 export function ManualOrderForm({
@@ -52,10 +52,28 @@ export function ManualOrderForm({
   );
   const [error, setError] = useState<string | null>(null);
   const [sibuk, setSibuk] = useState(false);
+  const [livePo, setLivePo] = useState<{ vendorId: number; date: string; po: Record<number, OrderPoWindow[]> } | null>(null);
+  const [poError, setPoError] = useState<string | null>(null);
+  const [poAttempt, setPoAttempt] = useState(0);
   const router = useRouter();
   const feedback = useFeedback();
 
-  const vendor = vendors.find((v) => v.id === vendorId);
+  const selectedVendor = vendors.find((v) => v.id === vendorId);
+  const poReady = livePo?.vendorId === vendorId && livePo.date === deliveryDate;
+  const poBusy = Boolean(selectedVendor && deliveryDate && !poReady && !poError);
+  const vendor = selectedVendor && { ...selectedVendor, parts: selectedVendor.parts.map(part => ({ ...part, poWindows: poReady ? livePo.po[part.id] ?? [] : [] })) };
+  useEffect(() => {
+    let cancelled = false;
+    setPoError(null);
+    setLivePo(null);
+    if (vendorId === '' || !deliveryDate) return;
+    void loadOrderPoAction(vendorId, deliveryDate).then(result => {
+      if (cancelled) return;
+      if ('error' in result) setPoError(result.error ?? 'PO staging belum dapat dibaca.');
+      else setLivePo({ vendorId, date: deliveryDate, po: result.po });
+    }).catch(() => { if (!cancelled) setPoError('PO staging belum dapat dibaca. Coba kembali.'); });
+    return () => { cancelled = true; };
+  }, [vendorId, deliveryDate, poAttempt]);
   const jumlahDipilih = (vendor?.parts ?? []).filter(
     (part) => Number(boxesByPart[part.id] ?? 0) > 0,
   ).length;
@@ -66,7 +84,7 @@ export function ManualOrderForm({
   const masalahMaster = [
     !vendor?.sapVendorNo ? 'Nomor SAP supplier belum diisi.' : null,
     !vendor?.cutoffs.length ? 'Jadwal cutoff supplier belum tersedia.' : null,
-    !vendor?.parts.length ? 'Vendor part aktif belum tersedia.' : null,
+    !vendor?.parts.length ? 'Part supplier aktif belum tersedia.' : null,
   ].filter((item): item is string => Boolean(item));
   const partTanpaPo = (vendor?.parts ?? []).filter((part) => poTersedia(part, deliveryDate).sisa <= 0);
   const partDipilihBermasalah = (vendor?.parts ?? []).filter((part) => {
@@ -85,8 +103,9 @@ export function ManualOrderForm({
   }
 
   async function simpan() {
+    if (!poReady || poError) { setError(poError ?? 'Tunggu pemeriksaan PO staging selesai.'); return; }
     setError(null);
-    if (vendorId === '' || !vendor) {
+    if (!vendor) {
       setError('Pilih supplier.');
       return;
     }
@@ -146,7 +165,7 @@ export function ManualOrderForm({
   if (vendors.length === 0) {
     return (
       <p className="px-6 py-10 text-center text-[14px] text-ink-muted">
-        Belum ada supplier aktif. Isi master supplier dan vendor part lebih dulu.
+        Belum ada supplier aktif. Isi master supplier dan part supplier lebih dulu.
       </p>
     );
   }
@@ -195,7 +214,10 @@ export function ManualOrderForm({
         </div>
       </div>
 
-      <div
+      {poBusy && <p role="status" className="mt-5 text-sm text-ink-muted">Memeriksa PO staging untuk tanggal kirim…</p>}
+      {poError && <div role="alert" className="mt-5 rounded-2xl border border-ng/25 bg-ng/8 p-4 text-sm text-ng">{poError}
+        <button type="button" onClick={() => setPoAttempt(value => value + 1)} className="ml-3 font-semibold underline">Periksa ulang PO</button></div>}
+      {!poBusy && !poError && <div
         className={cn(
           'mt-5 flex items-start gap-3 rounded-2xl border px-4 py-3 text-[14px]',
           masalahMaster.length > 0
@@ -223,10 +245,10 @@ export function ManualOrderForm({
               ? masalahMaster.join(' ')
               : partTanpaPo.length > 0
                 ? `Tanggal kirim ${deliveryDate} memakai PO bulan ${deliveryDate.slice(0, 7)}. Part tanpa PO atau yang PO-nya habis tetap diisi 0.`
-                : 'Master supplier, cutoff, vendor part, dan PO sudah tersedia untuk tanggal kirim ini.'}
+                : 'Master supplier, cutoff, part supplier, dan PO sudah tersedia untuk tanggal kirim ini.'}
           </p>
         </div>
-      </div>
+      </div>}
 
       <div className="mt-6">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
@@ -329,7 +351,7 @@ export function ManualOrderForm({
           </div>
         ) : (
           <p className="rounded-2xl border border-dashed border-line px-5 py-8 text-center text-[14px] text-ink-muted">
-            Supplier ini belum memiliki vendor part aktif. Lengkapi master Vendor Part terlebih
+            Supplier ini belum memiliki part supplier aktif. Lengkapi master Part Supplier terlebih
             dahulu.
           </p>
         )}
@@ -363,7 +385,7 @@ export function ManualOrderForm({
         <button
           type="button"
           onClick={() => void simpan()}
-          disabled={sibuk || masalahMaster.length > 0 || partDipilihBermasalah.length > 0}
+          disabled={sibuk || poBusy || !poReady || Boolean(poError) || masalahMaster.length > 0 || partDipilihBermasalah.length > 0}
           className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-6 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft disabled:opacity-60"
         >
           {sibuk ? (

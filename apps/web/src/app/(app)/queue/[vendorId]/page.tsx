@@ -52,7 +52,7 @@ export default async function QueueVendorDetailPage({
           { label: detail.name },
         ]}
         title={detail.name}
-        description={`${detail.rows.length} item OPEN${detail.sapVendorNo ? ` · vendor ${detail.sapVendorNo}` : ''}`}
+        description={`${detail.rows.length} item OPEN${detail.sapVendorNo ? ` · supplier ${detail.sapVendorNo}` : ''}`}
       />
 
       {groups.size === 0 ? (

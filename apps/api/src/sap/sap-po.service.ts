@@ -1,5 +1,5 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { and, count, desc, eq, inArray, poHeaders, poLines, settings, vendors, parts, type Database } from '@ares/db';
+import { ConflictException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { and, count, desc, eq, inArray, poHeaders, poLines, poItemUsage, settings, vendors, parts, type Database } from '@ares/db';
 import { addMonths, normalizeSapPo, poPullTarget, samePoUnit, sapPoMonth, type SapPoRow } from '@ares/domain';
 import { writeAudit } from '../common/audit';
 import { InjectDb } from '../db/db.module';
@@ -7,11 +7,60 @@ import { QueueService } from '../queue/queue.service';
 import { JOBS, QUEUES } from '../queue/queue.constants';
 import { readStagingConfig } from './staging.config';
 import { SapPoGateway } from './sap-po.gateway';
-import type { PoSyncResult } from '@ares/contracts';
+import type { LivePoOverview, PoSyncResult } from '@ares/contracts';
+import { StagingMasterService } from './staging-master.service';
 
 @Injectable()
 export class SapPoService {
-  constructor(@InjectDb() private readonly db: Database, private readonly gateway: SapPoGateway, private readonly queue: QueueService) {}
+  constructor(@InjectDb() private readonly db: Database, private readonly gateway: SapPoGateway, private readonly queue: QueueService,
+    private readonly stagingMaster?: StagingMasterService) {}
+
+  async liveOverview(month: string, supplierCode?: string): Promise<LivePoOverview> {
+    try {
+      if (!this.stagingMaster) throw new Error('Staging master unavailable');
+      const [raw, supplierRows] = await Promise.all([this.gateway.readMonth(addMonths(month, -1)), this.stagingMaster.supplierReferences()]);
+      const source = supplierRows.filter(s => !supplierCode || s.code === supplierCode);
+      const issues: LivePoOverview['issues'] = [];
+      const normalized = raw.filter(r => source.some(s => s.code === r.vendorNo?.trim())).flatMap(row => {
+        try { return [{ ...normalizeSapPo(row), partName: row.partName?.trim() || row.material?.trim() || '', partNo: row.partNoDash?.trim() || row.material?.trim() || '' }]; }
+        catch (error) { issues.push({ poNo: row.poNo.trim(), reason: error instanceof Error ? error.message : 'Item PO tidak valid.' }); return []; }
+      });
+      const usage = await poItemUsage(this.db, [...new Set(normalized.map(row => row.poNo))]);
+      const readAt = new Date().toISOString();
+      const items = normalized.map(row => {
+        const orderedPcs = usage.get(`${row.poNo}:${row.item}`) ?? 0;
+        const openQty = row.inactive ? 0 : row.orderedQty;
+        return { vendorId: row.vendorNo, sapPoNo: row.poNo, source: 'SAP' as const, item: row.item,
+          material: row.material, validFrom: row.validFrom, validTo: row.validTo,
+          partNo: row.partNo, partName: row.partName, uom: row.uom, openQty, isActive: !row.inactive,
+          syncedAt: readAt, orderedPcs, remainingPcs: Math.max(0, openQty - orderedPcs) };
+      });
+      const suppliers = source.map(s => {
+        const own = items.filter(row => row.vendorId === s.code);
+        return { id: s.code, name: s.name, sapVendorNo: s.code, poNos: [...new Set(own.map(row => row.sapPoNo))],
+          itemCount: own.length, openQty: own.reduce((n, row) => n + row.openQty, 0),
+          orderedPcs: own.reduce((n, row) => n + row.orderedPcs, 0), remainingPcs: own.reduce((n, row) => n + row.remainingPcs, 0),
+          syncedAt: own.length ? readAt : null };
+      });
+      return { suppliers, items, readAt, issues };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      throw new ServiceUnavailableException('PO staging belum dapat dibaca. Periksa koneksi dan sumber SAP.');
+    }
+  }
+
+  async refreshForOrder(vendorId: number, deliveryDate: string) {
+    const [vendor] = await this.db.select({ code: vendors.sapVendorNo }).from(vendors).where(eq(vendors.id, vendorId));
+    if (!vendor?.code) throw new ConflictException('Supplier belum memiliki kode SAP.');
+    try {
+      const result = await this.sync(deliveryDate.slice(0, 7), false, { supplierCode: vendor.code, forOrder: true });
+      if (result.failed) throw new ConflictException(result.issues[0]?.reason ?? 'PO staging belum valid untuk order ini.');
+      return result;
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      throw new ServiceUnavailableException('PO staging belum dapat diperiksa. Order belum diterbitkan; coba kembali setelah koneksi tersedia.');
+    }
+  }
 
   async enqueue(month: string, preview: boolean, userId: number) {
     if (!preview && !readStagingConfig().STAGING_PULL_ENABLED) throw new ConflictException('Penarikan PO belum diaktifkan');
@@ -67,10 +116,10 @@ export class SapPoService {
    * (keputusan 2026-11-03). Dipanggil worker; seluruh item satu PO diterapkan
    * atomik, PO lain tetap bisa diproses.
    */
-  async sync(month = addMonths(sapPoMonth(), 1), preview = false): Promise<PoSyncResult> {
+  async sync(month = addMonths(sapPoMonth(), 1), preview = false, target: { supplierCode?: string; forOrder?: boolean } = {}): Promise<PoSyncResult> {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Bulan PO tidak valid');
-    if (!preview && !readStagingConfig().STAGING_PULL_ENABLED) throw new ConflictException('Penarikan PO dinonaktifkan');
-    const raw = await this.gateway.readMonth(addMonths(month, -1));
+    if (!preview && !target.forOrder && !readStagingConfig().STAGING_PULL_ENABLED) throw new ConflictException('Penarikan PO dinonaktifkan');
+    const raw = (await this.gateway.readMonth(addMonths(month, -1))).filter(row => !target.supplierCode || row.vendorNo?.trim() === target.supplierCode);
     const result: PoSyncResult = { month, preview, fetched: raw.length, imported: 0, failed: 0, issues: [], rows: [] };
     const groups = new Map<string, SapPoRow[]>();
     for (const row of raw) groups.set(row.poNo.trim(), [...(groups.get(row.poNo.trim()) ?? []), row]);
@@ -87,10 +136,11 @@ export class SapPoService {
         if (first.validFrom !== `${month}-01` || normalized.some((row) => row.vendorNo !== first.vendorNo || row.validFrom !== first.validFrom))
           throw new Error('Supplier atau periode dalam satu PO tidak konsisten');
         if (new Set(normalized.map((row) => row.item)).size !== normalized.length) throw new Error('Item PO duplikat pada sumber SAP');
-        const supplier = supplierRows.find((row) => row.sapVendorNo === first.vendorNo && row.isActive);
+        const linked = !preview && this.stagingMaster ? await this.stagingMaster.preparePoReferences(first.vendorNo, [...new Set(normalized.map(row => row.material))]) : null;
+        const supplier = linked?.vendor ?? supplierRows.find((row) => row.sapVendorNo === first.vendorNo && row.isActive);
         if (!supplier) throw new Error(`Supplier ${first.vendorNo} belum terdaftar/aktif di ARES`);
         const mapped = normalized.map((row) => {
-          const part = partRows.find((p) => p.sapMaterialNo === row.material && p.isActive);
+          const part = (linked?.parts ?? partRows).find((p) => p.sapMaterialNo === row.material && p.isActive);
           if (!part) throw new Error(`Material ${row.material} belum terdaftar/aktif di ARES`);
           if (!samePoUnit(row.uom, part.uom)) throw new Error(`Satuan material ${row.material} berbeda: SAP ${row.uom}, ARES ${part.uom}`);
           return { ...row, partId: part.id };
@@ -129,6 +179,15 @@ export class SapPoService {
           ? error.message : 'Gagal menyimpan PO, coba lagi';
         if (result.issues.length < 100) result.issues.push({ poNo, reason });
       }
+    }
+    if (!preview && target.supplierCode && !result.failed) {
+      const [vendor] = await this.db.select({ id: vendors.id }).from(vendors).where(eq(vendors.sapVendorNo, target.supplierCode));
+      if (vendor) await this.db.transaction(async tx => {
+        const headers = await tx.select({ id: poHeaders.id, no: poHeaders.sapPoNo }).from(poHeaders)
+          .where(and(eq(poHeaders.vendorId, vendor.id), eq(poHeaders.source, 'SAP'), eq(poHeaders.validFrom, `${month}-01`))).for('update');
+        const missing = headers.filter(h => !groups.has(h.no)).map(h => h.id);
+        if (missing.length) await tx.update(poLines).set({ isActive: false, openQty: 0, syncedAt: new Date() }).where(inArray(poLines.poId, missing));
+      });
     }
     return result;
   }

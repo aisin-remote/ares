@@ -12,7 +12,7 @@ import { apiFetch, ApiRequestError } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import type { RefOptions } from './master-form';
 
-type View = { path?: string; section?: string; title?: string; description?: string; listFields?: string[]; intro?: React.ReactNode };
+type View = { path?: string; section?: string; title?: string; description?: string; listFields?: string[]; formFields?: string[]; allowCreate?: boolean; intro?: React.ReactNode };
 
 /** Pola master generik Avicenna, dipakai juga oleh tiga menu setting. */
 export async function MasterEntityPage({ rawEntity, searchParams, view = {} }: {
@@ -25,17 +25,22 @@ export async function MasterEntityPage({ rawEntity, searchParams, view = {} }: {
   if (!isMasterEntity(rawEntity)) notFound();
   const entity: MasterEntity = rawEntity;
   const live = isStagingMasterEntity(entity);
-  const def = live ? stagingMasterDef(entity) : getEntityDef(entity);
+  const baseDef = live ? stagingMasterDef(entity) : getEntityDef(entity);
+  const def = { ...baseDef, allowCreate: view.allowCreate ?? baseDef.allowCreate,
+    fields: view.formFields ? baseDef.fields.filter(f => view.formFields!.includes(f.name)).map(f => f.name === 'vendorId' ? { ...f, readOnly: true } : f)
+      : entity === 'orderStandards' ? baseDef.fields.map(f => f.name === 'vendorPartId' ? { ...f, readOnly: true } : f) : baseDef.fields };
   const sp = await searchParams;
   const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
   const search = sp.q?.trim() || undefined;
   let result: StagingMasterList | Awaited<ReturnType<typeof listMaster>>;
   try {
-    result = live ? await apiFetch<StagingMasterList>(`/sap/master/live/${entity}?${new URLSearchParams({ page: String(page), perPage: '25', q: search ?? '' })}`)
+    result = entity === 'vendorCutoffs' ? await apiFetch<StagingMasterList>(`/sap/master/cutoffs?${new URLSearchParams({ page: String(page), q: search ?? '' })}`)
+      : entity === 'orderStandards' ? await apiFetch<StagingMasterList>(`/sap/master/standards/rows?${new URLSearchParams({ page: String(page), q: search ?? '' })}`)
+      : live ? await apiFetch<StagingMasterList>(`/sap/master/live/${entity}?${new URLSearchParams({ page: String(page), perPage: '25', q: search ?? '' })}`)
       : await listMaster(entity, { page, perPage: 25, q: search });
   } catch (error) {
     unstable_rethrow(error);
-    if (!live) throw error;
+    if (!live && entity !== 'vendorCutoffs' && entity !== 'orderStandards') throw error;
     return <><PageHeader crumbs={[{ label: 'Master Data' }, { label: def.label }]} title={def.label} />
       <Card className="p-6"><p role="alert" className="text-sm text-ng">{error instanceof ApiRequestError ? error.message : 'Master staging SAP belum dapat dibaca. Periksa koneksi API.'}</p></Card></>;
   }
@@ -59,7 +64,7 @@ export async function MasterEntityPage({ rawEntity, searchParams, view = {} }: {
   }
   const path = view.path ?? `/master/${entity}`;
   const title = view.title ?? def.label;
-  const isCutoff = entity === 'vendorCutoffs';
+  const isCutoff = entity === 'vendorCutoffs' && !view.formFields;
   const searchForm = isCutoff ? <CutoffSearch query={search ?? ''} /> : <form action={path} className="flex flex-wrap items-center gap-2">
     <div className="relative min-w-0 flex-1">
       <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-ink-muted" strokeWidth={1.8} aria-hidden />
@@ -82,6 +87,7 @@ export async function MasterEntityPage({ rawEntity, searchParams, view = {} }: {
     {view.intro}
     <Reveal><section id={isCutoff ? 'cutoff-settings' : undefined} className="scroll-mt-6">
       <MasterTable def={def} entity={entity} rows={data} options={options} refLabels={refLabels} listFieldNames={view.listFields}
+        canEditKanban={user.permissions.includes('sap.kanban.write')}
         toolbarHeading={isCutoff ? <>
           <h2 className="text-lg font-bold">Pengaturan cutoff supplier</h2>
           <p className="mt-1 text-sm text-ink-muted">{meta.total} jadwal{search ? ` untuk pencarian “${search}”` : ''} · klik Ubah untuk mengedit lewat drawer.</p>

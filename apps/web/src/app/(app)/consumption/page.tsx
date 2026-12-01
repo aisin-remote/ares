@@ -43,7 +43,7 @@ export default async function ConsumptionPage({ searchParams }: {
     />
 
     {failures.length > 0 ? <Reveal><Card className="mb-5 border-ng/30">
-      <CardHeader icon={AlertTriangle} title="Konsumsi gagal" subtitle="Perbaiki BOM, vendor part, atau cutoff; data ini akan dicoba lagi otomatis." />
+      <CardHeader icon={AlertTriangle} title="Konsumsi gagal" subtitle="Perbaiki BOM, part supplier, atau cutoff; data ini akan dicoba lagi otomatis." />
       <Table><thead><tr><Th>Record</Th><Th>Part jadi</Th><Th>Line</Th><Th align="right">Qty</Th><Th>Waktu produksi</Th><Th>Masalah</Th></tr></thead>
         <tbody>{failures.map((row) => <Tr key={row.id}>
           <Td strong className="tabular">{row.recordId}</Td><Td>{row.partNo}</Td><Td>{row.line}</Td>
@@ -58,7 +58,7 @@ export default async function ConsumptionPage({ searchParams }: {
         <tbody>{rows.length === 0 ? <EmptyState colSpan={10}>Belum ada konsumsi pada saringan ini. Tarik data dari layar Sinkron MES.</EmptyState> : rows.map((row) => <Tr key={row.id}>
           <Td className="tabular">{row.sourceKey}</Td><Td>{row.parentPartNo}</Td><Td strong>{row.componentPartNo}<span className="ml-2 font-normal text-ink-muted">{row.componentName}</span></Td>
           <Td>{row.vendorName}</Td><Td align="right" className="tabular font-semibold">{row.qty.toLocaleString('id-ID')}</Td>
-          {/* Ekuivalen kanban memakai qty/box vendor part antreannya; konsumsi jarang pas satu box. */}
+          {/* Ekuivalen kanban memakai qty/box part supplier antreannya; konsumsi jarang pas satu box. */}
           <Td align="right" className="tabular whitespace-nowrap"><span className="font-semibold text-ink">{(row.qty / row.qtyPerBox).toLocaleString('id-ID', { maximumFractionDigits: 2 })} kanban</span><span className="mt-0.5 block text-[11px] text-ink-muted">{row.qtyPerBox} pcs/kanban</span></Td>
           <Td>{row.line}</Td><Td className="whitespace-nowrap">{waktu(row.occurredAt)}</Td>
           <Td>{row.reversedAt ? <span className="font-semibold text-ng">Dibatalkan</span> : Number(row.closedQueueCount) > 0 ? <span className="font-semibold text-ink-muted">Sudah cutoff</span> : <span className="font-semibold text-ok">Aktif</span>}</Td>

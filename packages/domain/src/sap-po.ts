@@ -6,6 +6,7 @@ export interface SapPoRow {
   headerDeleted: string | null; closed: string | null; error: string | null;
   item: number | string | null; material: string | null; quantity: string | null;
   uom: string | null; plant: string | null; lineDeleted: string | null;
+  partName?: string | null; partNoDash?: string | null;
 }
 
 export function normalizeSapPo(row: SapPoRow) {

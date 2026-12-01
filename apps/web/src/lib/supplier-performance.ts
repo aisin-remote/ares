@@ -2,6 +2,8 @@ import 'server-only';
 import { and, asc, eq, getReadDb, gte, inArray, lte, ne, picklistHeaders, picklistLines,
   receiptHeaders, receiptLines, scanEvents, kanbanEvents, sql, vendorParts, vendors } from '@ares/db';
 import { calculateSupplierPerformance, type SupplierPerformanceOrder } from '@ares/domain';
+import type { SupplierReference } from '@ares/contracts';
+import { apiFetch } from './api';
 
 export interface PerformanceFilter {
   from: string; to: string; asOf: Date; toleranceMinutes: number; vendorId?: number;
@@ -85,7 +87,16 @@ export async function getSupplierPerformance(plantId: number, filter: Performanc
 }
 
 export async function getPerformanceSuppliers(plantId: number) {
-  return getReadDb().selectDistinct({ id: vendors.id, name: vendors.name, code: vendors.sapVendorNo })
+  const [source, history] = await Promise.all([apiFetch<SupplierReference[]>('/sap/reports/suppliers'), getReadDb().selectDistinct({ id: vendors.id, name: vendors.name, code: vendors.sapVendorNo })
     .from(vendors).innerJoin(picklistHeaders, eq(picklistHeaders.vendorId, vendors.id))
-    .where(eq(picklistHeaders.plantId, plantId)).orderBy(asc(vendors.name));
+    .where(eq(picklistHeaders.plantId, plantId)).orderBy(asc(vendors.name))]);
+  return [...source.map(s => ({ id: s.value, name: s.name, code: s.code, localId: s.key ? Number(s.key) : -1 })),
+    ...history.filter(h => !source.some(s => s.code === h.code)).map(h => ({ ...h, id: String(h.id), localId: h.id }))];
+}
+
+export function performanceSupplierId(options: Awaited<ReturnType<typeof getPerformanceSuppliers>>, value?: string | null) {
+  if (!value) return undefined;
+  const supplier = options.find(s => s.id === value || String(s.localId) === value);
+  if (!supplier) throw new Error('Pilih supplier yang valid.');
+  return supplier.localId;
 }

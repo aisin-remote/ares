@@ -66,6 +66,52 @@ export class SapController {
     private readonly stagingMaster: StagingMasterService,
   ) {}
 
+  @Get('master/suppliers')
+  @RequirePermission('master.read')
+  supplierReferences() { return this.stagingMaster.supplierReferences(); }
+
+  @Get('reports/suppliers')
+  @RequirePermission('report.arrival.read')
+  reportSuppliers() { return this.stagingMaster.supplierReferences(); }
+
+  @Get('master/standards')
+  @RequirePermission('master.read')
+  standardOptions() { return this.stagingMaster.standardOptions(); }
+
+  @Get('master/standards/rows')
+  @RequirePermission('master.read')
+  listStandards(@Query('q') q?: string, @Query('page') page?: string) {
+    return this.stagingMaster.listStandards(q?.slice(0, 100), filter(z.coerce.number().int().min(1).max(1_000_000), page, 'Halaman') ?? 1);
+  }
+
+  @Put('master/standards')
+  @RequirePermission('master.write')
+  saveStandards(@Body() body: unknown, @Req() req: Request) {
+    if (req.principal?.kind !== 'user' || !req.principal.role) throw new BadRequestException('Akun pengguna diperlukan.');
+    return this.stagingMaster.saveStandards(body, { userId: req.principal.sub, role: req.principal.role });
+  }
+
+  @Post('master/cutoffs')
+  @RequirePermission('setting.write')
+  createCutoff(@Body() body: Record<string, unknown>, @Req() req: Request) {
+    if (req.principal?.kind !== 'user' || !req.principal.role) throw new BadRequestException('Akun pengguna diperlukan.');
+    return this.stagingMaster.saveCutoff(null, body, { userId: req.principal.sub, role: req.principal.role });
+  }
+
+  @Get('master/cutoffs')
+  @RequirePermission('setting.write')
+  listCutoffs(@Query('q') q?: string, @Query('page') page?: string) {
+    return this.stagingMaster.listCutoffs(q?.slice(0, 100), filter(z.coerce.number().int().min(1).max(1_000_000), page, 'Halaman') ?? 1);
+  }
+
+  @Patch('master/cutoffs/:id')
+  @RequirePermission('setting.write')
+  updateCutoff(@Param('id') id: string, @Body() body: Record<string, unknown>, @Req() req: Request) {
+    if (!/^\d+$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) < 1) throw new BadRequestException('ID jadwal tidak valid.');
+    if (req.principal?.kind !== 'user' || !req.principal.role) throw new BadRequestException('Akun pengguna diperlukan.');
+    return this.stagingMaster.saveCutoff(Number(id), body, { userId: req.principal.sub, role: req.principal.role });
+  }
+
   @Get('master/live/:entity')
   @RequirePermission('master.read')
   liveMaster(@Param('entity') entity: string, @Query('q') q?: string, @Query('page') page?: string, @Query('perPage') perPage?: string) {
@@ -85,8 +131,9 @@ export class SapController {
 
   @Get('kanban')
   @RequirePermission('sap.kanban.write')
-  listKanban(@Query('q') search?: string, @Query('page') page?: string) {
-    return this.kanban.list(search?.slice(0, 100), Math.max(1, Math.floor(Number(page)) || 1));
+  listKanban(@Query('q') search?: string, @Query('page') page?: string, @Query('material') material?: string) {
+    if (material && material.length > 18) throw new BadRequestException('Nomor material tidak valid.');
+    return this.kanban.list(search?.slice(0, 100), Math.max(1, Math.floor(Number(page)) || 1), material || null);
   }
 
   @Get('kanban/detail')
@@ -118,13 +165,20 @@ export class SapController {
     return this.po.status(filter(poMonthSchema, month, 'Bulan'));
   }
 
+  @Get('po/live')
+  @RequirePermission('outbox.read')
+  livePo(@Query('month') month?: string, @Query('supplier') supplier?: string) {
+    if (supplier && supplier.length > 16) throw new BadRequestException('Kode supplier tidak valid.');
+    return this.po.liveOverview(filter(poMonthSchema, month, 'Bulan') ?? new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7), supplier);
+  }
+
   @Post('po/sync')
   @RequirePermission('sap.po.sync')
   syncPo(@Body(new ZodValidationPipe(poSyncSchema)) body: z.infer<typeof poSyncSchema>, @Req() req: Request) {
     return this.po.enqueue(body.month, body.preview, actorOf(req).userId);
   }
 
-  /** F-01/F-02: tarik master supplier, part, dan vendor part dari staging SAP. */
+  /** F-01/F-02: tarik master supplier, part, dan part supplier dari staging SAP. */
   @Post('master/sync')
   @RequirePermission('sap.master.sync')
   syncMaster(@Body(new ZodValidationPipe(masterSyncSchema)) body: z.infer<typeof masterSyncSchema>, @Req() req: Request) {

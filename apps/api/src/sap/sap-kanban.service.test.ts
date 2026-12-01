@@ -33,6 +33,8 @@ vi.mock('mssql', () => {
           row.kanbanId = 601;
           row.qty = params.qty;
           row.backNo = params.back;
+          row.rack = params.rack;
+          row.boxType = params.box;
           staging.inserts++;
           return { recordset: [{ kanbanId: 601 }] };
         }
@@ -40,6 +42,8 @@ vi.mock('mssql', () => {
           const row = staging.rows.find((row) => row.kanbanId === params.id)!;
           row.qty = params.qty;
           if (params.back !== undefined) row.backNo = params.back;
+          if (params.rack !== undefined) row.rack = params.rack;
+          if (params.box !== undefined) row.boxType = params.box;
           return { recordset: [], rowsAffected: [1] };
         }
         throw new Error('SQL pengujian tidak dikenal');
@@ -191,7 +195,7 @@ describe('master kanban staging', () => {
   it('mengubah hanya qty master yang sudah ada, mencatat user, dan memperbarui kemasan order berikutnya', async () => {
     await service.save(input(40, 24, 601), userId);
     const command = staging.queries.find((query) => query.sql.includes('UPDATE dbo.TM_KANBAN'))!;
-    expect(command.sql.split('WHERE')[0]!.trim()).toBe('UPDATE dbo.TM_KANBAN SET INT_QTY_PER_BOX = @qty, CHR_BACK_NO = @back');
+    expect(command.sql.split('WHERE')[0]!.trim()).toBe('UPDATE dbo.TM_KANBAN SET INT_QTY_PER_BOX = @qty, CHR_BACK_NO = @back, CHR_RAKNO = @rack, CHR_BOX_TYPE = @box');
     expect(staging.rows[0]).toMatchObject({ qty: 40, backNo: 'BK1', rack: 'R1' });
     const [vp] = await db.select().from(vendorParts).where(eq(vendorParts.vendorId, vendorId));
     expect(vp?.qtyPerBox).toBe(40);
@@ -311,6 +315,29 @@ describe('master kanban staging', () => {
     expect(render).toHaveBeenCalledWith(expect.objectContaining({ backNo: 'BN4' }), 20, 'DRAFT', null);
     expect(staging.rows[0]).toMatchObject({ backNo: 'BN4', qty: 18 });
     expect(staging.commits).toBe(commitsBefore);
+    render.mockRestore();
+  });
+
+  it('rak dan kemasan disimpan per kanban, cache mengikuti, dan form lama tidak menimpa perubahan', async () => {
+    const rack = staging.rows[0]!.rack as string | null, box = staging.rows[0]!.boxType as string | null;
+    await service.save({ ...input(18, 18, 601), rack: 'A-02-01', boxType: 'PLS', expectedRack: rack, expectedBoxType: box }, userId);
+    expect(staging.rows[0]).toMatchObject({ rack: 'A-02-01', boxType: 'PLS' });
+    const [pair] = await db.select().from(vendorParts).where(eq(vendorParts.vendorId, vendorId));
+    expect(pair).toMatchObject({ rack: 'A-02-01', boxType: 'PLS' });
+    await expect(service.save({ ...input(18, 18, 601), rack: 'A-03', expectedRack: rack }, userId)).rejects.toBeInstanceOf(ConflictException);
+    expect(staging.rows[0]!.rack).toBe('A-02-01');
+    for (const extra of [{ rack: '1234567890123456' }, { boxType: '12345' }]) await expect(service.save({ ...input(18, 18, 601), ...extra }, userId)).rejects.toBeInstanceOf(UnprocessableEntityException);
+    const result = await service.list('', 1, material);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({ material, rack: 'A-02-01', boxType: 'PLS' });
+  });
+
+  it('preview mengikuti rak dan kemasan draft tanpa menulis staging', async () => {
+    const render = vi.spyOn(previewRenderer, 'renderKanbanPreview').mockResolvedValue(Buffer.from('%PDF-preview'));
+    const before = structuredClone(staging.rows);
+    await service.preview({ ...input(20, 18, 601), rack: 'DRAFT', boxType: 'BX2' });
+    expect(render).toHaveBeenCalledWith(expect.objectContaining({ rack: 'DRAFT', boxType: 'BX2' }), 20, 'BN4', null);
+    expect(staging.rows).toEqual(before);
     render.mockRestore();
   });
 });

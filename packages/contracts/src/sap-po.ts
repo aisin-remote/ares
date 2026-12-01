@@ -14,6 +14,16 @@ export interface PoSyncJob {
   state: string; result: PoSyncResult | null; error: string | null;
 }
 
+export interface LivePoOverview {
+  readAt: string;
+  suppliers: Array<{ id: string; name: string; sapVendorNo: string; poNos: string[]; itemCount: number;
+    openQty: number; orderedPcs: number; remainingPcs: number; syncedAt: string | null }>;
+  items: Array<{ vendorId: string; sapPoNo: string; source: 'SAP'; item: string; partNo: string; partName: string;
+    material: string; validFrom: string; validTo: string;
+    uom: string; openQty: number; isActive: boolean; syncedAt: string; orderedPcs: number; remainingPcs: number }>;
+  issues: Array<{ poNo: string; reason: string }>;
+}
+
 /** F-44: 1–28 supaya tanggalnya ada di setiap bulan. */
 export const poScheduleSchema = z.object({
   day: z.coerce.number().int().min(1, 'Tanggal minimal 1').max(28, 'Tanggal maksimal 28'),
@@ -21,7 +31,7 @@ export const poScheduleSchema = z.object({
 export type PoScheduleInput = z.infer<typeof poScheduleSchema>;
 
 export interface MasterSyncCount { created: number; updated: number; unchanged: number }
-/** Hasil tarik master supplier/part/vendor part dari staging SAP (F-01, F-02). */
+/** Hasil tarik master supplier/part/part supplier dari staging SAP (F-01, F-02). */
 export interface MasterSyncResult {
   preview: boolean;
   vendors: MasterSyncCount;

@@ -55,7 +55,7 @@ export const ENTITY_DEFS: Record<MasterEntity, EntityDef> = {
     description: 'Supplier dari staging SAP beserta pengaturan operasional ARES', searchFields: ['sapVendorNo', 'name', 'scheduleCode', 'truckStation', 'location', 'email'],
     defaultSort: 'name', fields: [
       { name: 'plantId', label: 'Pabrik', kind: 'reference', refEntity: 'plants', required: true, inList: true },
-      { name: 'sapVendorNo', label: 'Nomor vendor SAP', kind: 'text', required: true, max: 16, inList: true, readOnly: true },
+      { name: 'sapVendorNo', label: 'Kode supplier SAP', kind: 'text', required: true, max: 16, inList: true, readOnly: true },
       { name: 'name', label: 'Nama', kind: 'text', required: true, max: 128, inList: true, readOnly: true },
       { name: 'scheduleCode', label: 'Kode supplier jadwal', kind: 'text', max: 64, nullable: true,
         hint: 'Nama/kode persis dari sheet SUPPLIER LIST.' },
@@ -88,7 +88,7 @@ export const ENTITY_DEFS: Record<MasterEntity, EntityDef> = {
   },
   vendorParts: {
     allowCreate: false,
-    key: 'vendorParts', label: 'Vendor Part', singular: 'Vendor Part', icon: 'PackageSearch',
+    key: 'vendorParts', label: 'Part Supplier', singular: 'Part Supplier', icon: 'PackageSearch',
     description: 'Kemasan dan lokasi part untuk setiap supplier', searchFields: ['backNo', 'rack', 'boxType'],
     defaultSort: 'id', fields: [
       { name: 'partId', label: 'Part', kind: 'reference', refEntity: 'parts', required: true, inList: true, readOnly: true },
@@ -247,13 +247,13 @@ export function buildCreateSchema(key: MasterEntity) {
   return z.object(Object.fromEntries(getEntityDef(key).fields.map((field) => [field.name, fieldSchema(field, 'create')])));
 }
 
-/** Kolom vendor part yang boleh diubah supplier sendiri (atribut kemasan). */
+/** Kolom part supplier yang boleh diubah supplier sendiri (atribut kemasan). */
 export const VENDOR_PART_SELF_FIELDS: FieldDef[] = ENTITY_DEFS.vendorParts.fields.filter(
   (field) => field.vendorEditable,
 );
 
 /**
- * Skema perubahan vendor part oleh supplier. Hanya kolom `vendorEditable`;
+ * Skema perubahan part supplier oleh supplier. Hanya kolom `vendorEditable`;
  * kolom lain yang ikut terkirim ditolak, bukan diabaikan diam-diam — supaya
  * formulir yang salah terlihat, bukan tersimpan separuh.
  */
@@ -282,8 +282,8 @@ export const orderStandardsBulkSchema = z
           })
           .strict(),
       )
-      .min(1, 'Supplier belum memiliki vendor part aktif')
-      .max(3000, 'Jumlah vendor part melebihi kapasitas formulir'),
+      .min(1, 'Supplier belum memiliki part supplier aktif')
+      .max(3000, 'Jumlah part supplier melebihi kapasitas formulir'),
   })
   .strict()
   .superRefine((value, ctx) => {

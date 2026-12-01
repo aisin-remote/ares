@@ -135,7 +135,7 @@ export class BomService {
       .where(eq(parts.id, partId));
     if (!root) throw new NotFoundException('Part tidak ditemukan');
 
-    // BOM seluruh pabrik cukup kecil untuk dibaca sekali (PRD §9: 3.000 vendor part).
+    // BOM seluruh pabrik cukup kecil untuk dibaca sekali (PRD §9: 3.000 part supplier).
     const rows = await this.db
       .select({
         parentPartId: bomLines.parentPartId,

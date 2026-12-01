@@ -53,7 +53,7 @@ export default async function StockLedgerPage({ params }: { params: Promise<{ pa
             hint={
               ledger.qtyPerBox
                 ? `${ledger.qtyPerBox} ${ledger.part.uom}/box`
-                : 'belum ada vendor part'
+                : 'belum ada part supplier'
             }
             icon={Package}
           />
@@ -68,12 +68,12 @@ export default async function StockLedgerPage({ params }: { params: Promise<{ pa
           <CardHeader
             icon={Building2}
             title="Supplier & kemasan"
-            subtitle="Qty/box dari vendor part aktif; ekuivalen box memakai yang terkecil"
+            subtitle="Qty/box dari part supplier aktif; ekuivalen box memakai yang terkecil"
           />
           <CardDivider />
           {ledger.vendorParts.length === 0 ? (
             <p className="px-6 py-5 text-[14px] text-ink-muted">
-              Part ini belum punya vendor part aktif.
+              Part ini belum punya part supplier aktif.
             </p>
           ) : (
             <InfoRowPair>

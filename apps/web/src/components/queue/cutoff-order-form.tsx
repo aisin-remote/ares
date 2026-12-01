@@ -231,7 +231,7 @@ export function CutoffOrderForm({
           <div>
             <label htmlFor="queue-supplier" className="mb-2 block text-[14px] font-semibold">Supplier</label>
             <input id="queue-supplier" readOnly value={vendorName} className={inputClass} />
-            {sapVendorNo ? <p className="mt-1.5 text-[12px] text-ink-muted">Vendor {sapVendorNo}</p> : null}
+            {sapVendorNo ? <p className="mt-1.5 text-[12px] text-ink-muted">Supplier {sapVendorNo}</p> : null}
           </div>
           <div>
             <label htmlFor="queue-cutoff" className="mb-2 block text-[14px] font-semibold">Jadwal cutoff</label>

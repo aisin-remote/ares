@@ -8,6 +8,10 @@ export const saveSapKanbanSchema = z.object({
   backNo: z.string().trim().min(1, 'Back number wajib diisi').max(6, 'Back number maksimal 6 karakter').optional(),
   expectedBackNo: z.string().trim().max(6).nullable(),
   expectedQty: z.number().int().min(-2_147_483_648).max(2_147_483_647).nullable(),
+  rack: z.string().trim().max(15, 'Rak maksimal 15 karakter').nullable().optional(),
+  boxType: z.string().trim().max(4, 'Kemasan maksimal 4 karakter').nullable().optional(),
+  expectedRack: z.string().trim().max(15).nullable().optional(),
+  expectedBoxType: z.string().trim().max(4).nullable().optional(),
 }).strict();
 export type SaveSapKanbanInput = z.infer<typeof saveSapKanbanSchema>;
 

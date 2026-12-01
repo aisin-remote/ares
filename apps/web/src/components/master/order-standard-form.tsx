@@ -10,7 +10,7 @@ import { useFeedback } from '@/components/ui/feedback-provider';
 
 type Part = OrderStandardOption['parts'][number];
 
-function valuesOf(parts: Part[]): Record<number, string> {
+function valuesOf(parts: Part[]): Record<string, string> {
   return Object.fromEntries(
     parts.map((part) => [
       part.id,
@@ -21,8 +21,8 @@ function valuesOf(parts: Part[]): Record<number, string> {
 
 /** Pengisian standar order massal dengan pola yang sama seperti Order Manual. */
 export function OrderStandardForm({ vendors }: { vendors: OrderStandardOption[] }) {
-  const [vendorId, setVendorId] = useState<number | ''>('');
-  const [values, setValues] = useState<Record<number, string>>({});
+  const [vendorId, setVendorId] = useState<string>('');
+  const [values, setValues] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const router = useRouter();
@@ -32,7 +32,7 @@ export function OrderStandardForm({ vendors }: { vendors: OrderStandardOption[] 
     (part) => (values[part.id] ?? '').trim() !== '',
   ).length;
 
-  function changeVendor(id: number | '') {
+  function changeVendor(id: string) {
     setVendorId(id);
     setValues(valuesOf(vendors.find((item) => item.id === id)?.parts ?? []));
     setError(null);
@@ -45,7 +45,7 @@ export function OrderStandardForm({ vendors }: { vendors: OrderStandardOption[] 
       return;
     }
     if (vendor.parts.length === 0) {
-      setError('Supplier ini belum memiliki vendor part aktif.');
+      setError('Supplier ini belum memiliki part supplier aktif.');
       return;
     }
 
@@ -60,7 +60,7 @@ export function OrderStandardForm({ vendors }: { vendors: OrderStandardOption[] 
 
     setBusy(true);
     const result = await saveOrderStandardsAction({
-      vendorId: Number(vendorId),
+      vendorId,
       lines: vendor.parts.map((part) => {
         const raw = values[part.id]?.trim() ?? '';
         return {
@@ -101,7 +101,7 @@ export function OrderStandardForm({ vendors }: { vendors: OrderStandardOption[] 
           value={vendorId}
           required
           placeholder="Pilih supplier"
-          onValueChange={(value) => changeVendor(value === '' ? '' : Number(value))}
+          onValueChange={(value) => changeVendor(String(value))}
           options={vendors.map((item) => ({
             value: item.id,
             label: item.sapVendorNo ? `${item.name} — ${item.sapVendorNo}` : item.name,
@@ -187,7 +187,7 @@ export function OrderStandardForm({ vendors }: { vendors: OrderStandardOption[] 
           </div>
         ) : (
           <p className="rounded-2xl border border-dashed border-line px-5 py-10 text-center text-[14px] text-ink-muted">
-            Supplier ini belum memiliki vendor part aktif. Lengkapi Master Vendor Part terlebih dahulu.
+            Supplier ini belum memiliki part supplier aktif. Lengkapi Master Part Supplier terlebih dahulu.
           </p>
         )}
       </div>

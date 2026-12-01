@@ -18,7 +18,7 @@ export const issueManualPicklistSchema = z.object({
       }),
     )
     .min(1, 'Minimal satu baris')
-    .refine((ls) => new Set(ls.map((l) => l.vendorPartId)).size === ls.length, 'Vendor part tidak boleh ganda'),
+    .refine((ls) => new Set(ls.map((l) => l.vendorPartId)).size === ls.length, 'Part supplier tidak boleh ganda'),
   note: z.string().trim().max(255).optional(),
 });
 export type IssueManualPicklistInput = z.infer<typeof issueManualPicklistSchema>;

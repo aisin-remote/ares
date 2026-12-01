@@ -13,7 +13,7 @@ const reason = (error: unknown) =>
   error instanceof Error && !('query' in error) && !('code' in error) ? error.message : 'Gagal menyimpan; periksa log database';
 
 /**
- * Tarik master supplier, part, dan vendor part dari A_DB_STG (F-01, F-02).
+ * Tarik master supplier, part, dan part supplier dari A_DB_STG (F-01, F-02).
  *
  * Identitas master mengikuti snapshot staging. Master lama yang tidak ada
  * pada sumber dinonaktifkan, sementara ID dan relasi historinya dipertahankan.

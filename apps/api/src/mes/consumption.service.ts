@@ -101,7 +101,7 @@ export class ConsumptionService {
             closedByVendor.set(vp.vendorId, closed);
           }
           const cutoff = assignCutoff(occurredAt, schedulesOf(vp.vendorId), holidayDates, closed);
-          if (!cutoff) throw new Error(`Jadwal cutoff aktif untuk vendor part ${vp.id} tidak ditemukan`);
+          if (!cutoff) throw new Error(`Jadwal cutoff aktif untuk part supplier ${vp.id} tidak ditemukan`);
           assigned.push({ component, cutoff });
         }
 

@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { Plus, Pencil, Power, Check, X, AlertCircle } from 'lucide-react';
 import type { EntityDef, MasterEntity } from '@ares/contracts';
 import { MasterForm, type RefOptions } from './master-form';
@@ -27,6 +28,7 @@ export function MasterTable({
   listFieldNames,
   toolbar,
   toolbarHeading,
+  canEditKanban = false,
 }: {
   def: EntityDef;
   entity: MasterEntity;
@@ -37,6 +39,7 @@ export function MasterTable({
   listFieldNames?: string[];
   toolbar?: React.ReactNode;
   toolbarHeading?: React.ReactNode;
+  canEditKanban?: boolean;
 }) {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
@@ -87,7 +90,12 @@ export function MasterTable({
         nextOptions = { ...options, ...result.options };
       }
       setFormOptions(nextOptions);
-      setEditing(row);
+      const editingRow = row ? { ...row } : null;
+      if (editingRow && entity === 'vendorCutoffs') {
+        const supplier = nextOptions.vendors?.find(option => option.key === String(row?.vendorId));
+        if (supplier) editingRow.vendorId = supplier.value;
+      }
+      setEditing(editingRow);
       setFormKey((k) => k + 1);
       setFormOpen(true);
     } catch {
@@ -100,7 +108,7 @@ export function MasterTable({
   function doToggleActive(id: number | string, isActive: boolean) {
     setError(null);
     startTransition(async () => {
-      const res = await setMasterActiveAction(entity, id, !isActive);
+      const res = await setMasterActiveAction(entity, Number(id), !isActive);
       if (res.error) setError(res.error);
       else {
         setConfirmId(null);
@@ -175,7 +183,7 @@ export function MasterTable({
                   colSpan={listFields.length + 1}
                   className="px-5 py-14 text-center text-[14px] text-ink-muted"
                 >
-                  {def.allowCreate === false ? 'Tidak ada data yang sesuai di staging SAP.' : entity === 'vendorCutoffs' ? 'Tidak ada jadwal cutoff dalam daftar ini. Ubah pencarian atau tambahkan jadwal baru.' : <>
+                  {entity === 'vendorCutoffs' ? 'Belum ada jadwal yang sesuai. Tambahkan jadwal pada menu Cutoff Supplier.' : def.allowCreate === false ? 'Tidak ada data yang sesuai di staging SAP.' : <>
                     Belum ada data {def.label.toLowerCase()}. Tekan
                     <span className="font-semibold text-ink"> Tambah {def.singular} </span>
                     untuk membuat yang pertama.
@@ -201,6 +209,8 @@ export function MasterTable({
                   ))}
                   <td className={cn('border-b border-line px-5 py-3.5', entity === 'vendorCutoffs' && 'sticky right-0 z-10 border-l bg-card group-hover:bg-surface')}>
                     <div className="flex items-center justify-end gap-1.5">
+                      {entity === 'parts' && canEditKanban && <Link href={`/master/parts/rak?material=${encodeURIComponent(String(row.sapMaterialNo))}`}
+                        className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-line px-3 text-sm text-ink-muted hover:text-ink"><Pencil className="size-4" aria-hidden />Ubah rak</Link>}
                       {confirmId === row.id ? (
                         <>
                           <span className="mr-1 whitespace-nowrap text-[13px] text-ink-muted">

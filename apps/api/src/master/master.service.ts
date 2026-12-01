@@ -351,16 +351,15 @@ export class MasterService {
 
     return this.db.transaction(async (tx) => {
       const ownedParts = await tx
-        .select({ id: vendorParts.id })
+        .select({ id: vendorParts.id, isActive: vendorParts.isActive })
         .from(vendorParts)
         .where(
           and(
             eq(vendorParts.vendorId, vendorId),
-            eq(vendorParts.isActive, true),
             inArray(vendorParts.id, vendorPartIds),
           ),
         );
-      if (ownedParts.length !== vendorPartIds.length) {
+      if (ownedParts.length !== vendorPartIds.length || lines.some(line => line.standardKanban !== null && !ownedParts.find(part => part.id === line.vendorPartId)?.isActive)) {
         throw new BadRequestException(
           'Ada part yang tidak aktif atau bukan milik supplier yang dipilih',
         );
@@ -491,7 +490,7 @@ export class MasterService {
           entity === 'vendors' &&
           !String(candidate.sapVendorNo ?? '').trim()
         ) {
-          throw new BadRequestException('Isi nomor vendor SAP sebelum supplier diaktifkan');
+          throw new BadRequestException('Isi kode supplier SAP sebelum supplier diaktifkan');
         }
         if (candidate.isActive === true && entity === 'vendorCutoffs') {
           if (candidate.sourceKey && candidate.arrivalTime === '00:00:00') {
@@ -504,7 +503,7 @@ export class MasterService {
             .limit(1);
           if (!vendor?.active || !vendor.sapNo) {
             throw new BadRequestException(
-              'Aktifkan supplier dan isi nomor vendor SAP terlebih dahulu',
+              'Aktifkan supplier dan isi kode supplier SAP terlebih dahulu',
             );
           }
         }
@@ -537,7 +536,7 @@ export class MasterService {
   }
 
   /**
-   * Supplier mengubah atribut kemasan vendor part MILIKNYA sendiri.
+   * Supplier mengubah atribut kemasan part supplier MILIKNYA sendiri.
    *
    * Terpisah dari `update()` biasa dan tidak memakai `master.write`: yang
    * boleh berubah hanya kolom `vendorEditable` (back number, rak, tipe box —
@@ -546,7 +545,7 @@ export class MasterService {
    * order (6.1, 6.6).
    *
    * Barisnya disaring dengan vendorId dari sesi di WHERE yang sama dengan id
-   * (aturan repo 9), jadi vendor part supplier lain menjawab 404 — bukan 403
+   * (aturan repo 9), jadi part supplier supplier lain menjawab 404 — bukan 403
    * yang justru mengonfirmasi nomornya ada.
    */
   async updateVendorPartSelf(id: number, body: unknown, actor: MasterActor & { vendorId: number }) {
@@ -567,11 +566,11 @@ export class MasterService {
           .where(and(eq(vendorParts.id, id), eq(vendorParts.vendorId, actor.vendorId)))
           .limit(1)
           .for('update');
-        if (!before) throw new NotFoundException('Vendor part tidak ditemukan');
+        if (!before) throw new NotFoundException('Part supplier tidak ditemukan');
 
         await tx.update(vendorParts).set(provided).where(eq(vendorParts.id, id));
         const [after] = await tx.select().from(vendorParts).where(eq(vendorParts.id, id)).limit(1);
-        if (!after) throw new Error('Vendor part gagal diperbarui, coba lagi');
+        if (!after) throw new Error('Part supplier gagal diperbarui, coba lagi');
 
         // F-54: jejaknya dibedakan dari UPDATE PPIC supaya terlihat siapa yang
         // mengubah kemasan — PPIC memeriksanya lewat entity yang sama.

@@ -1,17 +1,15 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, unstable_rethrow } from 'next/navigation';
 import { Building2 } from 'lucide-react';
 import { sapPoMonth } from '@ares/domain';
-import type { PoSyncStatus } from '@ares/contracts';
-import { apiFetch } from '@/lib/api';
+import { ApiRequestError } from '@/lib/api';
 import { requirePermission } from '@/lib/session';
 import { getPoOverview } from '@/lib/queries';
 import { PageHeader } from '@/components/ui/page-header';
-import { Card, CardHeader } from '@/components/ui/card';
+import { Card, CardHeader, CardBody } from '@/components/ui/card';
 import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
 import { ClickableRow } from '@/components/ui/clickable-row';
 import { waktu } from '@/components/picklist/status';
-import { PoSync } from '@/components/po/po-sync';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,10 +27,13 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
   const params = await searchParams;
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month ?? '') ? params.month! : sapPoMonth();
   const status = params.status && STATUS[params.status] ? params.status : 'ALL';
-  const [{ suppliers }, poStatus] = await Promise.all([
-    getPoOverview(month),
-    apiFetch<PoSyncStatus>(`/sap/po/status?month=${month}`),
-  ]);
+  let overview: Awaited<ReturnType<typeof getPoOverview>>;
+  try { overview = await getPoOverview(month); }
+  catch (error) {
+    unstable_rethrow(error);
+    return <><PageHeader crumbs={[{ label: 'PO Supplier' }]} title="PO Supplier" /><Card className="p-6"><p role="alert" className="text-ng">{error instanceof ApiRequestError ? error.message : 'PO staging belum dapat dibaca.'}</p></Card></>;
+  }
+  const { suppliers } = overview;
 
   const ready = suppliers.filter((s) => s.itemCount > 0);
   // Yang sudah punya PO di atas; urutan nama dari query tetap terjaga (sort stabil).
@@ -53,9 +54,15 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
         description="Pilih bulan untuk melihat PO supplier dan sisa qty yang bisa dipesan."
       />
 
-      <PoSync key={month} status={poStatus} supplierFilter={status}
-        canSync={user.permissions.includes('sap.po.sync')}
-        canSchedule={user.permissions.includes('setting.write')} />
+      <Card className="mb-5"><CardBody>
+        <form method="get" action="/po" className="flex flex-wrap items-end gap-4">
+          <input type="hidden" name="status" value={status} />
+          <label className="grid gap-2 text-sm font-semibold">Bulan berlaku PO<input type="month" name="month" defaultValue={month} required className="h-11 rounded-input border border-line bg-field px-4" /></label>
+          <button className="h-11 rounded-full bg-accent px-5 text-sm font-semibold text-white">Tampilkan / perbarui</button>
+        </form>
+        <p className="mt-3 text-sm text-ink-muted">Dibaca langsung dari staging SAP · diperbarui {waktu(overview.readAt)}. Tidak perlu menarik PO secara manual.</p>
+        {overview.issues.length > 0 && <details className="mt-3 text-sm text-warn"><summary>{overview.issues.length} item PO perlu diperiksa</summary>{overview.issues.map((issue, i) => <p key={i}>{issue.poNo}: {issue.reason}</p>)}</details>}
+      </CardBody></Card>
 
       <Card>
         <CardHeader icon={Building2} title="Daftar supplier"
@@ -70,7 +77,7 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
         <Table scroll>
           <thead><tr>
             <Th sticky="left">Supplier</Th><Th>Status</Th><Th>Nomor PO</Th><Th align="right">Item</Th>
-            <Th align="right">Qty PO</Th><Th align="right">Sudah dipesan</Th><Th align="right">Sisa</Th><Th>Tarik terakhir</Th>
+            <Th align="right">Qty PO</Th><Th align="right">Sudah dipesan</Th><Th align="right">Sisa</Th><Th>Dibaca</Th>
           </tr></thead>
           <tbody>
             {shown.length ? shown.map((s) => {

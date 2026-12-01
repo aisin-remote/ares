@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { and, auditLogs, closeDb, eq, getDb, inArray, or, parts, users, vendorParts, vendors } from '@ares/db';
+import { and, auditLogs, closeDb, eq, getDb, inArray, or, orderStandards, parts, users, vendorCutoffs, vendorParts, vendors } from '@ares/db';
 import { stagingMasterDef, type StagingMasterEntity } from '@ares/contracts';
 import { StagingMasterService } from './staging-master.service';
 import type { StagingDbService } from './staging-db.service';
@@ -49,11 +49,16 @@ beforeAll(async () => {
 afterAll(async () => {
   const vendorIds = (await db.select({ id: vendors.id }).from(vendors).where(inArray(vendors.sapVendorNo, [code, fresh]))).map(v => v.id);
   const pairIds = vendorIds.length ? (await db.select({ id: vendorParts.id }).from(vendorParts).where(inArray(vendorParts.vendorId, vendorIds))).map(v => v.id) : [];
+  const cutoffIds = vendorIds.length ? (await db.select({ id: vendorCutoffs.id }).from(vendorCutoffs).where(inArray(vendorCutoffs.vendorId, vendorIds))).map(v => v.id) : [];
+  const standardIds = pairIds.length ? (await db.select({ id: orderStandards.id }).from(orderStandards).where(inArray(orderStandards.vendorPartId, pairIds))).map(v => v.id) : [];
   if (vendorIds.length) {
     await db.delete(auditLogs).where(and(eq(auditLogs.userId, userId), or(
       and(eq(auditLogs.entity, 'vendors'), inArray(auditLogs.entityId, vendorIds.map(String))),
       ...(pairIds.length ? [and(eq(auditLogs.entity, 'vendorParts'), inArray(auditLogs.entityId, pairIds.map(String)))] : []),
+      ...(cutoffIds.length ? [and(eq(auditLogs.entity, 'vendorCutoffs'), inArray(auditLogs.entityId, cutoffIds.map(String)))] : []),
+      ...(standardIds.length ? [and(eq(auditLogs.entity, 'orderStandards'), inArray(auditLogs.entityId, standardIds.map(String)))] : []),
     )));
+    await db.delete(vendorCutoffs).where(inArray(vendorCutoffs.vendorId, vendorIds));
     await db.delete(vendorParts).where(inArray(vendorParts.vendorId, vendorIds));
     await db.delete(vendors).where(inArray(vendors.id, vendorIds));
   }
@@ -93,6 +98,67 @@ describe('master dibaca langsung dari staging', () => {
     unavailable = true;
     try { await expect(service.list('vendors')).rejects.toBeInstanceOf(ServiceUnavailableException); }
     finally { unavailable = false; }
+  });
+
+  it('pilihan supplier dan standar mencakup sumber baru tanpa membuat salinan lokal saat dibaca', async () => {
+    expect(await service.supplierReferences()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ value: `SAP:${fresh}`, code: fresh, key: undefined }),
+      expect.objectContaining({ value: `SAP:${code}`, key: String(vendorId) }),
+    ]));
+    expect(await service.standardOptions()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: code, parts: [expect.objectContaining({ id: `${code}|${material}`, qtyPerKanban: 100, standardKanban: null })] }),
+    ]));
+    expect(await db.select().from(vendors).where(eq(vendors.sapVendorNo, fresh))).toHaveLength(0);
+  });
+
+  it('menyimpan cutoff dari supplier staging dan edit kebijakan tidak mengosongkan jadwal', async () => {
+    const actor = { userId, role: 'admin' };
+    await service.saveCutoff(null, { vendorId: `SAP:${code}`, workdays: '1,3,5', leadDays: 2,
+      arrivalTime: '13:30', holidayShift: 'BEFORE', rounding: 'FLOOR', downloadWarningHours: 2, confirmWarningHours: 3, isActive: true }, actor);
+    const [before] = await db.select().from(vendorCutoffs).where(eq(vendorCutoffs.vendorId, vendorId));
+    expect(before).toMatchObject({ workdays: '1,3,5', leadDays: 2, arrivalTime: '13:30:00' });
+    expect(await service.listCutoffs(code)).toMatchObject({ data: [{ id: String(before!.id), vendorId: `SAP:${code}` }], meta: { total: 1 } });
+    await service.saveCutoff(before!.id, { rounding: 'CEIL', isActive: true }, actor);
+    expect((await db.select().from(vendorCutoffs).where(eq(vendorCutoffs.id, before!.id)))[0]).toMatchObject({
+      workdays: before!.workdays, leadDays: before!.leadDays, arrivalTime: before!.arrivalTime, rounding: 'CEIL',
+    });
+    await expect(service.saveCutoff(null, { vendorId: 'SAP:UNKNOWN' }, actor)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('standar tersimpan, dapat diubah dan dinonaktifkan; part asing dan nilai invalid ditolak', async () => {
+    const actor = { userId, role: 'admin' };
+    const save = (qty: number | null) => service.saveStandards({ vendorId: code, lines: [{ vendorPartId: `${code}|${material}`, standardKanban: qty }] }, actor);
+    await save(8);
+    expect(await service.standardOptions()).toEqual(expect.arrayContaining([expect.objectContaining({ id: code,
+      parts: [expect.objectContaining({ standardKanban: 8 })] })]));
+    await save(12);
+    expect(await service.listStandards(code)).toMatchObject({ data: [{ vendorPartId: pairId, standardKanban: 12 }], meta: { total: 1 } });
+    expect((await db.select().from(orderStandards).where(eq(orderStandards.vendorPartId, pairId)))[0]).toMatchObject({ standardKanban: 12, isActive: true });
+    const qty = source.vendorParts[0]!.qtyPerBox;
+    source.vendorParts[0]!.qtyPerBox = null;
+    await db.update(vendorParts).set({ isActive: false }).where(eq(vendorParts.id, pairId));
+    try { await save(null); } finally {
+      source.vendorParts[0]!.qtyPerBox = qty;
+      await db.update(vendorParts).set({ isActive: true }).where(eq(vendorParts.id, pairId));
+    }
+    expect((await db.select().from(orderStandards).where(eq(orderStandards.vendorPartId, pairId)))[0]?.isActive).toBe(false);
+    const removed = source.vendorParts.shift()!;
+    try { expect(await service.listStandards(code)).toMatchObject({ data: [], meta: { total: 0 } }); }
+    finally { source.vendorParts.unshift(removed); }
+    await expect(save(-1)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.saveStandards({ vendorId: code, lines: [{ vendorPartId: `OTHER|${material}`, standardKanban: 5 }] }, actor)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.saveStandards({ vendorId: code, lines: [1, 2].map(() => ({ vendorPartId: `${code}|${material}`, standardKanban: 5 })) }, actor)).rejects.toBeInstanceOf(BadRequestException);
+    const unconfigured = { ...source.vendorParts[0]!, id: `${code}|${fresh}`, material: fresh, partNoDash: `${fresh}-D`, qtyPerBox: null, backNo: null };
+    source.vendorParts.push(unconfigured);
+    try {
+      await expect(service.saveStandards({ vendorId: code, lines: [
+        { vendorPartId: `${code}|${material}`, standardKanban: 99 },
+        { vendorPartId: unconfigured.id, standardKanban: 5 },
+      ] }, actor)).rejects.toBeInstanceOf(BadRequestException);
+      expect((await db.select().from(orderStandards).where(eq(orderStandards.vendorPartId, pairId)))[0]).toMatchObject({ standardKanban: 12, isActive: false });
+      expect(await service.saveStandards({ vendorId: code, lines: [{ vendorPartId: unconfigured.id, standardKanban: null }] }, actor)).toMatchObject({ saved: 0, unchanged: 1 });
+      expect(await db.select().from(parts).where(eq(parts.sapMaterialNo, fresh))).toHaveLength(0);
+    } finally { source.vendorParts.pop(); }
   });
 
   it('pengaturan disimpan ke ARES berdasarkan kode staging dengan ID dan relasi lama tetap sama', async () => {

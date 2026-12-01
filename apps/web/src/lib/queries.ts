@@ -21,7 +21,6 @@ import {
   plants,
   poLines,
   poHeaders,
-  poItemUsage,
 } from '@ares/db';
 import {
   sapOutbox,
@@ -44,10 +43,11 @@ import {
   orderQueues,
   deliverySchedules,
 } from '@ares/db';
-import type { PicklistStatus, PicklistType, ReceiptStatus } from '@ares/contracts';
+import type { PicklistStatus, PicklistType, ReceiptStatus, SupplierOrderStandard, LivePoOverview } from '@ares/contracts';
 import { getEntityDef, type MasterEntity } from '@ares/contracts';
-import { checkPoOpenQty, deliveryForCutoff, nextCutoff, orderSheetDisplayNo, pickPoItem } from '@ares/domain';
+import { deliveryForCutoff, nextCutoff, orderSheetDisplayNo, pickPoItem } from '@ares/domain';
 import type { GlobalSearchResult, NavNotification } from './shell-types';
+import { apiFetch } from './api';
 
 const getDb = getReadDb;
 
@@ -170,7 +170,7 @@ export async function getMasterOptions(
         ...(row.isActive ? {} : { inactive: true as const }),
       }));
   }
-  // Kapasitas awal 3.000 vendor part (PRD §9); opsi referensi harus mencakup
+  // Kapasitas awal 3.000 part supplier (PRD §9); opsi referensi harus mencakup
   // semuanya, jadi hanya kolom yang benar-benar dipakai label yang dibaca —
   // bukan seluruh kolom registry seperti pada daftar master.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1103,7 +1103,7 @@ export async function getPicklistNeighbors(scope: VendorScope, currentId: number
 }
 
 /**
- * Opsi form order manual: supplier aktif beserta cutoff dan vendor part-nya.
+ * Opsi form order manual: supplier aktif beserta cutoff dan part supplier-nya.
  *
  * KHUSUS layar PPIC. Jangan dipakai ulang di portal: isinya seluruh supplier
  * aktif, dan daftar pesaing ikut terkirim ke browser walaupun tidak dirender.
@@ -1111,9 +1111,11 @@ export async function getPicklistNeighbors(scope: VendorScope, currentId: number
  * Digabung di sini (tiga query + gabung di memori) karena satu form memang
  * butuh ketiganya sekaligus; layar tidak perlu tahu susunan tabelnya.
  */
+export type OrderPoWindow = { sapPoNo: string; item: string; validFrom: string; validTo: string; openQty: number; remainingPcs: number };
+
 export async function getOrderOptions() {
   const db = getDb();
-  const [vendorRows, cutoffRows, vendorPartRows, poRows] = await Promise.all([
+  const [vendorRows, cutoffRows, vendorPartRows, source] = await Promise.all([
     db
       .select({ id: vendors.id, name: vendors.name, sapVendorNo: vendors.sapVendorNo })
       .from(vendors)
@@ -1132,6 +1134,7 @@ export async function getOrderOptions() {
         id: vendorParts.id,
         vendorId: vendorParts.vendorId,
         partId: vendorParts.partId,
+        material: parts.sapMaterialNo,
         partNo: parts.partNo,
         partName: parts.name,
         backNo: vendorParts.backNo,
@@ -1143,36 +1146,18 @@ export async function getOrderOptions() {
       .innerJoin(parts, eq(vendorParts.partId, parts.id))
       .where(and(eq(vendorParts.isActive, true), eq(parts.isActive, true), eq(vendorParts.source, 'SAP'), eq(parts.source, 'SAP')))
       .orderBy(asc(parts.partNo)),
-    db
-      .select({
-        vendorId: poHeaders.vendorId,
-        partId: poLines.partId,
-        sapPoNo: poHeaders.sapPoNo,
-        item: poLines.item,
-        validFrom: poHeaders.validFrom,
-        validTo: poHeaders.validTo,
-        openQty: poLines.openQty,
-      })
-      .from(poLines)
-      .innerJoin(poHeaders, eq(poLines.poId, poHeaders.id))
-      // Sama dengan syarat validasi API (F-19): hanya PO aktif yang saldonya dipakai.
-      .where(and(gte(poLines.openQty, 1), eq(poLines.balanceVerified, true), eq(poLines.isActive, true))),
+    apiFetch<SupplierOrderStandard[]>('/sap/master/standards'),
   ]);
-  // F-19: sisa per PO item = qty PO − pesanan ARES, angka yang sama dengan validasi API.
-  const usage = await poItemUsage(db, [...new Set(poRows.map((po) => po.sapPoNo))]);
-  const poWindows = poRows.map((po) => {
-    const orderedPcs = usage.get(`${po.sapPoNo}:${po.item}`) ?? 0;
-    return { ...po, orderedPcs, remainingPcs: checkPoOpenQty({ openQty: po.openQty, orderedPcs, newPcs: 0 }).availablePcs };
-  });
 
-  return vendorRows.map((v) => ({
+  return vendorRows.filter(v => source.some(s => s.id === v.sapVendorNo)).map((v) => ({
     ...v,
+    name: source.find(s => s.id === v.sapVendorNo)!.name,
     cutoffs: cutoffRows.filter((c) => c.vendorId === v.id),
     parts: vendorPartRows
-      .filter((p) => p.vendorId === v.id)
+      .filter((p) => p.vendorId === v.id && source.find(s => s.id === v.sapVendorNo)!.parts.some(part => part.id === `${v.sapVendorNo}|${p.material}`))
       .map((part) => ({
         ...part,
-        poWindows: poWindows.filter((po) => po.vendorId === v.id && po.partId === part.partId),
+        poWindows: [] as OrderPoWindow[],
       })),
   }));
 }
@@ -1181,42 +1166,7 @@ export type OrderOption = Awaited<ReturnType<typeof getOrderOptions>>[number];
 
 /** Supplier dan seluruh part aktifnya untuk pengisian Master Standar Order. */
 export async function getOrderStandardOptions() {
-  const db = getDb();
-  const [vendorRows, partRows] = await Promise.all([
-    db
-      .select({ id: vendors.id, name: vendors.name, sapVendorNo: vendors.sapVendorNo })
-      .from(vendors)
-      .where(and(eq(vendors.isActive, true), eq(vendors.source, 'SAP')))
-      .orderBy(asc(vendors.name)),
-    db
-      .select({
-        id: vendorParts.id,
-        vendorId: vendorParts.vendorId,
-        partNo: parts.partNo,
-        partName: parts.name,
-        backNo: vendorParts.backNo,
-        qtyPerKanban: vendorParts.qtyPerBox,
-        usesKanban: vendorParts.usesKanban,
-        uom: parts.uom,
-        standardKanban: orderStandards.standardKanban,
-        standardActive: orderStandards.isActive,
-      })
-      .from(vendorParts)
-      .innerJoin(parts, eq(vendorParts.partId, parts.id))
-      .leftJoin(orderStandards, eq(orderStandards.vendorPartId, vendorParts.id))
-      .where(and(eq(vendorParts.isActive, true), eq(parts.isActive, true), eq(vendorParts.source, 'SAP'), eq(parts.source, 'SAP')))
-      .orderBy(asc(parts.partNo)),
-  ]);
-
-  return vendorRows.map((vendor) => ({
-    ...vendor,
-    parts: partRows
-      .filter((part) => part.vendorId === vendor.id)
-      .map((part) => ({
-        ...part,
-        standardKanban: part.standardActive ? part.standardKanban : null,
-      })),
-  }));
+  return apiFetch<SupplierOrderStandard[]>('/sap/master/standards');
 }
 
 export type OrderStandardOption = Awaited<ReturnType<typeof getOrderStandardOptions>>[number];
@@ -1662,67 +1612,50 @@ export async function getOpenOrderQueueVendorDetail(vendorId: number, plantId: n
  * Semua PO yang berlaku pada satu bulan (F-44) beserta supplier aktif yang
  * belum punya PO. Sisa per item memakai poItemUsage, sama dengan validasi API.
  */
-export async function getPoOverview(month: string, vendorId?: number) {
-  const db = getDb();
-  const [vendorRows, lineRows] = await Promise.all([
-    db.select({ id: vendors.id, name: vendors.name, sapVendorNo: vendors.sapVendorNo })
-      .from(vendors).where(and(eq(vendors.isActive, true), vendorId ? eq(vendors.id, vendorId) : undefined))
-      .orderBy(asc(vendors.name)),
-    db.select({
-      vendorId: poHeaders.vendorId, sapPoNo: poHeaders.sapPoNo, source: poHeaders.source,
-      item: poLines.item, partNo: parts.partNo, partName: parts.name, uom: parts.uom,
-      openQty: poLines.openQty, isActive: poLines.isActive, syncedAt: poLines.syncedAt,
-    })
-      .from(poLines)
-      .innerJoin(poHeaders, eq(poLines.poId, poHeaders.id))
-      .innerJoin(parts, eq(poLines.partId, parts.id))
-      .where(and(eq(poHeaders.validFrom, `${month}-01`), vendorId ? eq(poHeaders.vendorId, vendorId) : undefined))
-      .orderBy(asc(poHeaders.sapPoNo), asc(poLines.item)),
-  ]);
-  const usage = await poItemUsage(db, [...new Set(lineRows.map((row) => row.sapPoNo))]);
-  const items = lineRows.map((row) => {
-    const orderedPcs = usage.get(`${row.sapPoNo}:${row.item}`) ?? 0;
-    const capacity = row.isActive ? row.openQty : 0;
-    return { ...row, orderedPcs, remainingPcs: checkPoOpenQty({ openQty: capacity, orderedPcs, newPcs: 0 }).availablePcs };
-  });
-  const suppliers = vendorRows.map((vendor) => {
-    const own = items.filter((row) => row.vendorId === vendor.id);
-    return {
-      ...vendor,
-      poNos: [...new Set(own.map((row) => row.sapPoNo))],
-      itemCount: own.length,
-      openQty: own.reduce((n, row) => n + (row.isActive ? row.openQty : 0), 0),
-      orderedPcs: own.reduce((n, row) => n + row.orderedPcs, 0),
-      remainingPcs: own.reduce((n, row) => n + row.remainingPcs, 0),
-      syncedAt: own.reduce<Date | null>((latest, row) => (!latest || row.syncedAt > latest ? row.syncedAt : latest), null),
-    };
-  });
-  return { suppliers, items };
+export async function getPoOverview(month: string, vendorId?: string) {
+  const params = new URLSearchParams({ month, ...(vendorId ? { supplier: vendorId } : {}) });
+  return apiFetch<LivePoOverview>(`/sap/po/live?${params}`);
 }
 
 export type CutoffPo = { sapPoNo: string; item: string; openQty: number; remainingPcs: number } | null;
 
+export async function getLiveOrderPo(vendorId: number, deliveryDate: string): Promise<Record<number, OrderPoWindow[]>> {
+  if (!Number.isSafeInteger(vendorId) || vendorId < 1 || !/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate)) throw new Error('Pilih supplier dan tanggal kirim yang valid.');
+  const db = getDb();
+  const [[vendor], pairs, defaults] = await Promise.all([
+    db.select({ code: vendors.sapVendorNo }).from(vendors).where(eq(vendors.id, vendorId)).limit(1),
+    db.select({ id: vendorParts.id, partId: vendorParts.partId, material: parts.sapMaterialNo, preferred: vendorParts.poItemDefaultId })
+      .from(vendorParts).innerJoin(parts, eq(vendorParts.partId, parts.id)).where(eq(vendorParts.vendorId, vendorId)),
+    db.select({ id: poLines.id, no: poHeaders.sapPoNo, item: poLines.item }).from(poLines)
+      .innerJoin(poHeaders, eq(poLines.poId, poHeaders.id)).where(eq(poHeaders.vendorId, vendorId)),
+  ]);
+  if (!vendor?.code) throw new Error('Kode supplier SAP belum tersedia.');
+  const live = await getPoOverview(deliveryDate.slice(0, 7), vendor.code);
+  const rows = live.items.filter(item => item.isActive).flatMap((item, index) => {
+    const pair = pairs.find(p => p.material === item.material);
+    return pair ? [{ ...item, partId: pair.partId, sapPoItem: item.item,
+      poLineId: defaults.find(p => p.no === item.sapPoNo && p.item === item.item)?.id ?? -(index + 1) }] : [];
+  });
+  return Object.fromEntries(pairs.map(pair => {
+    const choice = pickPoItem(rows, pair.partId, deliveryDate, pair.preferred);
+    const picked = choice && rows.find(row => row.poLineId === choice.poLineId);
+    return [pair.id, picked ? [{ sapPoNo: picked.sapPoNo, item: picked.item, validFrom: picked.validFrom,
+      validTo: picked.validTo, openQty: picked.openQty, remainingPcs: picked.remainingPcs }] : []];
+  }));
+}
+
 /**
- * Tanggal kirim satu cutoff dan PO yang akan dipakai tiap vendor part beserta
+ * Tanggal kirim satu cutoff dan PO yang akan dipakai tiap part supplier beserta
  * sisanya (F-19, F-44). Aturannya sama dengan penerbitan cutoff di API:
  * deliveryForCutoff + pickPoItem + poItemUsage dari paket bersama.
  */
 export async function getCutoffPoPreview(vendorId: number, cutoffAt: Date) {
   const db = getDb();
-  const [[cutoff], holidayRows, [vendor], vpRows, poRows] = await Promise.all([
+  const [[cutoff], holidayRows, [vendor]] = await Promise.all([
     db.select().from(vendorCutoffs)
       .where(and(eq(vendorCutoffs.vendorId, vendorId), eq(vendorCutoffs.isActive, true))).limit(1),
     db.select({ date: holidays.date }).from(holidays).where(eq(holidays.isActive, true)),
     db.select({ deliveryDays: vendors.deliveryDays }).from(vendors).where(eq(vendors.id, vendorId)).limit(1),
-    db.select({ id: vendorParts.id, partId: vendorParts.partId, poItemDefaultId: vendorParts.poItemDefaultId })
-      .from(vendorParts).where(eq(vendorParts.vendorId, vendorId)),
-    db.select({
-      poLineId: poLines.id, sapPoNo: poHeaders.sapPoNo, sapPoItem: poLines.item, partId: poLines.partId,
-      openQty: poLines.openQty, validFrom: poHeaders.validFrom, validTo: poHeaders.validTo,
-    })
-      .from(poLines)
-      .innerJoin(poHeaders, eq(poLines.poId, poHeaders.id))
-      .where(and(eq(poHeaders.vendorId, vendorId), eq(poLines.balanceVerified, true), eq(poLines.isActive, true))),
   ]);
   const po: Record<number, CutoffPo> = {};
   if (!cutoff) return { delivery: { error: 'Supplier belum punya jadwal cutoff aktif' }, po };
@@ -1731,16 +1664,7 @@ export async function getCutoffPoPreview(vendorId: number, cutoffAt: Date) {
     holidayShift: cutoff.holidayShift, holidays: holidayRows.map((row) => row.date), deliveryDays: vendor?.deliveryDays,
   });
   if ('error' in delivery) return { delivery, po };
-  const usage = await poItemUsage(db, [...new Set(poRows.map((row) => row.sapPoNo))]);
-  for (const vp of vpRows) {
-    const picked = pickPoItem(poRows, vp.partId, delivery.deliveryDate, vp.poItemDefaultId);
-    po[vp.id] = picked && {
-      sapPoNo: picked.sapPoNo, item: picked.sapPoItem, openQty: picked.openQty,
-      remainingPcs: checkPoOpenQty({
-        openQty: picked.openQty, orderedPcs: usage.get(`${picked.sapPoNo}:${picked.sapPoItem}`) ?? 0, newPcs: 0,
-      }).availablePcs,
-    };
-  }
+  for (const [id, windows] of Object.entries(await getLiveOrderPo(vendorId, delivery.deliveryDate))) po[Number(id)] = windows[0] ?? null;
   return { delivery, po };
 }
 
@@ -1771,7 +1695,7 @@ export async function listVendorPartsForOrder(vendorId: number) {
 
 /**
  * Saldo per part = SUM(DELTA_PCS) TT_STOCK_MUTATION (aturan repo 7); tidak ada
- * kolom saldo. Ekuivalen box memakai QTY_PER_BOX vendor part aktif — bila satu
+ * kolom saldo. Ekuivalen box memakai QTY_PER_BOX part supplier aktif — bila satu
  * part dipasok beberapa supplier dengan kemasan berbeda, dipakai yang terkecil
  * dan supplier lainnya tetap disebut.
  */

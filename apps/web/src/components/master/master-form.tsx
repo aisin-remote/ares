@@ -149,6 +149,7 @@ export function MasterForm({
             <form action={formAction} className="flex min-h-0 flex-1 flex-col">
               <input type="hidden" name="__entity" value={entity} />
               <input type="hidden" name="__id" value={row?.id ?? ''} />
+              <input type="hidden" name="__fields" value={JSON.stringify(def.fields.filter(field => !field.readOnly).map(field => field.name))} />
 
               <div className="scroll-slim flex-1 space-y-5 overflow-y-auto px-6 py-6">
                 {state.error && !state.fieldErrors ? (

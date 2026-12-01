@@ -9,6 +9,14 @@ import type {
   ReceiveClaimInput,
 } from '@ares/contracts';
 import { apiFetch, apiUpload, ApiRequestError } from '@/lib/api';
+import { getLiveOrderPo } from '@/lib/queries';
+import { requirePermission } from '@/lib/session';
+
+export async function loadOrderPoAction(vendorId: number, deliveryDate: string) {
+  await requirePermission('picklist.issue');
+  try { return { po: await getLiveOrderPo(vendorId, deliveryDate) }; }
+  catch (error) { unstable_rethrow(error); return { error: error instanceof ApiRequestError ? error.message : 'PO staging belum dapat dibaca. Coba kembali.' }; }
+}
 
 /**
  * Semua TULIS picklist lewat API Nest (aturan repo 1). Halaman hanya membaca

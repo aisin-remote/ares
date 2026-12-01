@@ -13,6 +13,8 @@ import { SequenceService } from '../common/sequence.service';
 import { NotifyService } from '../notify/notify.service';
 import { SapController } from './sap.controller';
 import { PERMISSION_KEY } from '../auth/permissions.guard';
+import type { StagingMasterService } from './staging-master.service';
+import { ServiceUnavailableException } from '@nestjs/common';
 
 const db = getDb();
 const readMonth = vi.fn();
@@ -104,6 +106,46 @@ describe('tarik PO SAP ke cache ARES', () => {
     readMonth.mockResolvedValue([]);
     expect(await service.sync('2026-12')).toMatchObject({ fetched: 0, imported: 0 });
     expect((await service.status('2026-11')).count).toBe(1);
+  });
+  it('daftar membaca perubahan staging langsung tanpa menulis PO lokal, dan tetap menghitung pesanan ARES', async () => {
+    const master = { supplierReferences: vi.fn().mockResolvedValue([{ code: source.vendorNo, name: 'Supplier langsung SAP' }]) } as unknown as StagingMasterService;
+    const live = new SapPoService(db, { readMonth } as unknown as SapPoGateway, queue, master);
+    const before = await db.select().from(poHeaders).where(eq(poHeaders.sapPoNo, source.poNo));
+    readMonth.mockResolvedValue([{ ...source, quantity: '25.000', partName: 'Part staging terbaru', partNoDash: 'PART-DASH' },
+      { ...source, poNo: 'VENDOR-LAIN', vendorNo: 'REMOVED' }]);
+    expect(await live.liveOverview('2026-11', source.vendorNo!)).toMatchObject({
+      suppliers: [{ id: source.vendorNo, name: 'Supplier langsung SAP', itemCount: 1, openQty: 25, orderedPcs: 10, remainingPcs: 15 }],
+      items: [{ partName: 'Part staging terbaru', partNo: 'PART-DASH', openQty: 25, orderedPcs: 10, remainingPcs: 15 }], issues: [],
+    });
+    readMonth.mockResolvedValue([{ ...source, closed: 'X' }]);
+    expect(await live.liveOverview('2026-11')).toMatchObject({ items: [{ isActive: false, openQty: 0, remainingPcs: 0 }] });
+    expect(await db.select().from(poHeaders).where(eq(poHeaders.sapPoNo, source.poNo))).toEqual(before);
+    expect(Reflect.getMetadata(PERMISSION_KEY, SapController.prototype.livePo)).toBe('outbox.read');
+  });
+  it('sebelum order, qty dan PO yang hilang disegarkan hanya untuk supplier dan bulan tersebut', async () => {
+    const master = { preparePoReferences: vi.fn().mockImplementation(async () => ({
+      vendor: (await db.select().from(vendors).where(eq(vendors.id, vendorId)))[0],
+      parts: await db.select().from(parts).where(eq(parts.id, partId)),
+    })) } as unknown as StagingMasterService;
+    const live = new SapPoService(db, { readMonth } as unknown as SapPoGateway, queue, master);
+    readMonth.mockResolvedValue([{ ...source, quantity: '30.000' }, { ...source, poNo: 'IGNORE-OTHER', vendorNo: 'REMOVED' }]);
+    await live.refreshForOrder(vendorId, '2026-11-25');
+    const [header] = await db.select().from(poHeaders).where(eq(poHeaders.sapPoNo, source.poNo));
+    expect((await db.select().from(poLines).where(eq(poLines.poId, header!.id)))[0]).toMatchObject({ openQty: 30, isActive: true });
+    expect(await db.select().from(poHeaders).where(eq(poHeaders.sapPoNo, 'IGNORE-OTHER'))).toHaveLength(0);
+    expect(readMonth).toHaveBeenLastCalledWith('2026-10');
+    const picklist = new PicklistService(db, new SequenceService(), queue, new NotifyService(db, queue), live);
+    await expect(picklist.issueManual({ vendorId, deliveryDate: '2026-11-26', lines: [{ vendorPartId: vpId, boxes: 1 }] }, actor))
+      .resolves.toMatchObject({ picklistNo: expect.any(String) });
+    const before = await db.select().from(picklistHeaders).where(eq(picklistHeaders.vendorId, vendorId));
+    readMonth.mockRejectedValueOnce(new Error('offline'));
+    await expect(picklist.issueManual({ vendorId, deliveryDate: '2026-11-26', lines: [{ vendorPartId: vpId, boxes: 1 }] }, actor))
+      .rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(await db.select().from(picklistHeaders).where(eq(picklistHeaders.vendorId, vendorId))).toEqual(before);
+    readMonth.mockResolvedValue([]);
+    await live.refreshForOrder(vendorId, '2026-11-25');
+    expect((await db.select().from(poLines).where(eq(poLines.poId, header!.id)))[0]).toMatchObject({ openQty: 0, isActive: false });
+    await expect(picklist.issueManual({ vendorId, deliveryDate: '2026-11-26', lines: [{ vendorPartId: vpId, boxes: 1 }] }, actor)).rejects.toThrow('Tidak ada PO');
   });
   it('jadwal: tarik hanya pada tanggal tarik untuk bulan berikutnya; tanggal dapat diubah dan teraudit', async () => {
     readMonth.mockClear(); readMonth.mockResolvedValue([]);

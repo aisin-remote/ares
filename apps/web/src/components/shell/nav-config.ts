@@ -70,7 +70,7 @@ export const PORTAL_NAV_GROUPS: NavGroup[] = [
       // Atribut kemasan yang tercetak di kanban; qty/box tetap diatur PPIC (F-02).
       {
         href: '/portal/vendor-part',
-        label: 'Vendor part',
+        label: 'Part supplier',
         icon: 'PackageSearch',
         permission: 'vendorPart.self',
       },
@@ -177,7 +177,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/master/parts', label: 'Part', icon: 'Package', permission: 'master.read' },
       {
         href: '/master/vendorParts',
-        label: 'Vendor Part',
+        label: 'Part Supplier',
         icon: 'PackageSearch',
         permission: 'master.read',
       },

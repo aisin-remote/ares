@@ -40,7 +40,7 @@ export class QueueControlService {
         .from(vendorParts)
         .where(eq(vendorParts.id, queue.vendorPartId))
         .limit(1);
-      if (!vendorPart) throw new NotFoundException('Vendor part antrean tidak ditemukan');
+      if (!vendorPart) throw new NotFoundException('Part supplier antrean tidak ditemukan');
       let plan: ReturnType<typeof setQueueKanbanQuantity>;
       try {
         plan = setQueueKanbanQuantity({

@@ -7,9 +7,10 @@ import { CutoffController } from './cutoff.controller';
 import { CutoffService } from './cutoff.service';
 import { CutoffWorker } from './cutoff.worker';
 import { NotifyModule } from '../notify/notify.module';
+import { SapModule } from '../sap/sap.module';
 
 @Module({
-  imports: [QueueModule, NotifyModule],
+  imports: [QueueModule, NotifyModule, SapModule],
   controllers: [PicklistController, CutoffController],
   providers: [PicklistService, SequenceService, CutoffService, CutoffWorker],
   exports: [PicklistService, CutoffService],

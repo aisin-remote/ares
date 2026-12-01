@@ -42,7 +42,7 @@ function vendorActorOf(req: Request): MasterActor & { vendorId: number } {
   if (principal?.kind !== 'user' || !principal.role)
     throw new BadRequestException('Aksi ini hanya untuk akun pengguna');
   if (principal.vendorId == null)
-    throw new BadRequestException('Hanya akun supplier yang bisa mengubah vendor part-nya sendiri');
+    throw new BadRequestException('Hanya akun supplier yang bisa mengubah part supplier-nya sendiri');
   return { userId: principal.sub, role: principal.role, vendorId: principal.vendorId };
 }
 
@@ -72,7 +72,7 @@ export class MasterController {
   }
 
   /**
-   * Supplier memperbarui atribut kemasan vendor part miliknya (back number,
+   * Supplier memperbarui atribut kemasan part supplier miliknya (back number,
    * rak, tipe box). Berlaku seketika; PPIC dikabari lewat antrean supaya
    * SMTP yang lambat tidak menahan permintaan (aturan repo 2).
    */

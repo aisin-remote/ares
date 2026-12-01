@@ -36,7 +36,7 @@ export interface NotificationJob {
   deliveryId?: number;
 }
 
-/** Perubahan kemasan vendor part oleh supplier — kabar untuk PPIC. */
+/** Perubahan kemasan part supplier oleh supplier — kabar untuk PPIC. */
 export interface VendorPartNoticeJob {
   vendorPartId: number;
   userId: number;
@@ -305,7 +305,7 @@ export class NotifyService {
   }
 
   /**
-   * Supplier mengubah kemasan vendor part-nya (back number, rak, tipe box).
+   * Supplier mengubah kemasan part supplier-nya (back number, rak, tipe box).
    *
    * Perubahannya langsung berlaku — yang dikirim di sini hanya kabar, supaya
    * PPIC tidak kaget saat kanban tercetak berbeda. Penerimanya semua akun PPIC
@@ -327,7 +327,7 @@ export class NotifyService {
       .innerJoin(vendors, eq(vendorParts.vendorId, vendors.id))
       .where(eq(vendorParts.id, job.vendorPartId));
     if (!row) {
-      this.logger.warn(`notifikasi vendor part ${job.vendorPartId} tidak ada`);
+      this.logger.warn(`notifikasi part supplier ${job.vendorPartId} tidak ada`);
       return { recipients: 0, sent: false };
     }
 
@@ -346,7 +346,7 @@ export class NotifyService {
     const subject = `[ARES] ${row.vendorName} mengubah kemasan ${row.partNo}`;
     const master = `${process.env.WEB_ORIGIN ?? 'http://127.0.0.1:3000'}/master/vendorParts?q=${encodeURIComponent(row.partNo)}`;
     const text = [
-      `Supplier ${row.vendorName} (${row.sapVendorNo}) memperbarui kemasan vendor part.`,
+      `Supplier ${row.vendorName} (${row.sapVendorNo}) memperbarui kemasan part supplier.`,
       '',
       `Part    : ${row.partNo} — ${row.partName}`,
       `Diubah  : ${pengubah?.name ?? 'akun supplier'}${pengubah?.email ? ` (${pengubah.email})` : ''}`,
@@ -354,13 +354,13 @@ export class NotifyService {
       ...job.changes.map((c) => `${c.label}: ${c.before || '(kosong)'} → ${c.after || '(kosong)'}`),
       '',
       'Perubahan ini sudah berlaku dan akan ikut tercetak pada kanban berikutnya.',
-      `Periksa di master vendor part: ${master}`,
+      `Periksa di master part supplier: ${master}`,
       '',
       'Email ini dikirim otomatis oleh ARES e-Kanban.',
     ].join('\n');
 
     if (to.length === 0) {
-      this.logger.warn('perubahan kemasan vendor part: belum ada akun PPIC ber-email');
+      this.logger.warn('perubahan kemasan part supplier: belum ada akun PPIC ber-email');
       return { recipients: 0, sent: false };
     }
     if (!this.transport) {

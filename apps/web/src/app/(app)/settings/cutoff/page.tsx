@@ -4,6 +4,8 @@ import { MasterEntityPage } from '@/components/master/master-entity-page';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { getNextCutoffPreviews } from '@/lib/queries';
 import { requirePermission } from '@/lib/session';
+import { apiFetch } from '@/lib/api';
+import type { SupplierReference } from '@ares/contracts';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,7 +45,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   await requirePermission('setting.write');
   const params = await searchParams;
   const search = params.q?.trim().toLocaleLowerCase('id-ID');
-  const previews = (await getNextCutoffPreviews()).filter((item) => !search
+  const [source, stored] = await Promise.all([apiFetch<SupplierReference[]>('/sap/master/suppliers'), getNextCutoffPreviews()]);
+  const previews = source.map((supplier, index) => {
+    const row = stored.find(item => String(item.vendorId) === supplier.key);
+    return { vendorId: row?.vendorId ?? -(index + 1), vendorName: supplier.name, vendorCode: supplier.code,
+      cutoffAt: row?.cutoffAt ?? null, deliveryDate: row?.deliveryDate ?? null, arrivalAt: row?.arrivalAt ?? null,
+      warning: row?.warning ?? 'Belum ada jadwal cutoff aktif' };
+  }).filter((item) => !search
     || item.vendorName.toLocaleLowerCase('id-ID').includes(search)
     || item.vendorCode?.toLocaleLowerCase('id-ID').includes(search));
   const settingsHref = (item: typeof previews[number]) =>

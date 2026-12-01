@@ -11,9 +11,13 @@ import { KanbanPreviewModal } from './kanban-preview-modal';
 export function SapKanbanForm({ row, backHref }: { row: SapKanbanMasterRow; backHref: string }) {
   const qtyId = useId();
   const backNoId = useId();
+  const rackId = useId();
+  const boxId = useId();
   const errorId = useId();
   const [value, setValue] = useState(String(row.qty ?? ''));
   const [backNo, setBackNo] = useState(row.backNo ?? '');
+  const [rack, setRack] = useState(row.rack ?? '');
+  const [boxType, setBoxType] = useState(row.boxType ?? '');
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [previewBusy, setPreviewBusy] = useState(false);
@@ -38,7 +42,8 @@ export function SapKanbanForm({ row, backHref }: { row: SapKanbanMasterRow; back
     }
     setError(null);
     return { kanbanId: row.kanbanId, supplierId: row.supplierId, material: row.material,
-      expectedQty: row.qty, expectedBackNo: row.backNo, qty, backNo: backNo.trim() };
+      expectedQty: row.qty, expectedBackNo: row.backNo, qty, backNo: backNo.trim(),
+      rack: rack.trim() || null, boxType: boxType.trim() || null, expectedRack: row.rack, expectedBoxType: row.boxType };
   }
 
   function save() {
@@ -48,7 +53,7 @@ export function SapKanbanForm({ row, backHref }: { row: SapKanbanMasterRow; back
     startTransition(async () => {
       const result = await saveSapKanbanAction(input);
       if ('error' in result) { setError(result.error); return; }
-      feedback.success('Master kanban tersimpan', `${row.partNo}: ${result.qty.toLocaleString('id-ID')} ${row.uom ?? ''} per kanban.${result.localUpdated ? '' : ' Lengkapi pengaturan Vendor Part untuk menggunakan data ini di order ARES.'}`);
+      feedback.success('Master kanban tersimpan', `${row.partNo}: ${result.qty.toLocaleString('id-ID')} ${row.uom ?? ''} per kanban.${result.localUpdated ? '' : ' Lengkapi pengaturan Part Supplier untuk menggunakan data ini di order ARES.'}`);
       router.push(backHref);
       router.refresh();
     });
@@ -105,7 +110,7 @@ export function SapKanbanForm({ row, backHref }: { row: SapKanbanMasterRow; back
         </dl>
       </section>
       <section aria-label="Pengisian master kanban" className="space-y-6 border-t border-line pt-6 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-        <h3 className="font-semibold">Qty dan back number</h3>
+        <h3 className="font-semibold">Qty, back number, dan lokasi</h3>
         <div>
           <label htmlFor={backNoId} className="block text-sm font-semibold">Back number <span className="text-ng">*</span></label>
           <input id={backNoId} type="text" required maxLength={6} autoFocus value={backNo} disabled={busy}
@@ -123,6 +128,16 @@ export function SapKanbanForm({ row, backHref }: { row: SapKanbanMasterRow; back
             <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm text-ink-muted">{row.uom ?? ''}</span>
           </div>
           <p className="mt-2 text-sm text-ink-muted">Isi jumlah satuan part dalam satu kanban, dengan angka bulat minimal 1.</p>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div><label htmlFor={rackId} className="block text-sm font-semibold">Rak</label>
+            <input id={rackId} value={rack} maxLength={15} disabled={busy} onChange={e => { setRack(e.target.value); setPreviewUrl(null); }}
+              className="mt-2 h-12 w-full rounded-input border border-line bg-field px-4 focus-visible:outline-2 focus-visible:outline-accent" />
+            <p className="mt-2 text-xs text-ink-muted">Maksimal 15 karakter, per supplier dan kanban.</p></div>
+          <div><label htmlFor={boxId} className="block text-sm font-semibold">Kemasan / tipe box</label>
+            <input id={boxId} value={boxType} maxLength={4} disabled={busy} onChange={e => { setBoxType(e.target.value); setPreviewUrl(null); }}
+              className="mt-2 h-12 w-full rounded-input border border-line bg-field px-4 focus-visible:outline-2 focus-visible:outline-accent" />
+            <p className="mt-2 text-xs text-ink-muted">Maksimal 4 karakter. Kosong memakai kemasan master part bila tersedia.</p></div>
         </div>
         {error && <p id={errorId} role="alert" className="text-sm text-ng">{error}</p>}
       </section>

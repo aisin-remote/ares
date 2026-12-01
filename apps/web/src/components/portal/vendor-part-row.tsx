@@ -14,7 +14,7 @@ import { durations, easeSoft, springSoft } from '../motion/transitions';
 const INPUT =
   'h-11 w-full rounded-2xl border border-line bg-surface px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card';
 
-/** Baris vendor part; penyuntingan dibuka di drawer agar tabel tetap mudah dipindai. */
+/** Baris part supplier; penyuntingan dibuka di drawer agar tabel tetap mudah dipindai. */
 export function VendorPartRow({ row }: { row: Row }) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);

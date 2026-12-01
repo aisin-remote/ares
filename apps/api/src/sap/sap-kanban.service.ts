@@ -95,13 +95,13 @@ export class SapKanbanService {
     };
   }
 
-  async list(search = '', page = 1): Promise<SapKanbanMasterList> {
+  async list(search = '', page = 1, material: string | null = null): Promise<SapKanbanMasterList> {
     try {
       const pool = await this.staging.connect();
       const query = search.trim().slice(0, 100);
       const pattern = query ? `%${query.replace(/[~%_\[]/g, '~$&')}%` : null;
       const request = () => pool.request().input('supplierId', VarChar(10), null)
-        .input('material', VarChar(18), null).input('search', NVarChar(202), pattern);
+        .input('material', VarChar(18), material).input('search', NVarChar(202), pattern);
       const counted = await request().query<{ total: number }>(CATALOG_SOURCE + 'SELECT COUNT_BIG(*) AS total FROM filtered');
       const total = Number(counted.recordset[0]?.total ?? 0);
       const totalPages = Math.max(1, Math.ceil(total / 50));
@@ -147,6 +147,12 @@ export class SapKanbanService {
       if (!row) throw new NotFoundException('Data kanban telah berubah atau tidak ditemukan di staging. Muat ulang daftar.');
       if (row.blockedReason) throw new UnprocessableEntityException(row.blockedReason);
       const backNo = this.backNoFor(row, value.backNo);
+      const rack = value.rack === undefined ? row.rack : value.rack || null;
+      const boxType = value.boxType === undefined ? row.boxType : value.boxType || null;
+      if (value.rack !== undefined && row.rack !== value.expectedRack && row.rack !== rack)
+        throw new ConflictException('Rak sudah diubah pengguna lain. Muat ulang halaman.');
+      if (value.boxType !== undefined && row.boxType !== value.expectedBoxType && row.boxType !== boxType)
+        throw new ConflictException('Kemasan sudah diubah pengguna lain. Muat ulang halaman.');
       if (row.backNo !== value.expectedBackNo && row.backNo !== backNo) {
         throw new ConflictException('Back number sudah diubah oleh pengguna lain. Muat ulang daftar sebelum menyimpan.');
       }
@@ -157,31 +163,32 @@ export class SapKanbanService {
       const auditId = (await this.db.insert(auditLogs).values({
         entity: 'SAP.TM_KANBAN', entityId: `${row.supplierId}/${row.material}`,
         action: 'KANBAN_QTY_REQUEST', userId,
-        before: { kanbanId: row.kanbanId, qty: row.qty, backNo: row.backNo },
-        after: { qty: value.qty, backNo, status: 'PENDING' },
+        before: { kanbanId: row.kanbanId, qty: row.qty, backNo: row.backNo, rack: row.rack, boxType: row.boxType },
+        after: { qty: value.qty, backNo, rack, boxType, status: 'PENDING' },
       }).$returningId())[0]!.id;
       let kanbanId = row.kanbanId;
       if (kanbanId === null) {
         const created = await tx.request()
           .input('supplier', VarChar(8), row.supplierId).input('part', VarChar(18), row.material)
           .input('back', VarChar(6), backNo).input('plant', VarChar(3), row.plant)
-          .input('sloc', VarChar(8), row.slocTo).input('box', VarChar(4), row.boxType)
+          .input('sloc', VarChar(8), row.slocTo).input('box', VarChar(4), boxType).input('rack', VarChar(15), rack)
           .input('dash', VarChar(25), row.partNo).input('qty', Int, value.qty)
           .query<{ kanbanId: number }>(`INSERT INTO dbo.TM_KANBAN
             (CHR_KANBAN_TYPE, CHR_PART_NO, CHR_WC_VENDOR, CHR_BACK_NO, CHR_PLANT,
-             CHR_SLOC_TO, CHR_BOX_TYPE, CHR_PART_NO_DASH, INT_QTY_PER_BOX, CHR_FLAG_DELETE)
+             CHR_SLOC_TO, CHR_BOX_TYPE, CHR_PART_NO_DASH, INT_QTY_PER_BOX, CHR_FLAG_DELETE, CHR_RAKNO)
             OUTPUT INSERTED.INT_KANBAN_NO AS kanbanId
-            VALUES ('S', @part, @supplier, @back, @plant, @sloc, @box, @dash, @qty, '0')`);
+            VALUES ('S', @part, @supplier, @back, @plant, @sloc, @box, @dash, @qty, '0', @rack)`);
         kanbanId = created.recordset[0]!.kanbanId;
-      } else if (row.backNo !== backNo || row.qty !== value.qty) {
+      } else if (row.backNo !== backNo || row.qty !== value.qty || row.rack !== rack || row.boxType !== boxType) {
         await tx.request().input('id', Int, kanbanId).input('part', VarChar(18), row.material)
-          .input('qty', Int, value.qty).input('back', VarChar(6), backNo)
-          .query(`UPDATE dbo.TM_KANBAN SET INT_QTY_PER_BOX = @qty, CHR_BACK_NO = @back
+          .input('qty', Int, value.qty).input('back', VarChar(6), backNo).input('rack', VarChar(15), rack).input('box', VarChar(4), boxType)
+          .query(`UPDATE dbo.TM_KANBAN SET INT_QTY_PER_BOX = @qty, CHR_BACK_NO = @back, CHR_RAKNO = @rack, CHR_BOX_TYPE = @box
             WHERE INT_KANBAN_NO = @id AND CHR_KANBAN_TYPE = 'S' AND CHR_PART_NO = @part`);
       }
       await tx.commit();
       committed = true;
       const savedId = kanbanId;
+      const effectiveBox = value.boxType === null || value.boxType === '' ? (await this.get(row.supplierId, row.material, savedId)).boxType : boxType;
       const localUpdated = await this.db.transaction(async (local) => {
         const [vendor] = await local.select({ id: vendors.id, source: vendors.source }).from(vendors).where(eq(vendors.sapVendorNo, row.supplierId));
         const [part] = await local.select({ id: parts.id, source: parts.source }).from(parts).where(eq(parts.sapMaterialNo, row.material));
@@ -189,18 +196,18 @@ export class SapKanbanService {
         if (vendor?.source === 'SAP' && part?.source === 'SAP') {
           const [current] = await local.select().from(vendorParts).where(and(eq(vendorParts.vendorId, vendor.id), eq(vendorParts.partId, part.id))).for('update');
           if (current) {
-            await local.update(vendorParts).set({ source: 'SAP', qtyPerBox: current.usesKanban ? value.qty : 1, backNo }).where(eq(vendorParts.id, current.id));
+            await local.update(vendorParts).set({ source: 'SAP', qtyPerBox: current.usesKanban ? value.qty : 1, backNo, rack, boxType: effectiveBox }).where(eq(vendorParts.id, current.id));
           } else if (!current) {
             await local.insert(vendorParts).values({
               vendorId: vendor.id, partId: part.id, qtyPerBox: value.qty, source: 'SAP',
-              backNo, rack: row.rack, boxType: row.boxType,
+              backNo, rack, boxType: effectiveBox,
             });
           }
           updated = true;
         }
         await local.update(auditLogs).set({
           action: 'STAGING_KANBAN_QTY',
-          after: { kanbanId: savedId, qty: value.qty, backNo, localUpdated: updated, status: 'SAVED' },
+          after: { kanbanId: savedId, qty: value.qty, backNo, rack, boxType: effectiveBox, localUpdated: updated, status: 'SAVED' },
         }).where(eq(auditLogs.id, auditId));
         return updated;
       });
@@ -223,7 +230,8 @@ export class SapKanbanService {
     const backNo = this.backNoFor(row, value.backNo);
     const [vendor] = await this.db.select({ truckStation: vendors.truckStation }).from(vendors)
       .where(and(eq(vendors.sapVendorNo, row.supplierId), eq(vendors.source, 'SAP')));
-    return renderKanbanPreview(row, value.qty, backNo, vendor?.truckStation ?? null);
+    return renderKanbanPreview({ ...row, rack: value.rack === undefined ? row.rack : value.rack,
+      boxType: value.boxType === undefined ? row.boxType : value.boxType }, value.qty, backNo, vendor?.truckStation ?? null);
   }
 
   private backNoFor(row: SapKanbanMasterRow, supplied?: string): string {

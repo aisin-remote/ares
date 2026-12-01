@@ -36,7 +36,7 @@ beforeAll(async () => {
   const vendorId = (
     await db
       .insert(vendors)
-      .values({ sapVendorNo: `VP${stamp}`, name: 'Supplier kemasan' })
+      .values({ sapVendorNo: `VP${stamp}`, name: 'Supplier kemasan', source: 'SAP' })
       .$returningId()
   )[0]!.id;
   vendorLain = (
@@ -50,13 +50,13 @@ beforeAll(async () => {
   partId = (
     await db
       .insert(parts)
-      .values({ sapMaterialNo: `VP-${stamp}`, partNo: `VP-${stamp}`, name: 'Part kemasan' })
+      .values({ sapMaterialNo: `VP-${stamp}`, partNo: `VP-${stamp}`, name: 'Part kemasan', source: 'SAP' })
       .$returningId()
   )[0]!.id;
   vpId = (
     await db
       .insert(vendorParts)
-      .values({ partId, vendorId, qtyPerBox: 100, backNo: 'A-01', rack: 'R-1', boxType: 'PLASTIK' })
+      .values({ partId, vendorId, qtyPerBox: 100, backNo: 'A-01', rack: 'R-1', boxType: 'PLASTIK', source: 'SAP' })
       .$returningId()
   )[0]!.id;
   vpLainId = (
@@ -146,6 +146,7 @@ describe('MasterService.updateVendorPartSelf', () => {
     expect(manual).toMatchObject({ usesKanban: false, qtyPerBox: 1 });
     const updated = await svc.update('vendorParts', vpId, { qtyPerBox: 200 }, ppic);
     expect(updated).toMatchObject({ usesKanban: false, qtyPerBox: 1 });
+    expect((await db.select().from(vendorParts).where(eq(vendorParts.id, vpId)))[0]).toMatchObject({ usesKanban: false, qtyPerBox: 1 });
     await expect(svc.updateVendorPartSelf(vpId, { usesKanban: true }, actor))
       .rejects.toBeInstanceOf(BadRequestException);
   });

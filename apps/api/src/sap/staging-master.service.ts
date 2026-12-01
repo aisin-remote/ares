@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Int, NVarChar } from 'mssql';
-import { and, eq, inArray, parts, vendorParts, vendors, type Database } from '@ares/db';
-import { buildUpdateSchema, stagingMasterDef, type StagingMasterEntity, type StagingMasterList } from '@ares/contracts';
+import { and, asc, eq, inArray, orderStandards, parts, vendorCutoffs, vendorParts, vendors, type Database, type Transaction } from '@ares/db';
+import { buildUpdateSchema, stagingMasterDef, supplierStandardsSchema, type SupplierReference, type SupplierOrderStandard, type StagingMasterEntity, type StagingMasterList } from '@ares/contracts';
 import { normalizeSapPart, normalizeSapVendor } from '@ares/domain';
 import { InjectDb } from '../db/db.module';
 import { MasterService, type MasterActor } from '../master/master.service';
@@ -45,6 +45,165 @@ const text = (value: string | null) => value?.trim() || null;
 @Injectable()
 export class StagingMasterService {
   constructor(private readonly staging: StagingDbService, @InjectDb() private readonly db: Database) {}
+
+  private async all(entity: StagingMasterEntity) {
+    const result = await this.read(entity, '', 1, 10001);
+    if (result.meta.total > 10000) throw new BadRequestException('Pilihan master melebihi 10.000 baris. Persempit sumber master terlebih dahulu.');
+    return result.rows;
+  }
+
+  async supplierReferences(): Promise<SupplierReference[]> {
+    const rows = (await this.all('vendors')).filter(row => active(row.deleted));
+    const local = rows.length ? await this.db.select({ id: vendors.id, code: vendors.sapVendorNo }).from(vendors)
+      .where(inArray(vendors.sapVendorNo, rows.map(row => row.supplierId))) : [];
+    return rows.map(row => ({ value: `SAP:${row.supplierId}`, code: row.supplierId, name: row.name.trim(),
+      label: `${row.supplierId} — ${row.name.trim()}`, key: local.find(v => v.code === row.supplierId)?.id.toString() }));
+  }
+
+  async preparePoReferences(code: string, materials: string[]) {
+    const rawVendor = (await this.read('vendors', '', 1, 1, code)).rows[0];
+    if (!rawVendor || !active(rawVendor.deleted)) throw new BadRequestException(`Supplier ${code} tidak tersedia/aktif di staging.`);
+    const rawParts = await Promise.all(materials.map(async material => {
+      const row = (await this.read('parts', '', 1, 1, material)).rows[0];
+      if (!row || !active(row.deleted)) throw new BadRequestException(`Material ${material} tidak tersedia/aktif di staging.`);
+      return row;
+    }));
+    return this.db.transaction(async tx => {
+      const vendor = await this.linkVendor(tx, rawVendor);
+      const linked = [];
+      for (const raw of rawParts) {
+        const values = { ...normalizeSapPart(raw), source: 'SAP' as const };
+        const [existing] = await tx.select().from(parts).where(eq(parts.sapMaterialNo, values.sapMaterialNo));
+        const [clash] = await tx.select({ id: parts.id }).from(parts).where(eq(parts.partNo, values.partNo));
+        if (clash && clash.id !== existing?.id) throw new ConflictException('Nomor part sudah dipakai material lain di ARES.');
+        if (existing) await tx.update(parts).set(values).where(eq(parts.id, existing.id));
+        else await tx.insert(parts).values(values);
+        linked.push((await tx.select().from(parts).where(eq(parts.sapMaterialNo, values.sapMaterialNo)))[0]!);
+      }
+      return { vendor, parts: linked };
+    });
+  }
+
+  private async linkVendor(tx: Transaction, raw: Source) {
+    const values = { ...normalizeSapVendor(raw), source: 'SAP' as const };
+    await tx.insert(vendors).values(values).onDuplicateKeyUpdate({ set: values });
+    return (await tx.select().from(vendors).where(eq(vendors.sapVendorNo, values.sapVendorNo)))[0]!;
+  }
+
+  private async linkPair(tx: Transaction, row: Source, rawVendor: Source, usesKanban?: boolean) {
+    const vendor = await this.linkVendor(tx, rawVendor);
+    const values = { ...normalizeSapPart({ ...row, name: row.partName, deleted: row.partDeleted }), source: 'SAP' as const };
+    const [existing] = await tx.select().from(parts).where(eq(parts.sapMaterialNo, values.sapMaterialNo));
+    const [clash] = await tx.select({ id: parts.id }).from(parts).where(eq(parts.partNo, values.partNo));
+    if (clash && clash.id !== existing?.id) throw new ConflictException('Nomor part sudah dipakai material lain di ARES.');
+    if (existing) await tx.update(parts).set(values).where(eq(parts.id, existing.id));
+    else await tx.insert(parts).values(values);
+    const part = (await tx.select().from(parts).where(eq(parts.sapMaterialNo, values.sapMaterialNo)))[0]!;
+    const where = and(eq(vendorParts.vendorId, vendor.id), eq(vendorParts.partId, part.id));
+    const [current] = await tx.select().from(vendorParts).where(where).for('update');
+    const mode = usesKanban ?? current?.usesKanban ?? true;
+    if (mode && (!(row.qtyPerBox! > 0) || !text(row.backNo))) throw new BadRequestException(`${values.partNo}: lengkapi qty dan back number di Create Kanban terlebih dahulu.`);
+    const pair = { vendorId: vendor.id, partId: part.id, source: 'SAP' as const, usesKanban: mode,
+      qtyPerBox: mode ? row.qtyPerBox! : 1, backNo: text(row.backNo) ?? '-', rack: text(row.rack), boxType: text(row.boxType),
+      isActive: active(row.vendorDeleted) && active(row.partDeleted) };
+    await tx.insert(vendorParts).values(pair).onDuplicateKeyUpdate({ set: pair });
+    return (await tx.select({ id: vendorParts.id }).from(vendorParts).where(where))[0]!.id;
+  }
+
+  async saveCutoff(id: number | null, body: Record<string, unknown>, actor: MasterActor) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Data jadwal tidak valid.');
+    const existing = id ? (await this.db.select({ vendorId: vendorCutoffs.vendorId }).from(vendorCutoffs).where(eq(vendorCutoffs.id, id)))[0] : null;
+    const value = String(body.vendorId ?? existing?.vendorId ?? '');
+    if (!value.startsWith('SAP:') && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)))) throw new BadRequestException('Pilih supplier yang tersedia di staging.');
+    const code = value.startsWith('SAP:') ? value.slice(4) : (await this.db.select({ code: vendors.sapVendorNo }).from(vendors).where(eq(vendors.id, Number(value))))[0]?.code;
+    if (!code) throw new BadRequestException('Pilih supplier yang tersedia di staging.');
+    const raw = (await this.read('vendors', '', 1, 1, code)).rows[0];
+    if (!raw || !active(raw.deleted)) throw new BadRequestException('Supplier tidak tersedia/aktif di staging.');
+    return this.db.transaction(async tx => {
+      const vendor = await this.linkVendor(tx, raw);
+      const service = new MasterService(tx as unknown as Database);
+      return id ? service.update('vendorCutoffs', id, { ...body, vendorId: vendor.id }, actor)
+        : service.create('vendorCutoffs', { ...body, vendorId: vendor.id }, actor);
+    });
+  }
+
+  async listCutoffs(search = '', page = 1) {
+    const suppliers = await this.supplierReferences();
+    const query = search.trim().toLocaleLowerCase('id-ID');
+    const matched = suppliers.filter(s => !query || s.label.toLocaleLowerCase('id-ID').includes(query));
+    const localIds = matched.flatMap(s => s.key ? [Number(s.key)] : []);
+    const all = localIds.length ? await this.db.select().from(vendorCutoffs).where(inArray(vendorCutoffs.vendorId, localIds)).orderBy(asc(vendorCutoffs.vendorId), asc(vendorCutoffs.id)) : [];
+    const totalPages = Math.max(1, Math.ceil(all.length / 25));
+    const current = Math.min(Math.max(1, page), totalPages);
+    return { data: all.slice((current - 1) * 25, current * 25).map(row => ({ ...row, id: String(row.id),
+      vendorId: suppliers.find(s => s.key === String(row.vendorId))!.value })),
+      meta: { page: current, perPage: 25, total: all.length, totalPages }, options: { vendors: suppliers } };
+  }
+
+  async standardOptions(): Promise<SupplierOrderStandard[]> {
+    const [supplierRows, pairRows] = await Promise.all([this.all('vendors'), this.all('vendorParts')]);
+    const stored = await this.db.select({ code: vendors.sapVendorNo, material: parts.sapMaterialNo,
+      qty: orderStandards.standardKanban, active: orderStandards.isActive, usesKanban: vendorParts.usesKanban })
+      .from(vendorParts).innerJoin(vendors, eq(vendorParts.vendorId, vendors.id)).innerJoin(parts, eq(vendorParts.partId, parts.id))
+      .leftJoin(orderStandards, eq(orderStandards.vendorPartId, vendorParts.id));
+    return supplierRows.filter(v => active(v.deleted)).map(v => ({ id: v.supplierId, name: v.name.trim(), sapVendorNo: v.supplierId,
+      parts: pairRows.filter(p => p.supplierId === v.supplierId && active(p.partDeleted) && active(p.vendorDeleted)).map(p => {
+        const local = stored.find(s => s.code === p.supplierId && s.material === p.material);
+        return { id: p.id, partNo: p.partNoDash ?? p.material, partName: p.partName, backNo: p.backNo ?? '',
+          qtyPerKanban: p.qtyPerBox ?? 0, uom: p.uom ?? '', usesKanban: local?.usesKanban ?? true,
+          standardKanban: local?.active ? local.qty : null };
+      }) }));
+  }
+
+  async listStandards(search = '', page = 1): Promise<StagingMasterList> {
+    const source = (await this.all('vendorParts')).filter(p => active(p.partDeleted) && active(p.vendorDeleted));
+    const stored = await this.db.select({ id: orderStandards.id, vendorPartId: vendorParts.id,
+      standardKanban: orderStandards.standardKanban, isActive: orderStandards.isActive,
+      code: vendors.sapVendorNo, material: parts.sapMaterialNo })
+      .from(orderStandards).innerJoin(vendorParts, eq(orderStandards.vendorPartId, vendorParts.id))
+      .innerJoin(vendors, eq(vendorParts.vendorId, vendors.id)).innerJoin(parts, eq(vendorParts.partId, parts.id));
+    const query = search.trim().toLocaleLowerCase('id-ID');
+    const rows = stored.flatMap(row => {
+      const pair = source.find(p => p.supplierId === row.code && p.material === row.material);
+      if (!pair) return [];
+      const label = `${pair.vendorName} (${pair.supplierId}) — ${pair.partNoDash ?? pair.material} · ${pair.partName}`;
+      return !query || label.toLocaleLowerCase('id-ID').includes(query) ? [{ ...row, label }] : [];
+    }).sort((a, b) => a.label.localeCompare(b.label, 'id-ID'));
+    const totalPages = Math.max(1, Math.ceil(rows.length / 25));
+    const current = Math.min(Math.max(1, page), totalPages);
+    return { data: rows.slice((current - 1) * 25, current * 25).map(row => ({ id: String(row.id),
+      vendorPartId: row.vendorPartId, standardKanban: row.standardKanban, isActive: row.isActive })),
+      options: { vendorParts: rows.map(row => ({ value: row.vendorPartId, label: row.label })) },
+      meta: { page: current, perPage: 25, total: rows.length, totalPages } };
+  }
+
+  async saveStandards(body: unknown, actor: MasterActor) {
+    const parsed = supplierStandardsSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException('Pilih supplier dan isi standar berupa bilangan bulat minimal 0.');
+    const { vendorId: code, lines } = parsed.data;
+    const raw = (await this.read('vendors', '', 1, 1, code)).rows[0];
+    if (!raw || !active(raw.deleted)) throw new BadRequestException('Supplier tidak aktif di staging.');
+    const source = (await this.all('vendorParts')).filter(p => p.supplierId === code && active(p.partDeleted) && active(p.vendorDeleted));
+    if (lines.some(line => !source.some(p => p.id === line.vendorPartId))) throw new BadRequestException('Ada part yang tidak aktif atau bukan milik supplier.');
+    return this.db.transaction(async tx => {
+      const vendor = await this.linkVendor(tx, raw);
+      const mapped = [];
+      let untouched = 0;
+      for (const line of lines) {
+        const pair = source.find(p => p.id === line.vendorPartId)!;
+        if (line.standardKanban === null) {
+          const [existing] = await tx.select({ id: vendorParts.id }).from(vendorParts)
+            .innerJoin(parts, eq(vendorParts.partId, parts.id))
+            .where(and(eq(vendorParts.vendorId, vendor.id), eq(parts.sapMaterialNo, pair.material)));
+          if (existing) mapped.push({ vendorPartId: existing.id, standardKanban: null });
+          else untouched++;
+        } else mapped.push({ vendorPartId: await this.linkPair(tx, pair, raw), standardKanban: line.standardKanban });
+      }
+      const result = mapped.length ? await new MasterService(tx as unknown as Database).saveOrderStandards({ vendorId: vendor.id, lines: mapped }, actor)
+        : { saved: 0, inactive: 0, unchanged: 0 };
+      return { ...result, unchanged: result.unchanged + untouched };
+    });
+  }
 
   private async read(entity: StagingMasterEntity, search: string, page: number, perPage: number, key: string | null = null) {
     try {

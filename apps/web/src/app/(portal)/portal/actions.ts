@@ -41,7 +41,7 @@ export async function confirmShipmentAction(
 }
 
 /**
- * Supplier memperbarui atribut kemasan vendor part-nya (back number, rak,
+ * Supplier memperbarui atribut kemasan part supplier-nya (back number, rak,
  * tipe box). Kolom lain ditolak API; vendorId diambil dari token di sana.
  */
 export async function updateVendorPartAction(

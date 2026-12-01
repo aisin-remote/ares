@@ -129,7 +129,7 @@ export default async function StockPage({
           <CardHeader
             icon={Boxes}
             title="Saldo per part"
-            subtitle="Ekuivalen box memakai qty/box vendor part aktif; klik part untuk buku mutasinya"
+            subtitle="Ekuivalen box memakai qty/box part supplier aktif; klik part untuk buku mutasinya"
           />
           <Table>
             <thead>
