@@ -87,7 +87,6 @@ export async function MasterEntityPage({ rawEntity, searchParams, view = {} }: {
     {view.intro}
     <Reveal><section id={isCutoff ? 'cutoff-settings' : undefined} className="scroll-mt-6">
       <MasterTable def={def} entity={entity} rows={data} options={options} refLabels={refLabels} listFieldNames={view.listFields}
-        canEditKanban={user.permissions.includes('sap.kanban.write')}
         toolbarHeading={isCutoff ? <>
           <h2 className="text-lg font-bold">Pengaturan cutoff supplier</h2>
           <p className="mt-1 text-sm text-ink-muted">{meta.total} jadwal{search ? ` untuk pencarian “${search}”` : ''} · klik Ubah untuk mengedit lewat drawer.</p>

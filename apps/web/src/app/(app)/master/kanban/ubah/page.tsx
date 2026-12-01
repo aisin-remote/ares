@@ -35,7 +35,7 @@ export default async function EditKanbanPage({ searchParams }: {
   }
 
   return <>
-    <PageHeader crumbs={[{ label: 'Master Data' }, { label: 'Create Kanban', href: backHref }, { label: 'Ubah' }]}
+    <PageHeader crumbs={[{ label: 'Master Data' }, { label: 'Kanban', href: backHref }, { label: 'Ubah' }]}
       title="Ubah master kanban" description={row ? `${row.supplierName ?? row.supplierId} · ${row.partNo}` : 'Data master dari staging SAP'}
       actions={<Link href={backHref} className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-5 text-sm font-semibold hover:bg-surface"><ArrowLeft aria-hidden className="size-4" />Kembali ke daftar</Link>} />
     {error ? <Card className="p-6"><p role="alert" className="text-sm text-ng">{error}</p></Card>

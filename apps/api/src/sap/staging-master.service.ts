@@ -102,7 +102,7 @@ export class StagingMasterService {
     const where = and(eq(vendorParts.vendorId, vendor.id), eq(vendorParts.partId, part.id));
     const [current] = await tx.select().from(vendorParts).where(where).for('update');
     const mode = usesKanban ?? current?.usesKanban ?? true;
-    if (mode && (!(row.qtyPerBox! > 0) || !text(row.backNo))) throw new BadRequestException(`${values.partNo}: lengkapi qty dan back number di Create Kanban terlebih dahulu.`);
+    if (mode && (!(row.qtyPerBox! > 0) || !text(row.backNo))) throw new BadRequestException(`${values.partNo}: lengkapi qty dan back number di Kanban terlebih dahulu.`);
     const pair = { vendorId: vendor.id, partId: part.id, source: 'SAP' as const, usesKanban: mode,
       qtyPerBox: mode ? row.qtyPerBox! : 1, backNo: text(row.backNo) ?? '-', rack: text(row.rack), boxType: text(row.boxType),
       isActive: active(row.vendorDeleted) && active(row.partDeleted) };
@@ -289,7 +289,7 @@ export class StagingMasterService {
         const [part] = await tx.select().from(parts).where(eq(parts.sapMaterialNo, partValues.sapMaterialNo));
         const [current] = await tx.select().from(vendorParts).where(and(eq(vendorParts.vendorId, id), eq(vendorParts.partId, part!.id))).for('update');
         const usesKanban = parsed.data.usesKanban ?? current?.usesKanban ?? true;
-        if (usesKanban && (!raw.qtyPerBox || !text(raw.backNo))) throw new BadRequestException('Lengkapi qty dan back number di Create Kanban terlebih dahulu.');
+        if (usesKanban && (!raw.qtyPerBox || !text(raw.backNo))) throw new BadRequestException('Lengkapi qty dan back number di Kanban terlebih dahulu.');
         const values = { vendorId: id, partId: part!.id, source: 'SAP' as const,
           qtyPerBox: usesKanban ? raw.qtyPerBox! : 1, backNo: text(raw.backNo) ?? '-',
           rack: text(raw.rack), boxType: text(raw.boxType), isActive: active(raw.vendorDeleted) && active(raw.partDeleted) };

@@ -7,8 +7,8 @@ export const isStagingMasterEntity = (entity: string): entity is StagingMasterEn
 
 export function stagingMasterDef(entity: StagingMasterEntity) {
   const def = getEntityDef(entity as MasterEntity);
-  return { ...def, fields: def.fields.map(field => entity === 'vendorParts'
-    && !['usesKanban', 'poItemDefaultId'].includes(field.name) ? { ...field, readOnly: true } : field) };
+  return { ...def, fields: def.fields.filter(field => entity !== 'vendorParts' || field.name !== 'poItemDefaultId')
+    .map(field => entity === 'vendorParts' && field.name !== 'usesKanban' ? { ...field, readOnly: true } : field) };
 }
 
 export interface StagingMasterList {

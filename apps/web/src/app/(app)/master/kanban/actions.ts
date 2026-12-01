@@ -14,7 +14,6 @@ export async function saveSapKanbanAction(input: SaveSapKanbanInput) {
     revalidatePath('/master/kanban/ubah');
     revalidatePath('/master/vendorParts');
     revalidatePath('/master/parts');
-    revalidatePath('/master/parts/rak');
     revalidatePath('/picklist/baru');
     return result;
   } catch (error) {

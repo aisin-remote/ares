@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { Plus, Pencil, Power, Check, X, AlertCircle } from 'lucide-react';
 import type { EntityDef, MasterEntity } from '@ares/contracts';
 import { MasterForm, type RefOptions } from './master-form';
@@ -28,7 +27,6 @@ export function MasterTable({
   listFieldNames,
   toolbar,
   toolbarHeading,
-  canEditKanban = false,
 }: {
   def: EntityDef;
   entity: MasterEntity;
@@ -39,7 +37,6 @@ export function MasterTable({
   listFieldNames?: string[];
   toolbar?: React.ReactNode;
   toolbarHeading?: React.ReactNode;
-  canEditKanban?: boolean;
 }) {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
@@ -64,6 +61,7 @@ export function MasterTable({
   );
   const canToggleActive = def.fields.some((f) => f.name === 'isActive' && !f.readOnly);
   const canEdit = def.fields.some((f) => !f.readOnly);
+  const showActions = canEdit || canToggleActive;
 
   function openCreate() {
     if (def.allowCreate === false) return;
@@ -171,16 +169,16 @@ export function MasterTable({
                   {f.label}
                 </th>
               ))}
-              <th scope="col" className={cn('w-px border-b border-line px-5 py-3', entity === 'vendorCutoffs' && 'sticky right-0 z-10 border-l bg-card text-xs font-semibold uppercase tracking-wide text-ink-muted')}>
+              {showActions && <th scope="col" className={cn('w-px border-b border-line px-5 py-3', entity === 'vendorCutoffs' && 'sticky right-0 z-10 border-l bg-card text-xs font-semibold uppercase tracking-wide text-ink-muted')}>
                 <span className={entity === 'vendorCutoffs' ? '' : 'sr-only'}>Aksi</span>
-              </th>
+              </th>}
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
                 <td
-                  colSpan={listFields.length + 1}
+                  colSpan={listFields.length + Number(showActions)}
                   className="px-5 py-14 text-center text-[14px] text-ink-muted"
                 >
                   {entity === 'vendorCutoffs' ? 'Belum ada jadwal yang sesuai. Tambahkan jadwal pada menu Cutoff Supplier.' : def.allowCreate === false ? 'Tidak ada data yang sesuai di staging SAP.' : <>
@@ -207,10 +205,8 @@ export function MasterTable({
                       {renderCell(f.name, row[f.name], f.kind, refLabels[f.name])}
                     </td>
                   ))}
-                  <td className={cn('border-b border-line px-5 py-3.5', entity === 'vendorCutoffs' && 'sticky right-0 z-10 border-l bg-card group-hover:bg-surface')}>
+                  {showActions && <td className={cn('border-b border-line px-5 py-3.5', entity === 'vendorCutoffs' && 'sticky right-0 z-10 border-l bg-card group-hover:bg-surface')}>
                     <div className="flex items-center justify-end gap-1.5">
-                      {entity === 'parts' && canEditKanban && <Link href={`/master/parts/rak?material=${encodeURIComponent(String(row.sapMaterialNo))}`}
-                        className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-line px-3 text-sm text-ink-muted hover:text-ink"><Pencil className="size-4" aria-hidden />Ubah rak</Link>}
                       {confirmId === row.id ? (
                         <>
                           <span className="mr-1 whitespace-nowrap text-[13px] text-ink-muted">
@@ -267,7 +263,7 @@ export function MasterTable({
                         </>
                       )}
                     </div>
-                  </td>
+                  </td>}
                 </tr>
               ))
             )}

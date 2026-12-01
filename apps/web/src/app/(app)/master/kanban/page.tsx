@@ -31,8 +31,8 @@ export default async function KanbanMasterPage({
 
   return (
     <>
-      <PageHeader crumbs={[{ label: 'Master Data' }, { label: 'Create Kanban' }]}
-        title="Create Kanban" description="Atur qty per kanban dan back number. Keduanya dapat diedit kembali. Data lainnya berasal dari staging SAP."
+      <PageHeader crumbs={[{ label: 'Master Data' }, { label: 'Kanban' }]}
+        title="Kanban" description="Atur qty per kanban, back number, rak, dan kemasan. Data supplier dan part berasal dari staging SAP."
         actions={<form action="/master/kanban" className="relative">
           <Search aria-hidden className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
           <input name="q" type="search" defaultValue={query} key={query} aria-label="Cari supplier, part, atau back number"

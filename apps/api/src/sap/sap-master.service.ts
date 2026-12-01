@@ -127,7 +127,7 @@ export class SapMasterService {
           ?? (current?.usesKanban === false ? { qtyPerBox: 1, backNo: part.row.backNo?.trim() ?? '', boxType: part.row.boxType?.trim() || null, rack: null } : null);
         if (!packaging) {
           result.vendorParts.skipped++;
-          issue(key, 'Qty per kanban atau back number belum lengkap di staging. Lengkapi sumber lalu gunakan Create Kanban.');
+          issue(key, 'Qty per kanban atau back number belum lengkap di staging. Lengkapi sumber lalu gunakan Kanban.');
           continue;
         }
         if (current) {

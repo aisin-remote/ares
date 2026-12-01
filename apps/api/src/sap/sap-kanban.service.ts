@@ -123,7 +123,7 @@ export class SapKanbanService {
       const row = kanbanId === null
         ? rows.length === 1 ? rows[0] : undefined
         : rows.find((candidate) => candidate.kanbanId === kanbanId);
-      if (!row) throw new NotFoundException('Data kanban tidak ditemukan atau telah berubah. Buka kembali dari daftar Create Kanban.');
+      if (!row) throw new NotFoundException('Data kanban tidak ditemukan atau telah berubah. Buka kembali dari daftar Kanban.');
       return row;
     } catch (error) {
       if (error instanceof HttpException) throw error;

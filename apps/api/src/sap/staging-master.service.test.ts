@@ -179,7 +179,8 @@ describe('master dibaca langsung dari staging', () => {
       await expect(service.update('vendors', code, body, { userId, role: 'admin' })).rejects.toBeInstanceOf(BadRequestException);
     }
     await expect(service.update('vendorParts', `${code}|${material}`, { qtyPerBox: 20 }, { userId, role: 'admin' })).rejects.toBeInstanceOf(BadRequestException);
-    expect(stagingMasterDef('vendorParts').fields.filter(f => !f.readOnly).map(f => f.name)).toEqual(['usesKanban', 'poItemDefaultId']);
+    await expect(service.update('vendorParts', `${code}|${material}`, { poItemDefaultId: null }, { userId, role: 'admin' })).rejects.toBeInstanceOf(BadRequestException);
+    expect(stagingMasterDef('vendorParts').fields.filter(f => !f.readOnly).map(f => f.name)).toEqual(['usesKanban']);
     expect(Reflect.getMetadata(PERMISSION_KEY, SapController.prototype.liveMaster)).toBe('master.read');
     expect(Reflect.getMetadata(PERMISSION_KEY, SapController.prototype.updateLiveMaster)).toBe('master.write');
   });
