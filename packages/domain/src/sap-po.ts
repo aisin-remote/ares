@@ -1,5 +1,22 @@
 import { poPeriodForDate } from './picklist';
 
+const SAP_PO_CUTOFF_DAY = 24;
+
+export function sapPoPeriodForDate(date: string) {
+  const period = poPeriodForDate(date);
+  return Number(date.slice(8, 10)) < SAP_PO_CUTOFF_DAY
+    ? period : poPeriodForDate(`${addMonths(date.slice(0, 7), 1)}-01`);
+}
+
+/** Periode M mencakup PO dibuat tanggal 24 bulan sebelumnya sampai 23 bulan M. */
+export function sapPoSourceRange(month: string) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Bulan PO tidak valid');
+  return {
+    from: `${addMonths(month, -1).replace('-', '')}${SAP_PO_CUTOFF_DAY}`,
+    to: `${month.replace('-', '')}${SAP_PO_CUTOFF_DAY}`,
+  };
+}
+
 /** Proyeksi tabel staging; nilai char tetap berupa string supaya nol depan tidak hilang. */
 export interface SapPoRow {
   poNo: string; vendorNo: string | null; createdDate: string | null; status: string | null;
@@ -14,13 +31,10 @@ export function normalizeSapPo(row: SapPoRow) {
   const vendorNo = row.vendorNo?.trim() ?? '';
   const material = row.material?.trim() ?? '';
   if (!poNo || poNo.length > 16 || !vendorNo || !material) throw new Error('Nomor PO, supplier, atau material kosong/tidak valid');
-  // Keputusan 2026-11-03: PO dibuat SAP bulan M (CHR_CREATE_DATE, bukan
-  // CREATE_DATE2) dan ditarik tanggal tarik bulan M untuk order bulan M+1.
   const rawDate = row.createdDate?.trim() ?? '';
   if (!/^\d{8}$/.test(rawDate)) throw new Error('Tanggal PO harus berformat YYYYMMDD');
   const date = `${rawDate.slice(0, 4)}-${rawDate.slice(4, 6)}-${rawDate.slice(6, 8)}`;
-  poPeriodForDate(date); // validasi tanggal kalender
-  const period = poPeriodForDate(`${addMonths(date.slice(0, 7), 1)}-01`);
+  const period = sapPoPeriodForDate(date);
   const item = String(row.item ?? '').trim();
   if (!/^\d{1,5}$/.test(item) || Number(item) <= 0) throw new Error('Item PO tidak valid');
   const quantity = row.quantity?.trim() ?? '';

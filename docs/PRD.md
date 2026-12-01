@@ -226,7 +226,7 @@ Prioritas: **M** = wajib di v1, **S** = sebaiknya v1, **L** = setelah v1.
 
 | ID | Kebutuhan | Prio |
 | --- | --- | --- |
-| F-44 | Tarik PO bulanan dari SAP (nomor PO, item, qty) ke cache ARES tiap tanggal tarik yang diatur Admin/PPIC (default 24), untuk order bulan berikutnya: PO yang dibuat SAP bulan M berlaku bulan M+1. Menu PO Supplier memakai satu pilihan bulan untuk daftar dan tombol Tarik PO dari SAP. Pratinjau serta jadwal otomatis berada di Opsi lainnya; rincian hasil penarikan dibuka sesuai kebutuhan. Order Sheet memakai PO bulan tanggal kirimnya; sisa per item = qty PO − pesanan ARES yang tidak batal (F-19) | M |
+| F-44 | Tarik PO bulanan dari SAP (nomor PO, item, qty) ke cache ARES tiap tanggal tarik yang diatur Admin/PPIC (default 24), untuk order bulan berikutnya: PO berdasarkan CHR_CREATE_DATE: dibuat tanggal 1–23 berlaku bulan yang sama, mulai tanggal 24 berlaku bulan berikutnya. Daftar PO dibaca langsung dari staging dengan rentang 24 bulan sebelumnya sampai 23 bulan terpilih. Menu PO Supplier memakai satu pilihan bulan untuk daftar dan tombol Tarik PO dari SAP. Pratinjau serta jadwal otomatis berada di Opsi lainnya; rincian hasil penarikan dibuka sesuai kebutuhan. Order Sheet memakai PO bulan tanggal kirimnya; sisa per item = qty PO − pesanan ARES yang tidak batal (F-19) | M |
 | F-45 | Outbox GR: satu baris per receipt, status `PENDING/PROCESSING/STAGED/POSTED/FAILED/HELD`, percobaan, jadwal retry, error, nomor dokumen SAP | M |
 | F-46 | Layar error posting: daftar `FAILED`, detail pesan, kirim ulang, tahan | M |
 | F-47 | Kunci idempoten lintas sistem (nomor receipt) agar kirim ulang tidak dobel | M |

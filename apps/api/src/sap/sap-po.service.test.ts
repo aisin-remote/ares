@@ -17,14 +17,14 @@ import type { StagingMasterService } from './staging-master.service';
 import { ServiceUnavailableException } from '@nestjs/common';
 
 const db = getDb();
-const readMonth = vi.fn();
+const readPeriod = vi.fn();
 const queue = { add: vi.fn().mockResolvedValue('test') } as unknown as QueueService;
-const service = new SapPoService(db, { readMonth } as unknown as SapPoGateway, queue);
+const service = new SapPoService(db, { readPeriod } as unknown as SapPoGateway, queue);
 const stamp = Date.now().toString().slice(-10);
 let vendorId: number, partId: number, vpId: number;
 let actor: { userId: number; plantId: number };
 const source: SapPoRow = {
-  poNo: `SP${stamp}`, vendorNo: `SV${stamp}`, createdDate: '20261022', status: '9',
+  poNo: `SP${stamp}`, vendorNo: `SV${stamp}`, createdDate: '20261112', status: '9',
   headerDeleted: '0', closed: '', error: '', item: 10, material: `SM${stamp}`,
   quantity: '10.000', uom: 'PC', plant: '700', lineDeleted: '',
 };
@@ -62,11 +62,11 @@ afterAll(async () => {
 });
 
 describe('tarik PO SAP ke cache ARES', () => {
-  it('pratinjau tidak menulis; sinkron ulang tidak menggandakan; PO Oktober berlaku November', async () => {
-    readMonth.mockResolvedValue([source]);
+  it('pratinjau tidak menulis; sinkron ulang tidak menggandakan; PO sebelum cutoff November berlaku November', async () => {
+    readPeriod.mockResolvedValue([source]);
     expect(await service.sync('2026-11', true)).toMatchObject({ imported: 1, failed: 0, preview: true });
-    // Order November memakai PO yang dibuat SAP bulan Oktober.
-    expect(readMonth).toHaveBeenLastCalledWith('2026-10');
+    // Rentang bulan berlaku ditentukan gateway dengan cutoff tanggal 24.
+    expect(readPeriod).toHaveBeenLastCalledWith('2026-11');
     expect(await db.select().from(poHeaders).where(eq(poHeaders.sapPoNo, source.poNo))).toHaveLength(0);
     expect(await service.sync('2026-11')).toMatchObject({ imported: 1, failed: 0 });
     expect(await service.sync('2026-11')).toMatchObject({ imported: 1, failed: 0 });
@@ -89,35 +89,35 @@ describe('tarik PO SAP ke cache ARES', () => {
       .rejects.toThrow('Tidak ada PO');
   });
   it('menolak PO utuh jika satu item tidak cocok dan tidak menimpa referensi historis', async () => {
-    readMonth.mockResolvedValue([{ ...source, quantity: '20.000' }, { ...source, item: 20, material: 'NOT-MAPPED' }]);
+    readPeriod.mockResolvedValue([{ ...source, quantity: '20.000' }, { ...source, item: 20, material: 'NOT-MAPPED' }]);
     expect(await service.sync('2026-11')).toMatchObject({ imported: 0, failed: 2 });
     const [header] = await db.select().from(poHeaders).where(eq(poHeaders.sapPoNo, source.poNo));
     const [line] = await db.select().from(poLines).where(eq(poLines.poId, header!.id));
     expect(line!.orderedQty).toBe(10);
-    readMonth.mockResolvedValue([{ ...source, plant: '600' }]);
+    readPeriod.mockResolvedValue([{ ...source, plant: '600' }]);
     expect(await service.sync('2026-11')).toMatchObject({ imported: 0, failed: 1 });
   });
   it('saldo dinonaktifkan pada PO yang ditutup dan bulan kosong tidak menghapus bulan lain', async () => {
-    readMonth.mockResolvedValue([{ ...source, closed: 'X' }]);
+    readPeriod.mockResolvedValue([{ ...source, closed: 'X' }]);
     expect(await service.sync('2026-11')).toMatchObject({ imported: 1, failed: 0 });
     const [header] = await db.select().from(poHeaders).where(eq(poHeaders.sapPoNo, source.poNo));
     const [line] = await db.select().from(poLines).where(eq(poLines.poId, header!.id));
     expect(line).toMatchObject({ isActive: false, openQty: 0 });
-    readMonth.mockResolvedValue([]);
+    readPeriod.mockResolvedValue([]);
     expect(await service.sync('2026-12')).toMatchObject({ fetched: 0, imported: 0 });
     expect((await service.status('2026-11')).count).toBe(1);
   });
   it('daftar membaca perubahan staging langsung tanpa menulis PO lokal, dan tetap menghitung pesanan ARES', async () => {
     const master = { supplierReferences: vi.fn().mockResolvedValue([{ code: source.vendorNo, name: 'Supplier langsung SAP' }]) } as unknown as StagingMasterService;
-    const live = new SapPoService(db, { readMonth } as unknown as SapPoGateway, queue, master);
+    const live = new SapPoService(db, { readPeriod } as unknown as SapPoGateway, queue, master);
     const before = await db.select().from(poHeaders).where(eq(poHeaders.sapPoNo, source.poNo));
-    readMonth.mockResolvedValue([{ ...source, quantity: '25.000', partName: 'Part staging terbaru', partNoDash: 'PART-DASH' },
+    readPeriod.mockResolvedValue([{ ...source, quantity: '25.000', partName: 'Part staging terbaru', partNoDash: 'PART-DASH' },
       { ...source, poNo: 'VENDOR-LAIN', vendorNo: 'REMOVED' }]);
     expect(await live.liveOverview('2026-11', source.vendorNo!)).toMatchObject({
       suppliers: [{ id: source.vendorNo, name: 'Supplier langsung SAP', itemCount: 1, openQty: 25, orderedPcs: 10, remainingPcs: 15 }],
       items: [{ partName: 'Part staging terbaru', partNo: 'PART-DASH', openQty: 25, orderedPcs: 10, remainingPcs: 15 }], issues: [],
     });
-    readMonth.mockResolvedValue([{ ...source, closed: 'X' }]);
+    readPeriod.mockResolvedValue([{ ...source, closed: 'X' }]);
     expect(await live.liveOverview('2026-11')).toMatchObject({ items: [{ isActive: false, openQty: 0, remainingPcs: 0 }] });
     expect(await db.select().from(poHeaders).where(eq(poHeaders.sapPoNo, source.poNo))).toEqual(before);
     expect(Reflect.getMetadata(PERMISSION_KEY, SapController.prototype.livePo)).toBe('outbox.read');
@@ -127,37 +127,55 @@ describe('tarik PO SAP ke cache ARES', () => {
       vendor: (await db.select().from(vendors).where(eq(vendors.id, vendorId)))[0],
       parts: await db.select().from(parts).where(eq(parts.id, partId)),
     })) } as unknown as StagingMasterService;
-    const live = new SapPoService(db, { readMonth } as unknown as SapPoGateway, queue, master);
-    readMonth.mockResolvedValue([{ ...source, quantity: '30.000' }, { ...source, poNo: 'IGNORE-OTHER', vendorNo: 'REMOVED' }]);
+    const live = new SapPoService(db, { readPeriod } as unknown as SapPoGateway, queue, master);
+    readPeriod.mockResolvedValue([{ ...source, quantity: '30.000' }, { ...source, poNo: 'IGNORE-OTHER', vendorNo: 'REMOVED' }]);
     await live.refreshForOrder(vendorId, '2026-11-25');
     const [header] = await db.select().from(poHeaders).where(eq(poHeaders.sapPoNo, source.poNo));
     expect((await db.select().from(poLines).where(eq(poLines.poId, header!.id)))[0]).toMatchObject({ openQty: 30, isActive: true });
     expect(await db.select().from(poHeaders).where(eq(poHeaders.sapPoNo, 'IGNORE-OTHER'))).toHaveLength(0);
-    expect(readMonth).toHaveBeenLastCalledWith('2026-10');
+    expect(readPeriod).toHaveBeenLastCalledWith('2026-11');
     const picklist = new PicklistService(db, new SequenceService(), queue, new NotifyService(db, queue), live);
     await expect(picklist.issueManual({ vendorId, deliveryDate: '2026-11-26', lines: [{ vendorPartId: vpId, boxes: 1 }] }, actor))
       .resolves.toMatchObject({ picklistNo: expect.any(String) });
     const before = await db.select().from(picklistHeaders).where(eq(picklistHeaders.vendorId, vendorId));
-    readMonth.mockRejectedValueOnce(new Error('offline'));
+    readPeriod.mockRejectedValueOnce(new Error('offline'));
     await expect(picklist.issueManual({ vendorId, deliveryDate: '2026-11-26', lines: [{ vendorPartId: vpId, boxes: 1 }] }, actor))
       .rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(await db.select().from(picklistHeaders).where(eq(picklistHeaders.vendorId, vendorId))).toEqual(before);
-    readMonth.mockResolvedValue([]);
+    readPeriod.mockResolvedValue([]);
     await live.refreshForOrder(vendorId, '2026-11-25');
     expect((await db.select().from(poLines).where(eq(poLines.poId, header!.id)))[0]).toMatchObject({ openQty: 0, isActive: false });
     await expect(picklist.issueManual({ vendorId, deliveryDate: '2026-11-26', lines: [{ vendorPartId: vpId, boxes: 1 }] }, actor)).rejects.toThrow('Tidak ada PO');
   });
+  it('mengoreksi cache M+1 lama tanpa mengubah snapshot order atau menggandakan item PO', async () => {
+    const [header] = await db.select().from(poHeaders).where(eq(poHeaders.sapPoNo, source.poNo));
+    const originalLines = await db.select().from(poLines).where(eq(poLines.poId, header!.id));
+    const orders = await db.select().from(picklistLines).where(eq(picklistLines.sapPoNo, source.poNo));
+    expect(orders.length).toBeGreaterThan(0);
+    await db.update(poHeaders).set({ validFrom: '2026-12-01', validTo: '2026-12-31' }).where(eq(poHeaders.id, header!.id));
+    readPeriod.mockResolvedValue([source]);
+    expect(await service.sync('2026-11', true)).toMatchObject({ imported: 1, failed: 0 });
+    expect((await db.select().from(poHeaders).where(eq(poHeaders.id, header!.id)))[0]!.validFrom).toBe('2026-12-01');
+    expect(await service.sync('2026-11')).toMatchObject({ imported: 1, failed: 0 });
+    expect((await db.select().from(poHeaders).where(eq(poHeaders.id, header!.id)))[0]).toMatchObject({ validFrom: '2026-11-01', validTo: '2026-11-30' });
+    expect((await db.select().from(poLines).where(eq(poLines.poId, header!.id))).map(row => row.id)).toEqual(originalLines.map(row => row.id));
+    expect(await db.select().from(picklistLines).where(eq(picklistLines.sapPoNo, source.poNo))).toEqual(orders);
+    // Periode lain yang bukan hasil aturan lama tetap perlu diperiksa.
+    await db.update(poHeaders).set({ validFrom: '2027-01-01', validTo: '2027-01-31' }).where(eq(poHeaders.id, header!.id));
+    expect(await service.sync('2026-11')).toMatchObject({ imported: 0, failed: 1 });
+    await db.update(poHeaders).set({ validFrom: '2026-11-01', validTo: '2026-11-30' }).where(eq(poHeaders.id, header!.id));
+  });
   it('jadwal: tarik hanya pada tanggal tarik untuk bulan berikutnya; tanggal dapat diubah dan teraudit', async () => {
-    readMonth.mockClear(); readMonth.mockResolvedValue([]);
+    readPeriod.mockClear(); readPeriod.mockResolvedValue([]);
     const before = await service.pullDay();
     const [{ maxId } = { maxId: 0 }] = await db.select({ maxId: sql<number>`coalesce(max(${auditLogs.id}), 0)` }).from(auditLogs);
     try {
       await service.setPullDay(20, actor.userId);
       expect(await service.pullDay()).toBe(20);
       expect(await service.runScheduled(new Date('2026-10-24T01:00:00Z'))).toEqual({ skipped: 'Bukan tanggal tarik PO' });
-      expect(readMonth).not.toHaveBeenCalled();
+      expect(readPeriod).not.toHaveBeenCalled();
       expect(await service.runScheduled(new Date('2026-10-20T01:00:00Z'))).toMatchObject({ month: '2026-11', fetched: 0 });
-      expect(readMonth).toHaveBeenLastCalledWith('2026-10');
+      expect(readPeriod).toHaveBeenLastCalledWith('2026-11');
       const [audit] = await db.select().from(auditLogs).where(and(eq(auditLogs.entity, 'TM_SETTING'), eq(auditLogs.entityId, 'PO_PULL_DAY')))
         .orderBy(desc(auditLogs.id)).limit(1);
       expect(audit).toBeTruthy();
@@ -168,9 +186,9 @@ describe('tarik PO SAP ke cache ARES', () => {
   });
   it('pull false memblokir impor namun mengizinkan pratinjau; permission sinkron khusus', async () => {
     vi.stubEnv('STAGING_PULL_ENABLED', 'false');
-    readMonth.mockClear(); readMonth.mockResolvedValue([]);
+    readPeriod.mockClear(); readPeriod.mockResolvedValue([]);
     await expect(service.sync('2026-11')).rejects.toThrow('dinonaktifkan');
-    expect(readMonth).not.toHaveBeenCalled();
+    expect(readPeriod).not.toHaveBeenCalled();
     await expect(service.sync('2026-11', true)).resolves.toMatchObject({ preview: true });
     expect(Reflect.getMetadata(PERMISSION_KEY, SapController.prototype.syncPo)).toBe('sap.po.sync');
   });

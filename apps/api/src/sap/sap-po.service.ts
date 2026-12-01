@@ -18,7 +18,7 @@ export class SapPoService {
   async liveOverview(month: string, supplierCode?: string): Promise<LivePoOverview> {
     try {
       if (!this.stagingMaster) throw new Error('Staging master unavailable');
-      const [raw, supplierRows] = await Promise.all([this.gateway.readMonth(addMonths(month, -1)), this.stagingMaster.supplierReferences()]);
+      const [raw, supplierRows] = await Promise.all([this.gateway.readPeriod(month), this.stagingMaster.supplierReferences()]);
       const source = supplierRows.filter(s => !supplierCode || s.code === supplierCode);
       const issues: LivePoOverview['issues'] = [];
       const normalized = raw.filter(r => source.some(s => s.code === r.vendorNo?.trim())).flatMap(row => {
@@ -112,14 +112,13 @@ export class SapPoService {
   }
 
   /**
-   * Tarik PO untuk bulan order `month`: PO yang dibuat SAP sebulan sebelumnya
-   * (keputusan 2026-11-03). Dipanggil worker; seluruh item satu PO diterapkan
-   * atomik, PO lain tetap bisa diproses.
+   * Tarik PO untuk bulan order `month`, berdasarkan cutoff CHR_CREATE_DATE tanggal 24.
+   * Seluruh item satu PO diterapkan atomik, PO lain tetap bisa diproses.
    */
   async sync(month = addMonths(sapPoMonth(), 1), preview = false, target: { supplierCode?: string; forOrder?: boolean } = {}): Promise<PoSyncResult> {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Bulan PO tidak valid');
     if (!preview && !target.forOrder && !readStagingConfig().STAGING_PULL_ENABLED) throw new ConflictException('Penarikan PO dinonaktifkan');
-    const raw = (await this.gateway.readMonth(addMonths(month, -1))).filter(row => !target.supplierCode || row.vendorNo?.trim() === target.supplierCode);
+    const raw = (await this.gateway.readPeriod(month)).filter(row => !target.supplierCode || row.vendorNo?.trim() === target.supplierCode);
     const result: PoSyncResult = { month, preview, fetched: raw.length, imported: 0, failed: 0, issues: [], rows: [] };
     const groups = new Map<string, SapPoRow[]>();
     for (const row of raw) groups.set(row.poNo.trim(), [...(groups.get(row.poNo.trim()) ?? []), row]);
@@ -147,7 +146,9 @@ export class SapPoService {
         });
         await this.db.transaction(async (tx) => {
           const [existing] = await tx.select().from(poHeaders).where(eq(poHeaders.sapPoNo, poNo)).for('update');
-          if (existing && (existing.source !== 'SAP' || existing.vendorId !== supplier.id || existing.validFrom !== first.validFrom))
+          const legacyPeriod = existing?.validFrom === `${addMonths(first.validFrom.slice(0, 7), 1)}-01`
+            && source.every(row => row.createdDate?.trim().slice(0, 6) === first.validFrom.slice(0, 7).replace('-', ''));
+          if (existing && (existing.source !== 'SAP' || existing.vendorId !== supplier.id || (existing.validFrom !== first.validFrom && !legacyPeriod)))
             throw new Error('Nomor PO sudah ada dengan sumber, supplier, atau periode berbeda; perlu pemeriksaan');
           const stored = existing ? await tx.select().from(poLines).where(eq(poLines.poId, existing.id)).for('update') : [];
           for (const row of mapped) {
@@ -156,6 +157,8 @@ export class SapPoService {
               throw new Error(`Identitas material/plant/satuan item ${row.item} berubah; perlu pemeriksaan`);
           }
           if (preview) return;
+          // Koreksi cache aturan lama M+1; snapshot nomor PO pada Order Sheet tetap utuh.
+          if (existing && legacyPeriod) await tx.update(poHeaders).set({ validFrom: first.validFrom, validTo: first.validTo }).where(eq(poHeaders.id, existing.id));
           const poId = existing?.id ?? (await tx.insert(poHeaders).values({
             sapPoNo: poNo, source: 'SAP', vendorId: supplier.id, validFrom: first.validFrom, validTo: first.validTo,
           }).$returningId())[0]!.id;

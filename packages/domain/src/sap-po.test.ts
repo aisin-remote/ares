@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMonths, normalizeSapPo, poPullTarget, samePoUnit, sapPoMonth, type SapPoRow } from './sap-po';
+import { addMonths, normalizeSapPo, poPullTarget, samePoUnit, sapPoMonth, sapPoSourceRange, type SapPoRow } from './sap-po';
 
 const row: SapPoRow = {
   poNo: '4100000002 ', vendorNo: '0000100231 ', createdDate: '20261022', status: '9 ',
@@ -8,15 +8,41 @@ const row: SapPoRow = {
 };
 
 describe('pemetaan PO bulanan staging SAP', () => {
-  it('PO dibuat Oktober berlaku November, nol depan dan qty PO dipertahankan', () => {
+  it('PO sebelum cutoff berlaku bulan yang sama, nol depan dan qty PO dipertahankan', () => {
     expect(normalizeSapPo(row)).toEqual({
       poNo: '4100000002', vendorNo: '0000100231', material: '00001234', item: '00010',
       orderedQty: 10, uom: 'PC', plant: '700', inactive: false,
-      validFrom: '2026-11-01', validTo: '2026-11-30',
+      validFrom: '2026-10-01', validTo: '2026-10-31',
     });
     expect(normalizeSapPo({ ...row, createdDate: '20261205' })).toMatchObject({
-      validFrom: '2027-01-01', validTo: '2027-01-31',
+      validFrom: '2026-12-01', validTo: '2026-12-31',
     });
+  });
+  it.each([
+    ['20261023', '2026-10-01', '2026-10-31'],
+    ['20261024', '2026-11-01', '2026-11-30'],
+    ['20261123', '2026-11-01', '2026-11-30'],
+    ['20261124', '2026-12-01', '2026-12-31'],
+    ['20261223', '2026-12-01', '2026-12-31'],
+    ['20261224', '2027-01-01', '2027-01-31'],
+    ['20270101', '2027-01-01', '2027-01-31'],
+    ['20280124', '2028-02-01', '2028-02-29'],
+    ['20280229', '2028-03-01', '2028-03-31'],
+  ])('cutoff tanggal %s menghasilkan periode %s sampai %s', (createdDate, validFrom, validTo) => {
+    expect(normalizeSapPo({ ...row, createdDate })).toMatchObject({ validFrom, validTo });
+  });
+  it('rentang sumber memasukkan tanggal 24 sebelumnya dan 23 bulan terpilih, tanpa bocor ke periode lain', () => {
+    for (const month of ['2026-12', '2027-01', '2028-03']) {
+      const range = sapPoSourceRange(month);
+      for (const date of [range.from, `${month.replace('-', '')}01`, `${month.replace('-', '')}23`]) {
+        expect(normalizeSapPo({ ...row, createdDate: date }).validFrom).toBe(`${month}-01`);
+        expect(date >= range.from && date < range.to).toBe(true);
+      }
+      expect(normalizeSapPo({ ...row, createdDate: range.to }).validFrom).toBe(`${addMonths(month, 1)}-01`);
+      expect(`${addMonths(month, -1).replace('-', '')}23` < range.from).toBe(true);
+    }
+    expect(sapPoSourceRange('2027-01')).toEqual({ from: '20261224', to: '20270124' });
+    expect(() => sapPoSourceRange('2026-13')).toThrow('Bulan PO tidak valid');
   });
   it('menolak format/tanggal dan qty ambigu tanpa menebak atau membulatkan', () => {
     for (const quantity of ['1,000', '-1', '10.500', '', 'Infinity', '2147483648']) {
