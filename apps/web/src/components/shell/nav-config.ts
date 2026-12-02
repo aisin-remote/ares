@@ -104,7 +104,6 @@ export const NAV_GROUPS: NavGroup[] = [
       },
       // F-44: PO per bulan berlaku dan sisanya, dipakai saat menyiapkan order.
       { href: '/po', label: 'PO Supplier', icon: 'FileSpreadsheet', permission: 'outbox.read' },
-      { href: '/suppliers/readiness', label: 'Kesiapan Supplier', icon: 'ClipboardList', permission: 'picklist.issue' },
     ],
   },
   {
@@ -175,6 +174,7 @@ export const NAV_GROUPS: NavGroup[] = [
     collapsible: true,
     items: [
       { href: '/master/vendors', label: 'Supplier', icon: 'Building2', permission: 'master.read' },
+      { href: '/suppliers/readiness', label: 'Kesiapan Supplier', icon: 'ClipboardList', permission: 'picklist.issue' },
       { href: '/master/parts', label: 'Part', icon: 'Package', permission: 'master.read' },
       {
         href: '/master/vendorParts',
