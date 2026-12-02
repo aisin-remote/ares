@@ -19,7 +19,7 @@ export default async function SupplierReadinessPage({ searchParams }: { searchPa
   const q = params.q?.trim().toLowerCase() ?? '';
   const shown = rows.filter(row => `${row.vendor.name} ${row.vendor.sapVendorNo}`.toLowerCase().includes(q));
   return <>
-    <PageHeader crumbs={[{ label: 'Kesiapan Supplier' }]} title="Kesiapan Supplier" description="Cek yang belum lengkap, lanjutkan langkah berikutnya, lalu buat order." />
+    <PageHeader crumbs={[{ label: 'Master Data' }, { label: 'Supplier', href: '/master/vendors' }, { label: 'Kesiapan Supplier' }]} title="Kesiapan Supplier" description="Cek yang belum lengkap, lanjutkan langkah berikutnya, lalu buat order." />
     <Card className="mb-5"><CardBody><form className="flex flex-wrap items-end gap-4" method="get">
       <label className="grid gap-2 text-sm font-semibold">Bulan pengiriman<input className="h-11 rounded-input border border-line bg-field px-4" type="month" name="month" defaultValue={month} required /></label>
       <label className="grid min-w-52 flex-1 gap-2 text-sm font-semibold">Cari supplier<input className="h-11 rounded-input border border-line bg-field px-4" name="q" defaultValue={params.q} placeholder="Nama atau kode supplier" /></label>

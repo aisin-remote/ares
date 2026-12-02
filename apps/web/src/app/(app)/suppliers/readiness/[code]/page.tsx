@@ -19,7 +19,7 @@ export default async function SupplierReadinessDetail({ params, searchParams }: 
   const row = rows.find(item => item.vendor.sapVendorNo === code);
   if (!row) notFound();
   return <>
-    <PageHeader crumbs={[{ label: 'Kesiapan Supplier', href: `/suppliers/readiness?month=${month}` }, { label: code }]} title={row.vendor.name} description={`Supplier ${code} · pengiriman ${month}`} />
+    <PageHeader crumbs={[{ label: 'Master Data' }, { label: 'Supplier', href: '/master/vendors' }, { label: 'Kesiapan Supplier', href: `/suppliers/readiness?month=${month}` }, { label: code }]} title={row.vendor.name} description={`Supplier ${code} · pengiriman ${month}`} />
     <Card className="mb-5"><CardBody>
       <form method="get" className="mb-5 flex flex-wrap items-end gap-3"><label className="grid gap-2 text-sm font-semibold">Bulan pengiriman<input className="h-11 rounded-input border border-line bg-field px-4" type="month" name="month" defaultValue={month} required /></label><button className="h-11 rounded-full border border-line px-5 text-sm font-semibold hover:bg-surface">Periksa ulang</button></form>
       <p className="text-lg font-bold">{row.ready ? 'Supplier siap untuk membuat order' : `Langkah berikutnya: ${row.next?.label ?? 'lengkapi pengaturan supplier'}`}</p>

@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Pencil, Power, Check, X, AlertCircle } from 'lucide-react';
+import Link from 'next/link';
+import { Plus, Pencil, Power, Check, X, AlertCircle, ClipboardCheck } from 'lucide-react';
 import type { EntityDef, MasterEntity } from '@ares/contracts';
 import { MasterForm, type RefOptions } from './master-form';
 import { loadMasterFormOptionsAction, setMasterActiveAction } from '@/app/(app)/master/actions';
@@ -27,6 +28,7 @@ export function MasterTable({
   listFieldNames,
   toolbar,
   toolbarHeading,
+  canViewReadiness = false,
 }: {
   def: EntityDef;
   entity: MasterEntity;
@@ -37,6 +39,7 @@ export function MasterTable({
   listFieldNames?: string[];
   toolbar?: React.ReactNode;
   toolbarHeading?: React.ReactNode;
+  canViewReadiness?: boolean;
 }) {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
@@ -61,7 +64,8 @@ export function MasterTable({
   );
   const canToggleActive = def.fields.some((f) => f.name === 'isActive' && !f.readOnly);
   const canEdit = def.fields.some((f) => !f.readOnly);
-  const showActions = canEdit || canToggleActive;
+  const showReadiness = entity === 'vendors' && canViewReadiness;
+  const showActions = canEdit || canToggleActive || showReadiness;
 
   function openCreate() {
     if (def.allowCreate === false) return;
@@ -237,6 +241,9 @@ export function MasterTable({
                         // sama sekali — aksi yang hanya muncul saat hover
                         // menjadi mustahil ditemukan.
                         <>
+                          {showReadiness && <Link href={`/suppliers/readiness/${encodeURIComponent(String(row.sapVendorNo ?? row.id))}`}
+                            aria-label={`Cek kesiapan supplier ${String(row.sapVendorNo ?? row.id)}`}
+                            className="inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-card px-3 text-ink-soft transition-colors hover:border-line-strong hover:text-ink"><ClipboardCheck className="size-4" strokeWidth={1.8} aria-hidden />Cek kesiapan</Link>}
                           {canEdit && <button
                             type="button"
                             onClick={() => openEdit(row)}

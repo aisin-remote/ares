@@ -71,9 +71,10 @@ export function Sidebar({
       ? groups.filter((group) => group.title !== 'Setting' && group.title !== 'Master Data')
       : groups,
   );
+  const navigationPath = pathname === '/suppliers/readiness' || pathname.startsWith('/suppliers/readiness/') ? '/master/vendors' : pathname;
   const activeHref = menuGroups
     .flatMap((group) => group.items)
-    .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
+    .filter((item) => navigationPath === item.href || navigationPath.startsWith(`${item.href}/`))
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   useEffect(() => {

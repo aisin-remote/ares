@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound, unstable_rethrow } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ClipboardCheck, Search } from 'lucide-react';
 import { getEntityDef, isMasterEntity, isStagingMasterEntity, stagingMasterDef, type StagingMasterList, type MasterEntity } from '@ares/contracts';
 import { getMasterOptions, listMaster } from '@/lib/queries';
 import { PageHeader } from '@/components/ui/page-header';
@@ -65,6 +65,7 @@ export async function MasterEntityPage({ rawEntity, searchParams, view = {} }: {
   const path = view.path ?? `/master/${entity}`;
   const title = view.title ?? def.label;
   const isCutoff = entity === 'vendorCutoffs' && !view.formFields;
+  const canViewReadiness = entity === 'vendors' && user.permissions.includes('picklist.issue');
   const searchForm = isCutoff ? <CutoffSearch query={search ?? ''} /> : <form action={path} className="flex flex-wrap items-center gap-2">
     <div className="relative min-w-0 flex-1">
       <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-ink-muted" strokeWidth={1.8} aria-hidden />
@@ -82,11 +83,14 @@ export async function MasterEntityPage({ rawEntity, searchParams, view = {} }: {
       description={view.description ?? `${meta.total} ${def.label.toLowerCase()} terdaftar — ${def.description.toLowerCase()}`}
       actions={isCutoff ? <Link href="#cutoff-settings" className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-5 text-sm font-semibold hover:border-ink">
         <Search className="size-4" aria-hidden />Cari / ubah jadwal
-      </Link> : searchForm}
+      </Link> : canViewReadiness ? <div className="flex flex-wrap items-center gap-3">{searchForm}
+        <Link href="/suppliers/readiness" className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full border border-line px-5 text-sm font-semibold hover:border-ink"><ClipboardCheck className="size-4" aria-hidden />Kesiapan Supplier</Link>
+      </div> : searchForm}
     />
     {view.intro}
     <Reveal><section id={isCutoff ? 'cutoff-settings' : undefined} className="scroll-mt-6">
       <MasterTable def={def} entity={entity} rows={data} options={options} refLabels={refLabels} listFieldNames={view.listFields}
+        canViewReadiness={canViewReadiness}
         toolbarHeading={isCutoff ? <>
           <h2 className="text-lg font-bold">Pengaturan cutoff supplier</h2>
           <p className="mt-1 text-sm text-ink-muted">{meta.total} jadwal{search ? ` untuk pencarian “${search}”` : ''} · klik Ubah untuk mengedit lewat drawer.</p>

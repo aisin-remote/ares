@@ -174,7 +174,6 @@ export const NAV_GROUPS: NavGroup[] = [
     collapsible: true,
     items: [
       { href: '/master/vendors', label: 'Supplier', icon: 'Building2', permission: 'master.read' },
-      { href: '/suppliers/readiness', label: 'Kesiapan Supplier', icon: 'ClipboardList', permission: 'picklist.issue' },
       { href: '/master/parts', label: 'Part', icon: 'Package', permission: 'master.read' },
       {
         href: '/master/vendorParts',
