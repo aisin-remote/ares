@@ -8,15 +8,9 @@ export function orderQuantityLimit(remainingPcs: number, qtyPerBox: number, uses
   return Math.floor(remainingPcs / unit);
 }
 
-export function supplierPoSelectionKey(month: string, supplierCode: string) {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !supplierCode || supplierCode.length > 16)
-    throw new Error('Supplier atau bulan PO tidak valid');
-  return `PO_SELECTION:${month}:${supplierCode}`;
-}
-
-export function selectedSupplierPo(poNos: readonly string[], saved?: string | null): string | null {
+export function selectOrderPoNumber(poNos: readonly string[], requested?: string | null): string | null {
   const unique = [...new Set(poNos)];
-  return saved ? (unique.includes(saved) ? saved : null) : unique.length === 1 ? unique[0]! : null;
+  return requested ? (unique.includes(requested) ? requested : null) : unique.length === 1 ? unique[0]! : null;
 }
 
 export function sapPoPeriodForDate(date: string) {

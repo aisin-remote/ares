@@ -1,6 +1,6 @@
 import { ConflictException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { and, count, desc, eq, inArray, poHeaders, poLines, poItemUsage, settings, vendors, parts, type Database } from '@ares/db';
-import { addMonths, normalizeSapPo, poPullTarget, samePoUnit, sapPoMonth, selectedSupplierPo, supplierPoSelectionKey, type SapPoRow } from '@ares/domain';
+import { addMonths, normalizeSapPo, poPullTarget, samePoUnit, sapPoMonth, type SapPoRow } from '@ares/domain';
 import { writeAudit } from '../common/audit';
 import { InjectDb } from '../db/db.module';
 import { QueueService } from '../queue/queue.service';
@@ -20,8 +20,6 @@ export class SapPoService {
       if (!this.stagingMaster) throw new Error('Staging master unavailable');
       const [raw, supplierRows] = await Promise.all([this.gateway.readPeriod(month), this.stagingMaster.supplierReferences()]);
       const source = supplierRows.filter(s => !supplierCode || s.code === supplierCode);
-      const keys = source.map(s => supplierPoSelectionKey(month, s.code));
-      const selections = keys.length ? await this.db.select().from(settings).where(inArray(settings.key, keys)) : [];
       const issues: LivePoOverview['issues'] = [];
       const normalized = raw.filter(r => source.some(s => s.code === r.vendorNo?.trim())).flatMap(row => {
         try { return [{ ...normalizeSapPo(row), partName: row.partName?.trim() || row.material?.trim() || '', partNo: row.partNoDash?.trim() || row.material?.trim() || '' }]; }
@@ -39,10 +37,7 @@ export class SapPoService {
       });
       const suppliers = source.map(s => {
         const own = items.filter(row => row.vendorId === s.code);
-        const selectedPoNo = selectedSupplierPo(own.filter(row => row.isActive).map(row => row.sapPoNo),
-          selections.find(row => row.key === supplierPoSelectionKey(month, s.code))?.value);
         return { id: s.code, name: s.name, sapVendorNo: s.code, poNos: [...new Set(own.map(row => row.sapPoNo))],
-          selectedPoNo,
           itemCount: own.length, openQty: own.reduce((n, row) => n + row.openQty, 0),
           orderedPcs: own.reduce((n, row) => n + row.orderedPcs, 0), remainingPcs: own.reduce((n, row) => n + row.remainingPcs, 0),
           syncedAt: own.length ? readAt : null };
@@ -52,21 +47,6 @@ export class SapPoService {
       if (error instanceof HttpException) throw error;
       throw new ServiceUnavailableException('PO staging belum dapat dibaca. Periksa koneksi dan sumber SAP.');
     }
-  }
-
-  async selectPo(month: string, supplierCode: string, poNo: string, userId: number) {
-    const live = await this.liveOverview(month, supplierCode);
-    if (live.issues.length || !live.items.some(row => row.sapPoNo === poNo && row.isActive))
-      throw new ConflictException('PO tidak tersedia atau tidak aktif untuk supplier dan bulan ini. Perbarui daftar PO.');
-    const key = supplierPoSelectionKey(month, supplierCode);
-    await this.db.transaction(async tx => {
-      // Upsert mengunci kunci unik agar dua perubahan pilihan tersimpan berurutan.
-      await tx.insert(settings).values({ key, value: '' }).onDuplicateKeyUpdate({ set: { key } });
-      const [previous] = await tx.select().from(settings).where(eq(settings.key, key)).for('update');
-      await tx.update(settings).set({ value: poNo }).where(eq(settings.key, key));
-      await writeAudit(tx, 'TM_SETTING', key, 'UPDATE', userId, { value: previous?.value || null }, { value: poNo });
-    });
-    return { selectedPoNo: poNo };
   }
 
   async refreshForOrder(vendorId: number, deliveryDate: string) {

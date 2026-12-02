@@ -16,21 +16,6 @@ export async function syncPoAction(month: string, preview: boolean): Promise<{ q
   }
 }
 
-export async function selectPoAction(month: string, supplier: string, poNo: string): Promise<{ selectedPoNo: string } | { error: string }> {
-  await requirePermission('picklist.issue');
-  try {
-    const result = await apiFetch<{ selectedPoNo: string }>('/sap/po/selection', {
-      method: 'PUT', body: JSON.stringify({ month, supplier, poNo }),
-    });
-    revalidatePath('/po');
-    revalidatePath('/po/[vendorId]', 'page');
-    return result;
-  } catch (error) {
-    unstable_rethrow(error);
-    return { error: toMessage(error) };
-  }
-}
-
 export async function setPoPullDayAction(day: number): Promise<{ pullDay: number } | { error: string }> {
   await requirePermission('setting.write');
   try {

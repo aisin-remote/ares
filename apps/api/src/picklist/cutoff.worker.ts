@@ -8,7 +8,7 @@ import type { Actor } from './picklist.service';
 
 type CutoffJob = {
   actor?: Actor;
-  target?: { vendorId: number; cutoffAt: string; reason?: string };
+  target?: { vendorId: number; cutoffAt: string; reason?: string; sapPoNo?: string };
 };
 
 @Injectable()
@@ -34,6 +34,7 @@ export class CutoffWorker implements OnModuleInit, OnModuleDestroy {
             vendorId: job.data.target.vendorId,
             cutoffAt: new Date(job.data.target.cutoffAt),
             reason: job.data.target.reason,
+            sapPoNo: job.data.target.sapPoNo,
           };
           return this.cutoff.runDue(new Date(), job.data.actor, target);
         }

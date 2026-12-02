@@ -51,7 +51,7 @@ Baris master/PO berikut adalah usulan pemetaan berdasarkan DDL dan kebutuhan ARE
 
 Catatan transformasi:
 
-- Di PO Supplier, PPIC memilih satu nomor PO per supplier dan bulan. Jika hanya ada satu PO aktif, PO itu otomatis dipakai; beberapa PO memerlukan pilihan eksplisit. Pilihan disimpan di ARES `TM_SETTING` dengan kunci `PO_SELECTION:YYYY-MM:KODE_SUPPLIER`, disertai audit, tanpa mengubah staging. Pratinjau, order manual, cutoff, dan recovery memakai pilihan yang sama. PO habis/nonaktif atau tidak memiliki item yang diperlukan tidak digantikan diam-diam dengan nomor lain; order yang sudah terbit mempertahankan snapshot nomor PO-nya.
+- Nomor PO dipilih **per order** pada form Order Manual atau halaman Siapkan Order Sheet, dikirim sebagai `sapPoNo`, dan disimpan pada snapshot `TT_PICKLIST_L.SAP_PO_NO`. Satu PO otomatis dipakai bila hanya satu yang tersedia; beberapa PO memerlukan pilihan eksplisit. Pilihan lama `PO_SELECTION:*` di `TM_SETTING` tidak lagi digunakan. PO Supplier hanya menampilkan daftar dan saldo. PO habis/nonaktif atau tidak mencakup part yang diminta tidak diganti diam-diam dengan nomor lain; order yang sudah terbit mempertahankan snapshot PO-nya.
 
 - Buang spasi pengisi kolom `char`, tetapi pertahankan nol di depan nomor supplier/material/PO. Item numerik seperti `10` dipetakan konsisten dengan item SAP `00010` di ARES.
 - `CHR_QTY` bertipe teks; validasi format angka dan satuannya. Jangan mengubah nilai tidak valid menjadi nol diam-diam.

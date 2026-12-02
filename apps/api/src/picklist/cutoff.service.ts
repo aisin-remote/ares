@@ -15,6 +15,7 @@ export interface CutoffRunSummary {
 }
 
 export interface CutoffTarget {
+  sapPoNo?: string;
   vendorId: number;
   cutoffAt: Date;
   reason?: string;
@@ -62,6 +63,7 @@ export class CutoffService {
       vendorId: input.vendorId,
       cutoffAt: cutoffAt.toISOString(),
       reason: input.reason,
+      sapPoNo: input.sapPoNo,
     };
     const jobId = await this.queue.add(QUEUES.ORDER, JOBS.RUN_CUTOFF, { actor, target });
     return { queued: true, jobId };
@@ -122,6 +124,7 @@ export class CutoffService {
         group.cutoffAt,
         actor,
         target.reason,
+        target.sapPoNo,
       );
       results.push({ ...group, result });
     }

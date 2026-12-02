@@ -8,6 +8,7 @@ const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format tanggal YYYY-
 export const issueManualPicklistSchema = z.object({
   vendorId: idSchema,
   deliveryDate: dateSchema,
+  sapPoNo: z.string().trim().min(1).max(16).optional(),
   /** Cutoff/cycle yang dipilih; kosong = cutoff aktif pertama supplier. */
   cutoffId: idSchema.optional(),
   lines: z

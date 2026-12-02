@@ -4,7 +4,7 @@ import {
   getDb, closeDb, eq, and, gt, desc, sql, inArray, vendors, parts, plants, users, vendorParts, vendorCutoffs, poHeaders, poLines,
   picklistHeaders, picklistLines, kanbans, kanbanEvents, auditLogs, settings,
 } from '@ares/db';
-import { supplierPoSelectionKey, type SapPoRow } from '@ares/domain';
+import type { SapPoRow } from '@ares/domain';
 import { SapPoService } from './sap-po.service';
 import type { SapPoGateway } from './sap-po.gateway';
 import type { QueueService } from '../queue/queue.service';
@@ -42,8 +42,8 @@ beforeAll(async () => {
 afterAll(async () => {
   vi.unstubAllEnvs();
   if (vendorId) {
-    await db.delete(settings).where(eq(settings.key, supplierPoSelectionKey('2026-11', source.vendorNo!)));
-    await db.delete(auditLogs).where(and(eq(auditLogs.entity, 'TM_SETTING'), eq(auditLogs.entityId, supplierPoSelectionKey('2026-11', source.vendorNo!))));
+    await db.delete(settings).where(eq(settings.key, `PO_SELECTION:2026-11:${source.vendorNo}`));
+    await db.delete(auditLogs).where(and(eq(auditLogs.entity, 'TM_SETTING'), eq(auditLogs.entityId, `PO_SELECTION:2026-11:${source.vendorNo}`)));
     const pls = (await db.select({ id: picklistHeaders.id }).from(picklistHeaders).where(eq(picklistHeaders.vendorId, vendorId))).map((p) => p.id);
     if (pls.length) {
       await db.delete(auditLogs).where(and(eq(auditLogs.entity, 'TT_PICKLIST_H'), inArray(auditLogs.entityId, pls.map(String))));
@@ -171,30 +171,27 @@ describe('tarik PO SAP ke cache ARES', () => {
     expect(await service.sync('2026-11')).toMatchObject({ imported: 0, failed: 1 });
     await db.update(poHeaders).set({ source: 'SAP' }).where(eq(poHeaders.id, header!.id));
   });
-  it('pilihan PO berlaku per supplier dan bulan, dipakai saat order, tanpa fallback saat habis', async () => {
+  it('setiap order memilih PO sendiri; pilihan bulanan lama diabaikan dan PO habis tidak diganti', async () => {
     const second = { ...source, poNo: `SPB${stamp}`, quantity: '100.000' };
     const master = { supplierReferences: vi.fn().mockResolvedValue([{ code: source.vendorNo, name: 'Supplier pilihan PO' }]) } as unknown as StagingMasterService;
     const live = new SapPoService(db, { readPeriod } as unknown as SapPoGateway, queue, master);
     const picklist = new PicklistService(db, new SequenceService(), queue, new NotifyService(db, queue));
     readPeriod.mockResolvedValue([{ ...source, quantity: '100.000' }, second]);
-    expect((await live.liveOverview('2026-11')).suppliers[0]!.selectedPoNo).toBeNull();
+    expect((await live.liveOverview('2026-11')).suppliers[0]!.poNos).toEqual([source.poNo, second.poNo]);
     expect(await service.sync('2026-11')).toMatchObject({ imported: 2, failed: 0 });
-    await expect(picklist.issueManual({ vendorId, deliveryDate: '2026-11-27', lines: [{ vendorPartId: vpId, boxes: 1 }] }, actor)).rejects.toThrow('Pilih satu nomor PO');
-    await expect(live.selectPo('2026-11', source.vendorNo!, 'OTHER-PO', actor.userId)).rejects.toThrow('PO tidak tersedia');
-    await live.selectPo('2026-11', source.vendorNo!, second.poNo, actor.userId);
-    expect((await live.liveOverview('2026-11')).suppliers[0]!.selectedPoNo).toBe(second.poNo);
-    const issued = await picklist.issueManual({ vendorId, deliveryDate: '2026-11-27', lines: [{ vendorPartId: vpId, boxes: 1 }] }, actor);
-    const [ordered] = await db.select().from(picklistLines).where(eq(picklistLines.picklistId, issued.id));
-    expect(ordered!.sapPoNo).toBe(second.poNo);
+    await db.insert(settings).values({ key: `PO_SELECTION:2026-11:${source.vendorNo}`, value: source.poNo });
+    const input = { vendorId, deliveryDate: '2026-11-27', lines: [{ vendorPartId: vpId, boxes: 1 }] };
+    await expect(picklist.issueManual(input, actor)).rejects.toThrow('Pilih satu nomor PO');
+    await expect(picklist.issueManual({ ...input, sapPoNo: 'OTHER-PO' }, actor)).rejects.toThrow('tidak aktif');
+    await expect(picklist.issueManual({ ...input, deliveryDate: '2026-12-01', sapPoNo: second.poNo }, actor)).rejects.toThrow('bulan pengiriman');
+    const issued = await picklist.issueManual({ ...input, sapPoNo: second.poNo }, actor);
+    const another = await picklist.issueManual({ ...input, sapPoNo: source.poNo }, actor);
+    expect((await db.select().from(picklistLines).where(eq(picklistLines.picklistId, issued.id)))[0]!.sapPoNo).toBe(second.poNo);
+    expect((await db.select().from(picklistLines).where(eq(picklistLines.picklistId, another.id)))[0]!.sapPoNo).toBe(source.poNo);
     const [header] = await db.select().from(poHeaders).where(eq(poHeaders.sapPoNo, second.poNo));
     await db.update(poLines).set({ openQty: 0 }).where(eq(poLines.poId, header!.id));
-    await expect(picklist.issueManual({ vendorId, deliveryDate: '2026-11-27', lines: [{ vendorPartId: vpId, boxes: 1 }] }, actor)).rejects.toThrow('Tidak ada PO');
-    // PO yang ditutup tidak otomatis diganti dengan PO pertama.
-    readPeriod.mockResolvedValue([source, { ...second, closed: 'X' }]);
-    expect((await live.liveOverview('2026-11')).suppliers[0]!.selectedPoNo).toBeNull();
-    readPeriod.mockResolvedValue([{ ...source, createdDate: '20261212' }]);
-    expect((await live.liveOverview('2026-12')).suppliers[0]!.selectedPoNo).toBe(source.poNo);
-    expect(Reflect.getMetadata(PERMISSION_KEY, SapController.prototype.selectPo)).toBe('picklist.issue');
+    await expect(picklist.issueManual({ ...input, sapPoNo: second.poNo }, actor)).rejects.toThrow('Tidak ada PO');
+    expect((await db.select().from(settings).where(eq(settings.key, `PO_SELECTION:2026-11:${source.vendorNo}`)))[0]!.value).toBe(source.poNo);
   });
   it('jadwal: tarik hanya pada tanggal tarik untuk bulan berikutnya; tanggal dapat diubah dan teraudit', async () => {
     readPeriod.mockClear(); readPeriod.mockResolvedValue([]);

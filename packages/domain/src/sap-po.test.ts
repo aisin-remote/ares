@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMonths, normalizeSapPo, poPullTarget, samePoUnit, sapPoMonth, sapPoSourceRange, selectedSupplierPo, supplierPoSelectionKey, type SapPoRow } from './sap-po';
+import { addMonths, normalizeSapPo, poPullTarget, samePoUnit, sapPoMonth, sapPoSourceRange, selectOrderPoNumber, type SapPoRow } from './sap-po';
 
 const row: SapPoRow = {
   poNo: '4100000002 ', vendorNo: '0000100231 ', createdDate: '20261022', status: '9 ',
@@ -9,13 +9,11 @@ const row: SapPoRow = {
 
 describe('pemetaan PO bulanan staging SAP', () => {
   it('satu PO otomatis dipakai, beberapa PO wajib dipilih dan pilihan hilang tidak beralih diam-diam', () => {
-    expect(selectedSupplierPo(['PO1', 'PO1'])).toBe('PO1');
-    expect(selectedSupplierPo(['PO1', 'PO2'])).toBeNull();
-    expect(selectedSupplierPo(['PO1', 'PO2'], 'PO2')).toBe('PO2');
-    expect(selectedSupplierPo(['PO1'], 'PO2')).toBeNull();
-    expect(selectedSupplierPo([])).toBeNull();
-    expect(supplierPoSelectionKey('2026-12', 'B1000')).not.toBe(supplierPoSelectionKey('2027-01', 'B1000'));
-    expect(supplierPoSelectionKey('2026-12', 'B1000')).not.toBe(supplierPoSelectionKey('2026-12', 'A10000'));
+    expect(selectOrderPoNumber(['PO1', 'PO1'])).toBe('PO1');
+    expect(selectOrderPoNumber(['PO1', 'PO2'])).toBeNull();
+    expect(selectOrderPoNumber(['PO1', 'PO2'], 'PO2')).toBe('PO2');
+    expect(selectOrderPoNumber(['PO1'], 'PO2')).toBeNull();
+    expect(selectOrderPoNumber([])).toBeNull();
   });
   it('PO sebelum cutoff berlaku bulan yang sama, nol depan dan qty PO dipertahankan', () => {
     expect(normalizeSapPo(row)).toEqual({

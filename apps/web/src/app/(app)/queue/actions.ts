@@ -69,11 +69,12 @@ export async function runCutoffAction(
   vendorId: number,
   cutoffAt: string,
   reason?: string,
+  sapPoNo?: string,
 ): Promise<{ jobId?: string; error?: string }> {
   try {
     const result = await apiFetch<{ queued: true; jobId?: string }>('/cutoff/run', {
       method: 'POST',
-      body: JSON.stringify({ vendorId, cutoffAt, reason: reason?.trim() || undefined }),
+      body: JSON.stringify({ vendorId, cutoffAt, reason: reason?.trim() || undefined, sapPoNo }),
     });
     if (!result.jobId) return { error: 'Proses cutoff gagal dimulai. Coba lagi.' };
     return { jobId: result.jobId };

@@ -1656,19 +1656,19 @@ export async function getLiveOrderPo(vendorId: number, deliveryDate: string): Pr
   ]);
   if (!vendor?.code) throw new Error('Kode supplier SAP belum tersedia.');
   const live = await getPoOverview(deliveryDate.slice(0, 7), vendor.code);
-  const selected = live.suppliers.find(row => row.id === vendor.code)?.selectedPoNo;
-  if (!selected && live.items.some(item => item.isActive))
-    throw new Error(`Pilih satu nomor PO untuk bulan ${deliveryDate.slice(0, 7)} di menu PO Supplier.`);
-  const rows = live.items.filter(item => item.isActive && item.sapPoNo === selected).flatMap((item, index) => {
+  const rows = live.items.filter(item => item.isActive).flatMap((item, index) => {
     const pair = pairs.find(p => p.material === item.material);
     return pair ? [{ ...item, partId: pair.partId, sapPoItem: item.item,
       poLineId: defaults.find(p => p.no === item.sapPoNo && p.item === item.item)?.id ?? -(index + 1) }] : [];
   });
   return Object.fromEntries(pairs.map(pair => {
-    const choice = pickPoItem(rows, pair.partId, deliveryDate, pair.preferred);
-    const picked = choice && rows.find(row => row.poLineId === choice.poLineId);
-    return [pair.id, picked ? [{ sapPoNo: picked.sapPoNo, item: picked.item, validFrom: picked.validFrom,
-      validTo: picked.validTo, openQty: picked.openQty, remainingPcs: picked.remainingPcs }] : []];
+    const choices = [...new Set(rows.map(row => row.sapPoNo))].sort().flatMap(poNo => {
+      const choice = pickPoItem(rows.filter(row => row.sapPoNo === poNo), pair.partId, deliveryDate, pair.preferred);
+      const picked = choice && rows.find(row => row.poLineId === choice.poLineId);
+      return picked ? [{ sapPoNo: picked.sapPoNo, item: picked.item, validFrom: picked.validFrom,
+        validTo: picked.validTo, openQty: picked.openQty, remainingPcs: picked.remainingPcs }] : [];
+    });
+    return [pair.id, choices];
   }));
 }
 
@@ -1686,14 +1686,17 @@ export async function getCutoffPoPreview(vendorId: number, cutoffAt: Date) {
     db.select({ deliveryDays: vendors.deliveryDays }).from(vendors).where(eq(vendors.id, vendorId)).limit(1),
   ]);
   const po: Record<number, CutoffPo> = {};
-  if (!cutoff) return { delivery: { error: 'Supplier belum punya jadwal cutoff aktif' }, po };
+  const emptyWindows: Record<number, OrderPoWindow[]> = {};
+  if (!cutoff) return { delivery: { error: 'Supplier belum punya jadwal cutoff aktif' }, po, poWindows: emptyWindows };
   const delivery = deliveryForCutoff({
     cutoffAt, workdays: cutoff.workdays, leadDays: cutoff.leadDays, arrivalTime: cutoff.arrivalTime,
     holidayShift: cutoff.holidayShift, holidays: holidayRows.map((row) => row.date), deliveryDays: vendor?.deliveryDays,
   });
-  if ('error' in delivery) return { delivery, po };
-  for (const [id, windows] of Object.entries(await getLiveOrderPo(vendorId, delivery.deliveryDate))) po[Number(id)] = windows[0] ?? null;
-  return { delivery, po };
+  if ('error' in delivery) return { delivery, po, poWindows: emptyWindows };
+  const poWindows = await getLiveOrderPo(vendorId, delivery.deliveryDate);
+  const poNos = [...new Set(Object.values(poWindows).flat().map(row => row.sapPoNo))];
+  for (const [id, windows] of Object.entries(poWindows)) po[Number(id)] = poNos.length === 1 ? windows[0] ?? null : null;
+  return { delivery, po, poWindows };
 }
 
 /** F-13: part aktif supplier yang bisa ditambahkan ke antrean cutoff saat menyiapkan Order Sheet. */

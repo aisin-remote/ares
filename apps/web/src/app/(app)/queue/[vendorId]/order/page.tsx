@@ -37,6 +37,7 @@ export default async function CutoffOrderPage({
     const plan = pcsToBoxes(row.pcs + row.carryOverPcs, row.qtyPerBox, rounding);
     return {
       id: row.id,
+      vendorPartId: row.vendorPartId,
       partNo: row.partNo,
       partName: row.partName,
       backNo: row.backNo,
@@ -79,6 +80,7 @@ export default async function CutoffOrderPage({
           cutoffLabel={hariCutoff(cutoffAt)}
           canRun={cutoffAt.getTime() <= Date.now()}
           delivery={preview.delivery}
+          poWindows={preview.poWindows}
           rows={plannedRows}
           extraParts={vendorPartRows
             .filter((part) => !rows.some((row) => row.vendorPartId === part.vendorPartId))

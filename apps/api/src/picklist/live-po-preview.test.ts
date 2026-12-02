@@ -4,11 +4,11 @@ import { closeDb, eq, getDb, inArray, parts, poHeaders, poLines, vendorCutoffs, 
 import type { LivePoOverview, SupplierOrderStandard } from '@ares/contracts';
 
 vi.mock('../../../web/node_modules/server-only/index.js', () => ({}));
-const source = vi.hoisted(() => ({ items: [] as LivePoOverview['items'], suppliers: [] as SupplierOrderStandard[], calls: [] as string[], selectedPoNo: null as string | null, poUnavailable: false }));
+const source = vi.hoisted(() => ({ items: [] as LivePoOverview['items'], suppliers: [] as SupplierOrderStandard[], calls: [] as string[], poUnavailable: false }));
 vi.mock('../../../web/src/lib/api.ts', () => ({ apiFetch: vi.fn(async (path: string) => {
   source.calls.push(path);
   if (source.poUnavailable && path.startsWith('/sap/po/live')) throw new Error('offline');
-  return path === '/sap/master/standards' ? source.suppliers : { items: source.items, suppliers: [{ id: source.items[0]?.vendorId, selectedPoNo: source.selectedPoNo, poNos: [...new Set(source.items.map(row => row.sapPoNo))] }] };
+  return path === '/sap/master/standards' ? source.suppliers : { items: source.items, suppliers: [{ id: source.items[0]?.vendorId, poNos: [...new Set(source.items.map(row => row.sapPoNo))] }] };
 }) }));
 const db = getDb(), stamp = Date.now().toString().slice(-8), code = `LP${stamp}`, material = `LM${stamp}`;
 let vendorId: number, pairId: number, missingPairId: number, poId: number;
@@ -29,7 +29,6 @@ beforeAll(async () => {
   missingPairId = (await db.insert(vendorParts).values({ vendorId, partId: partIds[1]!, source: 'SAP', qtyPerBox: 1, backNo: 'LPO-X' }).$returningId())[0]!.id;
   await db.insert(vendorCutoffs).values({ vendorId, workdays: '1,2,3,4,5', leadDays: 1, arrivalTime: '14:00:00' });
   source.suppliers = [{ id: code, name: 'Nama terbaru staging', sapVendorNo: code, parts: [{ id: `${code}|${material}`, partNo: material, partName: 'Part preview', backNo: 'LPO', qtyPerKanban: 1, usesKanban: true, uom: 'PC', standardKanban: null }] }];
-  source.selectedPoNo = `LP1${stamp}`;
   source.items = [{ vendorId: code, sapPoNo: `LP1${stamp}`, source: 'SAP', item: '00010', material, partNo: material, partName: 'Part preview', uom: 'PC', validFrom: '2026-11-01', validTo: '2026-11-30', openQty: 100, remainingPcs: 75, orderedPcs: 25, isActive: true, syncedAt: new Date().toISOString() }];
 });
 afterAll(async () => {
@@ -98,18 +97,13 @@ describe('pratinjau PO form order memakai staging', () => {
     expect(source.calls.at(-1)).toBe(`/sap/po/live?month=2026-11&supplier=${code}`);
     expect(await db.select().from(poHeaders).where(eq(poHeaders.vendorId, vendorId))).toHaveLength(0);
   });
-  it('pilihan PO supplier mengalahkan default part lama; qty, bulan, dan status mengikuti staging', async () => {
+  it('menyediakan semua pilihan PO per order; qty, bulan, dan status mengikuti staging', async () => {
     poId = (await db.insert(poHeaders).values({ vendorId, sapPoNo: `LP2${stamp}`, source: 'SAP', validFrom: '2026-11-01', validTo: '2026-11-30' }).$returningId())[0]!.id;
     const lineId = (await db.insert(poLines).values({ poId, partId: partIds[0]!, item: '00010', openQty: 999, orderedQty: 999, balanceVerified: true, syncedAt: new Date() }).$returningId())[0]!.id;
     await db.update(vendorParts).set({ poItemDefaultId: lineId }).where(eq(vendorParts.id, pairId));
     source.items.push({ ...source.items[0]!, sapPoNo: `LP2${stamp}`, openQty: 20, remainingPcs: 15, orderedPcs: 5 });
-    expect(await queries.getLiveOrderPo(vendorId, '2026-11-25')).toMatchObject({ [pairId]: [{ sapPoNo: `LP1${stamp}`, openQty: 100 }] });
-    source.selectedPoNo = `LP2${stamp}`;
-    expect(await queries.getLiveOrderPo(vendorId, '2026-11-25')).toMatchObject({ [pairId]: [{ sapPoNo: `LP2${stamp}`, openQty: 20, remainingPcs: 15 }] });
+    expect(await queries.getLiveOrderPo(vendorId, '2026-11-25')).toMatchObject({ [pairId]: [{ sapPoNo: `LP1${stamp}`, openQty: 100 }, { sapPoNo: `LP2${stamp}`, openQty: 20, remainingPcs: 15 }] });
     source.items[1]!.isActive = false;
-    source.selectedPoNo = null;
-    await expect(queries.getLiveOrderPo(vendorId, '2026-11-25')).rejects.toThrow('Pilih satu nomor PO');
-    source.selectedPoNo = `LP1${stamp}`;
     expect(await queries.getLiveOrderPo(vendorId, '2026-11-25')).toMatchObject({ [pairId]: [{ sapPoNo: `LP1${stamp}` }] });
     expect(await queries.getLiveOrderPo(vendorId, '2026-12-02')).toMatchObject({ [pairId]: [] });
     const result = await queries.getCutoffPoPreview(vendorId, new Date('2026-11-23T17:00:00Z'));

@@ -15,11 +15,12 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/components/ui/cn';
 import { useFeedback } from '@/components/ui/feedback-provider';
 import { tanggal } from '@/components/picklist/status';
-import type { CutoffPo } from '@/lib/queries';
+import type { CutoffPo, OrderPoWindow } from '@/lib/queries';
 import { SelectSearch } from '@/components/ui/select-search';
 
 type QueueRow = {
   id: number;
+  vendorPartId: number;
   partNo: string;
   partName: string;
   backNo: string;
@@ -52,7 +53,7 @@ const numberLabel = (value: number) => value.toLocaleString('id-ID', { maximumFr
 const inputClass = 'h-11 w-full rounded-2xl border border-line bg-surface px-4 text-[14px] outline-none focus:border-line-strong';
 
 export function CutoffOrderForm({
-  vendorId, vendorName, sapVendorNo, cutoffAt, cutoffLabel, canRun, delivery, rows, extraParts,
+  vendorId, vendorName, sapVendorNo, cutoffAt, cutoffLabel, canRun, delivery, rows, extraParts, poWindows,
 }: {
   vendorId: number;
   vendorName: string;
@@ -63,6 +64,7 @@ export function CutoffOrderForm({
   delivery: Delivery;
   rows: QueueRow[];
   extraParts: ExtraPart[];
+  poWindows: Record<number, OrderPoWindow[]>;
 }) {
   const [savedRows, setSavedRows] = useState(rows);
   const [drafts, setDrafts] = useState<Record<number, Draft>>(() =>
@@ -78,6 +80,10 @@ export function CutoffOrderForm({
   const [ready, setReady] = useState(canRun);
   const [jobId, setJobId] = useState<string>();
   const [finished, setFinished] = useState(false);
+  const poNos = [...new Set(Object.values(poWindows).flat().map(po => po.sapPoNo))].sort();
+  const [poChoice, setPoChoice] = useState(poNos.length === 1 ? poNos[0]! : '');
+  const selectedPoNo = poNos.includes(poChoice) ? poChoice : poNos.length === 1 ? poNos[0]! : '';
+  const poForPart = (partId: number): CutoffPo => poWindows[partId]?.find(po => po.sapPoNo === selectedPoNo) ?? null;
   const submitting = useRef(false);
   const router = useRouter();
   const feedback = useFeedback();
@@ -101,6 +107,8 @@ export function CutoffOrderForm({
     && Number(part.kanban) !== part.standardKanban).length;
   const pickable = extraParts.filter((part) => !added.some((a) => a.vendorPartId === part.vendorPartId));
   const requiresReason = changed.length > 0 || added.length > 0 || anomalies.length + addedAnomalies > 0;
+  const poCapacityInvalid = Boolean(selectedPoNo) && (savedRows.some(row => !drafts[row.id]!.hold && Number(drafts[row.id]!.kanban) * row.qtyPerKanban > (poForPart(row.vendorPartId)?.remainingPcs ?? 0))
+    || added.some(part => Number(part.kanban) * part.qtyPerKanban > (poForPart(part.vendorPartId)?.remainingPcs ?? 0)));
 
   useEffect(() => {
     if (ready) return;
@@ -153,6 +161,8 @@ export function CutoffOrderForm({
   async function submit(issue: boolean) {
     if (submitting.current || finished) return;
     setError(undefined);
+    if (issue && totalKanban + addedKanban > 0 && !selectedPoNo) { setError('Pilih satu nomor PO untuk Order Sheet ini.'); return; }
+    if (issue && poCapacityInvalid) { setError('PO pilihan tidak mencukupi qty order. Sesuaikan qty atau pilih PO lain.'); return; }
     const invalid = savedRows.find((row) => {
       const value = drafts[row.id]!.kanban;
       return value.trim() === '' || !Number.isSafeInteger(Number(value)) || Number(value) < 0;
@@ -201,7 +211,7 @@ export function CutoffOrderForm({
         const result = await addQueuePartAction({ vendorPartId: part.vendorPartId, cutoffAt, kanban, reason: cleanReason });
         if ('error' in result) throw new Error(`${part.partNo}: ${result.error}`);
         setSavedRows((old) => [...old, {
-          id: result.id, partNo: part.partNo, partName: part.partName, backNo: part.backNo,
+          id: result.id, vendorPartId: part.vendorPartId, partNo: part.partNo, partName: part.partName, backNo: part.backNo,
           qtyPerKanban: part.qtyPerKanban, usesKanban: part.usesKanban, uom: part.uom, plannedKanban: kanban, remainingKanban: 0,
           equivalentKanban: kanban, standardKanban: part.standardKanban, hold: false, blockedReason: null, po: part.po,
         }]);
@@ -214,7 +224,7 @@ export function CutoffOrderForm({
         submitting.current = false;
         return;
       }
-      const result = await runCutoffAction(vendorId, cutoffAt, cleanReason || undefined);
+      const result = await runCutoffAction(vendorId, cutoffAt, cleanReason || undefined, selectedPoNo);
       if (result.error || !result.jobId) throw new Error(result.error ?? 'Proses cutoff gagal dimulai.');
       setJobId(result.jobId);
     } catch (err) {
@@ -253,9 +263,17 @@ export function CutoffOrderForm({
             <div className={cn('flex h-11 items-center gap-2 rounded-2xl border px-4 text-[13px] font-semibold',
               ready ? 'border-ok/30 bg-ok/10 text-ok' : 'border-line bg-surface text-ink-muted')}>
               <Clock3 className="size-4" aria-hidden />
-              {ready ? 'Siap diterbitkan' : 'Menunggu cutoff'}
+              {ready ? 'Cutoff tercapai' : 'Menunggu cutoff'}
             </div>
           </div>
+        </div>
+
+        <div className="mt-5 max-w-md">
+          <label htmlFor="cutoff-po" className="mb-2 block text-[14px] font-semibold">Nomor PO untuk Order Sheet ini<span className="ml-1 text-ng">*</span></label>
+          <SelectSearch id="cutoff-po" value={selectedPoNo} required={totalKanban + addedKanban > 0} placeholder="Pilih nomor PO" disabled={!poNos.length || 'error' in delivery}
+            options={poNos.map(no => ({ value: no, label: no }))} onValueChange={value => { setPoChoice(value); setError(undefined); }} />
+          <p className="mt-2 text-xs text-ink-muted">Pilihan hanya berlaku untuk Order Sheet yang akan diterbitkan. Sisa qty di bawah mengikuti PO ini.</p>
+          {!poNos.length && <p role="status" className="mt-2 text-sm text-warn">Belum ada PO yang berlaku untuk part dan tanggal kirim ini.</p>}
         </div>
 
         <div className="mb-3 mt-7 flex flex-wrap items-end justify-between gap-3">
@@ -311,7 +329,7 @@ export function CutoffOrderForm({
                             : `${difference > 0 ? '+' : ''}${numberLabel(difference)} ${row.usesKanban ? 'kanban' : row.uom}`}
                       </span>
                     </td>
-                    <td className="px-4 py-4"><PoCell uom={row.uom} po={row.po} needPcs={draft.hold ? 0 : quantity * row.qtyPerKanban} /></td>
+                    <td className="px-4 py-4"><PoCell selected={Boolean(selectedPoNo)} uom={row.uom} po={poForPart(row.vendorPartId)} needPcs={draft.hold ? 0 : quantity * row.qtyPerKanban} /></td>
                     <td className="px-4 py-4 text-right">
                       <input
                         aria-label={`Qty order ${row.partNo} (${row.usesKanban ? 'kanban' : row.uom})`}
@@ -359,7 +377,7 @@ export function CutoffOrderForm({
                             : `${difference > 0 ? '+' : ''}${numberLabel(difference)} ${part.usesKanban ? 'kanban' : part.uom}`}
                       </span>
                     </td>
-                    <td className="px-4 py-4"><PoCell uom={part.uom} po={part.po} needPcs={quantity * part.qtyPerKanban} /></td>
+                    <td className="px-4 py-4"><PoCell selected={Boolean(selectedPoNo)} uom={part.uom} po={poForPart(part.vendorPartId)} needPcs={quantity * part.qtyPerKanban} /></td>
                     <td className="px-4 py-4 text-right">
                       <input
                         aria-label={`Qty order ${part.partNo} (${part.usesKanban ? 'kanban' : part.uom})`}
@@ -459,7 +477,7 @@ export function CutoffOrderForm({
         </p>
       ) : null}
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={busy || finished || !ready} icon={busy ? Loader2 : undefined}>
+        <Button type="submit" disabled={busy || finished || !ready || 'error' in delivery || (totalKanban + addedKanban > 0 && (!selectedPoNo || poCapacityInvalid))} icon={busy ? Loader2 : undefined}>
           {busy ? 'Sedang memproses…' : totalKanban + addedKanban > 0 ? 'Terbitkan Order Sheet' : 'Proses cutoff'}
         </Button>
         <Button variant="outline" icon={Save} onClick={() => void submit(false)} disabled={busy || finished || changed.length + added.length === 0}>
@@ -472,8 +490,8 @@ export function CutoffOrderForm({
 }
 
 /** PO yang akan dipakai saat terbit dan sisanya (F-19, F-44); merah bila order melebihi sisa. */
-function PoCell({ po, needPcs, uom }: { po: CutoffPo; needPcs: number; uom: string }) {
-  if (!po) return <span className="text-[12px] font-semibold text-warn">Belum ada PO</span>;
+function PoCell({ po, needPcs, uom, selected }: { po: CutoffPo; needPcs: number; uom: string; selected: boolean }) {
+  if (!po) return <span className="text-[12px] font-semibold text-warn">{selected ? 'Part tidak ada di PO pilihan' : 'Pilih nomor PO dahulu'}</span>;
   const kurang = needPcs > po.remainingPcs;
   return (
     <div>

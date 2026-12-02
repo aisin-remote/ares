@@ -31,7 +31,6 @@ const statusSchema = z.enum([
 const docTypeSchema = z.enum(['ALL', 'GR', 'GR_REVERSAL']);
 const poMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Bulan harus YYYY-MM');
 const poSyncSchema = z.object({ month: poMonthSchema, preview: z.boolean().default(false) });
-const poSelectionSchema = z.object({ month: poMonthSchema, supplier: z.string().trim().min(1).max(16), poNo: z.string().trim().min(1).max(16) });
 const masterSyncSchema = z.object({ preview: z.boolean().default(false) });
 const kanbanDetailSchema = saveSapKanbanSchema.pick({ supplierId: true, material: true }).extend({
   kanbanId: z.preprocess((value) => value === undefined ? null : value, z.coerce.number().int().positive().nullable()),
@@ -177,12 +176,6 @@ export class SapController {
   @RequirePermission('sap.po.sync')
   syncPo(@Body(new ZodValidationPipe(poSyncSchema)) body: z.infer<typeof poSyncSchema>, @Req() req: Request) {
     return this.po.enqueue(body.month, body.preview, actorOf(req).userId);
-  }
-
-  @Put('po/selection')
-  @RequirePermission('picklist.issue')
-  selectPo(@Body(new ZodValidationPipe(poSelectionSchema)) body: z.infer<typeof poSelectionSchema>, @Req() req: Request) {
-    return this.po.selectPo(body.month, body.supplier, body.poNo, actorOf(req).userId);
   }
 
   /** F-01/F-02: tarik master supplier, part, dan part supplier dari staging SAP. */

@@ -332,6 +332,26 @@ describe('PicklistService.issueManual (F-17, F-21, F-22, 6.6.1)', () => {
 });
 
 describe('PicklistService.issueAutomatic (F-16, F-18, 6.1–6.2)', () => {
+  it('pilihan PO dari persiapan Order Sheet ikut antrean job dan snapshot order cutoff', async () => {
+    const cutoffAt = new Date('2026-06-28T17:00:00Z');
+    const sapPoNo = `46${stamp}06`;
+    const poId = (await db.insert(poHeaders).values({ vendorId, sapPoNo, ...poPeriodForDate('2026-06-01') }).$returningId())[0]!.id;
+    await db.insert(poLines).values({ poId, partId: partA, item: '00010', openQty: 1000, syncedAt: new Date() });
+    await db.insert(orderQueues).values({ vendorPartId: vpA, cutoffAt, pcs: 100 });
+    try {
+      expect(await svc.issueAutomatic(vendorId, cutoffAt, actor)).toMatchObject({ status: 'BLOCKED', reason: expect.stringContaining('Pilih satu nomor PO') });
+      await cutoffSvc.enqueue(actor, { vendorId, cutoffAt: cutoffAt.toISOString(), sapPoNo });
+      expect(jobs.at(-1)).toMatchObject({ name: 'run-cutoff', payload: { target: { vendorId, sapPoNo } } });
+      const result = await cutoffSvc.runDue(new Date('2026-06-30T17:00:00Z'), actor, { vendorId, cutoffAt, sapPoNo });
+      expect(result).toMatchObject({ groups: 1, created: 1 });
+      const issued = result.results[0]!.result;
+      if (issued.status !== 'CREATED') throw new Error('Order Sheet tidak terbit');
+      expect((await db.select().from(picklistLines).where(eq(picklistLines.picklistId, issued.id))).map(line => line.sapPoNo)).toEqual([sapPoNo]);
+    } finally {
+      await db.update(poLines).set({ isActive: false }).where(eq(poLines.poId, poId));
+    }
+  });
+
   it('trigger dari detail hanya memproses supplier dan cutoff yang dipilih', async () => {
     jobs.length = 0;
     const selectedAt = new Date('2026-06-21T17:00:00Z');
