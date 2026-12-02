@@ -45,7 +45,7 @@ import {
 } from '@ares/db';
 import type { PicklistStatus, PicklistType, ReceiptStatus, SupplierOrderStandard, LivePoOverview } from '@ares/contracts';
 import { getEntityDef, type MasterEntity } from '@ares/contracts';
-import { deliveryForCutoff, nextCutoff, orderSheetDisplayNo, pickPoItem } from '@ares/domain';
+import { deliveryForCutoff, nextCutoff, suggestManualDelivery, orderSheetDisplayNo, pickPoItem } from '@ares/domain';
 import type { GlobalSearchResult, NavNotification } from './shell-types';
 import { apiFetch } from './api';
 
@@ -1108,16 +1108,16 @@ export async function getPicklistNeighbors(scope: VendorScope, currentId: number
  * KHUSUS layar PPIC. Jangan dipakai ulang di portal: isinya seluruh supplier
  * aktif, dan daftar pesaing ikut terkirim ke browser walaupun tidak dirender.
  *
- * Digabung di sini (tiga query + gabung di memori) karena satu form memang
- * butuh ketiganya sekaligus; layar tidak perlu tahu susunan tabelnya.
+ * Staging menentukan supplier yang tampil; profil ARES hanya melengkapi
+ * kesiapan dan ID untuk penerbitan, tanpa membuat master saat halaman dibaca.
  */
 export type OrderPoWindow = { sapPoNo: string; item: string; validFrom: string; validTo: string; openQty: number; remainingPcs: number };
 
-export async function getOrderOptions() {
+export async function getOrderOptions(now = new Date()) {
   const db = getDb();
-  const [vendorRows, cutoffRows, vendorPartRows, source] = await Promise.all([
+  const [vendorRows, cutoffRows, vendorPartRows, source, holidayRows] = await Promise.all([
     db
-      .select({ id: vendors.id, name: vendors.name, sapVendorNo: vendors.sapVendorNo })
+      .select({ id: vendors.id, name: vendors.name, sapVendorNo: vendors.sapVendorNo, deliveryDays: vendors.deliveryDays })
       .from(vendors)
       .where(and(eq(vendors.isActive, true), eq(vendors.source, 'SAP')))
       .orderBy(asc(vendors.name)),
@@ -1126,9 +1126,10 @@ export async function getOrderOptions() {
         id: vendorCutoffs.id,
         vendorId: vendorCutoffs.vendorId,
         arrivalTime: vendorCutoffs.arrivalTime,
+        workdays: vendorCutoffs.workdays, leadDays: vendorCutoffs.leadDays, holidayShift: vendorCutoffs.holidayShift,
       })
       .from(vendorCutoffs)
-      .where(eq(vendorCutoffs.isActive, true)),
+      .where(eq(vendorCutoffs.isActive, true)).orderBy(asc(vendorCutoffs.id)),
     db
       .select({
         id: vendorParts.id,
@@ -1147,19 +1148,43 @@ export async function getOrderOptions() {
       .where(and(eq(vendorParts.isActive, true), eq(parts.isActive, true), eq(vendorParts.source, 'SAP'), eq(parts.source, 'SAP')))
       .orderBy(asc(parts.partNo)),
     apiFetch<SupplierOrderStandard[]>('/sap/master/standards'),
+    db.select({ date: holidays.date }).from(holidays).where(eq(holidays.isActive, true)),
   ]);
 
-  return vendorRows.filter(v => source.some(s => s.id === v.sapVendorNo)).map((v) => ({
-    ...v,
-    name: source.find(s => s.id === v.sapVendorNo)!.name,
-    cutoffs: cutoffRows.filter((c) => c.vendorId === v.id),
-    parts: vendorPartRows
-      .filter((p) => p.vendorId === v.id && source.find(s => s.id === v.sapVendorNo)!.parts.some(part => part.id === `${v.sapVendorNo}|${p.material}`))
-      .map((part) => ({
-        ...part,
-        poWindows: [] as OrderPoWindow[],
-      })),
-  }));
+  return source.map((supplier) => {
+    const local = vendorRows.find(v => v.sapVendorNo === supplier.id);
+    const cutoffs = local ? cutoffRows.filter(c => c.vendorId === local.id) : [];
+    const linkedParts = local ? vendorPartRows
+      .filter(p => p.vendorId === local.id && supplier.parts.some(part => part.id === `${supplier.id}|${p.material}`))
+      .map(part => ({ ...part, poWindows: [] as OrderPoWindow[] })) : [];
+    const setupIssues: string[] = [];
+    const kanbanScope = linkedParts.length ? supplier.parts.filter(part => linkedParts.some(localPart => part.id === `${supplier.id}|${localPart.material}`)) : supplier.parts;
+    const missingKanban = kanbanScope.filter(part => part.usesKanban && (part.qtyPerKanban <= 0 || !part.backNo.trim()));
+    let suggestedDelivery: { deliveryDate: string; arrivalTime: string } | null = null;
+    let scheduleError: string | null = null;
+    if (cutoffs[0]) {
+      try {
+        const suggested = suggestManualDelivery({ ...cutoffs[0], now, deliveryDays: local?.deliveryDays, holidays: holidayRows.map(row => row.date) });
+        if (suggested) suggestedDelivery = { deliveryDate: suggested.deliveryDate, arrivalTime: suggested.arrivalTime };
+        else scheduleError = 'Jadwal supplier belum menghasilkan tanggal kirim. Periksa pengaturan cutoff dan hari pengiriman.';
+      } catch { scheduleError = 'Jadwal supplier belum valid. Periksa pengaturan cutoff dan hari pengiriman.'; }
+    }
+    if (!local) setupIssues.push('Lengkapi dan simpan pengaturan supplier di Master Data → Supplier.');
+    if (!cutoffs.length) setupIssues.push('Tambahkan jadwal di Setting → Cutoff Supplier.');
+    if (scheduleError) setupIssues.push(scheduleError);
+    if (missingKanban.length) setupIssues.push(`Lengkapi qty per kanban dan back number di menu Kanban untuk: ${missingKanban.slice(0, 3).map(part => part.partNo).join(', ')}${missingKanban.length > 3 ? ` dan ${missingKanban.length - 3} part lainnya` : ''}. Jika tanpa kanban, atur di Part Supplier.`);
+    if (!linkedParts.length) {
+      if (!supplier.parts.length) setupIssues.push('Supplier belum memiliki pasangan part aktif dari SAP. Lengkapi master part supplier di SAP.');
+      else {
+        setupIssues.push('Simpan pengaturan pasangan part di Master Data → Part Supplier agar siap digunakan untuk order.');
+      }
+    }
+    return { id: local?.id ?? null, name: supplier.name, sapVendorNo: supplier.sapVendorNo,
+      cutoffs, parts: linkedParts, setupIssues, suggestedDelivery,
+      preparation: { supplierReady: Boolean(local), cutoffReady: Boolean(suggestedDelivery),
+        sourcePartCount: supplier.parts.length, linkedPartCount: linkedParts.length,
+        missingKanbanCount: missingKanban.length, kanbanPartCount: kanbanScope.filter(part => part.usesKanban).length } };
+  }).sort((a, b) => Number(a.setupIssues.length > 0) - Number(b.setupIssues.length > 0) || a.name.localeCompare(b.name, 'id-ID'));
 }
 
 export type OrderOption = Awaited<ReturnType<typeof getOrderOptions>>[number];

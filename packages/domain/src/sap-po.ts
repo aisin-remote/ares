@@ -2,6 +2,12 @@ import { poPeriodForDate } from './picklist';
 
 const SAP_PO_CUTOFF_DAY = 24;
 
+export function orderQuantityLimit(remainingPcs: number, qtyPerBox: number, usesKanban: boolean): number {
+  const unit = usesKanban ? qtyPerBox : 1;
+  if (!Number.isFinite(remainingPcs) || remainingPcs < 0 || !Number.isSafeInteger(unit) || unit < 1) return 0;
+  return Math.floor(remainingPcs / unit);
+}
+
 export function supplierPoSelectionKey(month: string, supplierCode: string) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !supplierCode || supplierCode.length > 16)
     throw new Error('Supplier atau bulan PO tidak valid');

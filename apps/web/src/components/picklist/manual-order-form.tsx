@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react';
 import { issueManualAction, loadOrderPoAction } from '@/app/(app)/picklist/actions';
@@ -8,7 +9,7 @@ import type { OrderOption, OrderPoWindow } from '@/lib/queries';
 import { SelectSearch } from '@/components/ui/select-search';
 import { cn } from '@/components/ui/cn';
 import { useFeedback } from '@/components/ui/feedback-provider';
-import { isPoValidForDelivery } from '@ares/domain';
+import { isPoValidForDelivery, orderQuantityLimit } from '@ares/domain';
 
 const INPUT =
   'h-11 w-full rounded-2xl border border-line bg-surface px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card';
@@ -40,15 +41,18 @@ function poTersedia(part: OrderOption['parts'][number], deliveryDate: string) {
 export function ManualOrderForm({
   vendors,
   defaultDeliveryDate,
+  initialSupplierCode,
 }: {
   vendors: OrderOption[];
   defaultDeliveryDate: string;
+  initialSupplierCode?: string;
 }) {
-  const [vendorId, setVendorId] = useState<number | ''>(vendors[0]?.id ?? '');
+  const initialVendor = vendors.find(vendor => vendor.sapVendorNo === initialSupplierCode) ?? vendors[0];
+  const [vendorKey, setVendorKey] = useState(initialVendor?.sapVendorNo ?? '');
   const [deliveryDate, setDeliveryDate] = useState(defaultDeliveryDate);
   const [note, setNote] = useState('');
   const [boxesByPart, setBoxesByPart] = useState<Record<number, string>>(() =>
-    kosongkanJumlah(vendors[0]?.parts ?? []),
+    kosongkanJumlah(initialVendor?.parts ?? []),
   );
   const [error, setError] = useState<string | null>(null);
   const [sibuk, setSibuk] = useState(false);
@@ -58,22 +62,23 @@ export function ManualOrderForm({
   const router = useRouter();
   const feedback = useFeedback();
 
-  const selectedVendor = vendors.find((v) => v.id === vendorId);
-  const poReady = livePo?.vendorId === vendorId && livePo.date === deliveryDate;
-  const poBusy = Boolean(selectedVendor && deliveryDate && !poReady && !poError);
+  const selectedVendor = vendors.find((v) => v.sapVendorNo === vendorKey);
+  const vendorId = selectedVendor?.id ?? null;
+  const poReady = vendorId !== null && livePo?.vendorId === vendorId && livePo.date === deliveryDate;
+  const poBusy = Boolean(vendorId !== null && selectedVendor?.parts.length && deliveryDate && !poReady && !poError);
   const vendor = selectedVendor && { ...selectedVendor, parts: selectedVendor.parts.map(part => ({ ...part, poWindows: poReady ? livePo.po[part.id] ?? [] : [] })) };
   useEffect(() => {
     let cancelled = false;
     setPoError(null);
     setLivePo(null);
-    if (vendorId === '' || !deliveryDate) return;
+    if (vendorId === null || !selectedVendor?.parts.length || !deliveryDate) return;
     void loadOrderPoAction(vendorId, deliveryDate).then(result => {
       if (cancelled) return;
       if ('error' in result) setPoError(result.error ?? 'PO staging belum dapat dibaca.');
       else setLivePo({ vendorId, date: deliveryDate, po: result.po });
     }).catch(() => { if (!cancelled) setPoError('PO staging belum dapat dibaca. Coba kembali.'); });
     return () => { cancelled = true; };
-  }, [vendorId, deliveryDate, poAttempt]);
+  }, [vendorKey, vendorId, selectedVendor?.parts.length, deliveryDate, poAttempt]);
   const jumlahDipilih = (vendor?.parts ?? []).filter(
     (part) => Number(boxesByPart[part.id] ?? 0) > 0,
   ).length;
@@ -81,20 +86,29 @@ export function ManualOrderForm({
     (total, part) => total + (part.usesKanban ? Math.max(0, Number(boxesByPart[part.id] ?? 0) || 0) : 0),
     0,
   );
-  const masalahMaster = [
-    !vendor?.sapVendorNo ? 'Nomor SAP supplier belum diisi.' : null,
-    !vendor?.cutoffs.length ? 'Jadwal cutoff supplier belum tersedia.' : null,
-    !vendor?.parts.length ? 'Part supplier aktif belum tersedia.' : null,
-  ].filter((item): item is string => Boolean(item));
-  const partTanpaPo = (vendor?.parts ?? []).filter((part) => poTersedia(part, deliveryDate).sisa <= 0);
+  const masalahMaster = vendor?.setupIssues ?? [];
+  const partTanpaPo = (vendor?.parts ?? []).filter((part) => orderQuantityLimit(poTersedia(part, deliveryDate).sisa, part.qtyPerBox, part.usesKanban) <= 0);
+  const invalidQuantity = (vendor?.parts ?? []).some(part => {
+    const value = boxesByPart[part.id] ?? '';
+    return value !== '' && (!Number.isSafeInteger(Number(value)) || Number(value) < 0);
+  });
   const partDipilihBermasalah = (vendor?.parts ?? []).filter((part) => {
     const box = Math.max(0, Number(boxesByPart[part.id] ?? 0) || 0);
-    return box > 0 && box * part.qtyPerBox > poTersedia(part, deliveryDate).sisa;
+    return poReady && box > orderQuantityLimit(poTersedia(part, deliveryDate).sisa, part.qtyPerBox, part.usesKanban);
   });
+  const selectedPos = [...new Set((vendor?.parts ?? []).flatMap(part => part.poWindows.map(po => po.sapPoNo)))];
+  const unitTotals = new Map<string, number>();
+  for (const part of vendor?.parts ?? []) {
+    const qty = Number(boxesByPart[part.id] ?? 0);
+    if (Number.isFinite(qty) && qty > 0) unitTotals.set(part.uom, (unitTotals.get(part.uom) ?? 0) + qty * part.qtyPerBox);
+  }
+  const qtySummary = [...unitTotals].map(([unit, qty]) => `${qty.toLocaleString('id-ID')} ${unit}`).join(' · ') || '0';
 
-  function gantiVendor(id: number | '') {
-    setVendorId(id);
-    setBoxesByPart(kosongkanJumlah(vendors.find((item) => item.id === id)?.parts ?? []));
+  function gantiVendor(key: string) {
+    setVendorKey(key);
+    const selected = vendors.find(item => item.sapVendorNo === key);
+    setDeliveryDate(selected?.suggestedDelivery?.deliveryDate ?? defaultDeliveryDate);
+    setBoxesByPart(kosongkanJumlah(selected?.parts ?? []));
     setError(null);
   }
 
@@ -105,7 +119,7 @@ export function ManualOrderForm({
   async function simpan() {
     if (!poReady || poError) { setError(poError ?? 'Tunggu pemeriksaan PO staging selesai.'); return; }
     setError(null);
-    if (!vendor) {
+    if (!vendor || vendor.id === null) {
       setError('Pilih supplier.');
       return;
     }
@@ -143,7 +157,7 @@ export function ManualOrderForm({
 
     setSibuk(true);
     const res = await issueManualAction({
-      vendorId: Number(vendorId),
+      vendorId: vendor.id,
       deliveryDate,
       lines: isi,
       note: note.trim() || undefined,
@@ -165,7 +179,7 @@ export function ManualOrderForm({
   if (vendors.length === 0) {
     return (
       <p className="px-6 py-10 text-center text-[14px] text-ink-muted">
-        Belum ada supplier aktif. Isi master supplier dan part supplier lebih dulu.
+        Belum ada supplier aktif di staging SAP.
       </p>
     );
   }
@@ -179,11 +193,12 @@ export function ManualOrderForm({
           </label>
           <SelectSearch
             id="vendor"
-            value={vendorId}
+            value={vendorKey}
             required
             placeholder="Pilih supplier"
-            onValueChange={(value) => gantiVendor(value === '' ? '' : Number(value))}
-            options={vendors.map((vendor) => ({ value: vendor.id, label: vendor.name }))}
+            onValueChange={gantiVendor}
+            options={vendors.map((vendor) => ({ value: vendor.sapVendorNo,
+              label: `${vendor.name} (${vendor.sapVendorNo})${vendor.setupIssues.length ? ' — Belum siap' : ''}` }))}
           />
         </div>
 
@@ -198,6 +213,9 @@ export function ManualOrderForm({
             onChange={(e) => setDeliveryDate(e.target.value)}
             className={INPUT}
           />
+          {vendor?.suggestedDelivery && <p className="mt-2 text-xs text-ink-muted">Saran jadwal: {vendor.suggestedDelivery.deliveryDate} · cutoff, lead time, dan kalender supplier.
+            {deliveryDate !== vendor.suggestedDelivery.deliveryDate && <button type="button" onClick={() => setDeliveryDate(vendor.suggestedDelivery!.deliveryDate)} className="ml-2 font-semibold underline">Pakai saran</button>}
+          </p>}
         </div>
 
         <div>
@@ -217,7 +235,8 @@ export function ManualOrderForm({
       {poBusy && <p role="status" className="mt-5 text-sm text-ink-muted">Memeriksa PO staging untuk tanggal kirim…</p>}
       {poError && <div role="alert" className="mt-5 rounded-2xl border border-ng/25 bg-ng/8 p-4 text-sm text-ng">{poError}
         <button type="button" onClick={() => setPoAttempt(value => value + 1)} className="ml-3 font-semibold underline">Periksa ulang PO</button></div>}
-      {!poBusy && !poError && <div
+      {(masalahMaster.length > 0 || (!poBusy && !poError)) && <div
+        role={masalahMaster.length > 0 ? 'status' : undefined}
         className={cn(
           'mt-5 flex items-start gap-3 rounded-2xl border px-4 py-3 text-[14px]',
           masalahMaster.length > 0
@@ -237,16 +256,23 @@ export function ManualOrderForm({
             {masalahMaster.length > 0
               ? 'Supplier belum siap diorder'
               : partTanpaPo.length > 0
-                ? `${partTanpaPo.length} part tanpa sisa PO bulan ini`
+                ? `${partTanpaPo.length} part belum memiliki kapasitas order`
                 : 'Supplier siap diorder'}
           </p>
-          <p className="mt-0.5 opacity-85">
-            {masalahMaster.length > 0
-              ? masalahMaster.join(' ')
-              : partTanpaPo.length > 0
-                ? `Tanggal kirim ${deliveryDate} memakai PO bulan ${deliveryDate.slice(0, 7)}. Part tanpa PO atau yang PO-nya habis tetap diisi 0.`
+          {masalahMaster.length > 0 ? <>
+            <ul className="mt-2 list-disc space-y-1 pl-5">{masalahMaster.map(issue => <li key={issue}>{issue}</li>)}</ul>
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold">
+              <Link className="underline" href={`/suppliers/readiness/${encodeURIComponent(vendorKey)}?month=${deliveryDate.slice(0, 7)}`}>Lihat checklist kesiapan</Link>
+              <Link className="underline" href={`/master/vendors?q=${encodeURIComponent(vendorKey)}`}>Supplier</Link>
+              <Link className="underline" href="/settings/cutoff">Cutoff Supplier</Link>
+              <Link className="underline" href={`/master/kanban?q=${encodeURIComponent(vendorKey)}`}>Kanban</Link>
+              <Link className="underline" href={`/master/vendorParts?q=${encodeURIComponent(vendorKey)}`}>Part Supplier</Link>
+            </div>
+          </> : <p className="mt-0.5 opacity-85">
+            {partTanpaPo.length > 0
+                ? `Tanggal kirim ${deliveryDate} memakai PO bulan ${deliveryDate.slice(0, 7)}. Part tanpa PO, PO habis, atau sisa kurang dari satu box tetap diisi 0.`
                 : 'Master supplier, cutoff, part supplier, dan PO sudah tersedia untuk tanggal kirim ini.'}
-          </p>
+          </p>}
         </div>
       </div>}
 
@@ -254,10 +280,10 @@ export function ManualOrderForm({
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
           <div>
             <span className={LABEL}>
-              Part dan jumlah box<span className="ml-1 text-ng">*</span>
+              Part dan qty order<span className="ml-1 text-ng">*</span>
             </span>
             <p className="text-[13px] text-ink-muted">
-              Isi jumlah box yang dipesan. Biarkan 0 untuk part yang tidak ikut order.
+              Isi box untuk part berkanban, atau qty satuan untuk part tanpa kanban. Biarkan 0 jika tidak ikut order.
             </p>
           </div>
           <span className="rounded-full border border-line bg-surface px-3 py-1.5 text-[12px] font-semibold text-ink-soft">
@@ -291,8 +317,14 @@ export function ManualOrderForm({
                 {vendor.parts.map((part) => {
                   const dipilih = Number(boxesByPart[part.id] ?? 0) > 0;
                   const po = poTersedia(part, deliveryDate);
+                  const maxQty = orderQuantityLimit(po.sisa, part.qtyPerBox, part.usesKanban);
+                  const entered = Number(boxesByPart[part.id] ?? 0);
+                  const invalid = !Number.isSafeInteger(entered) || entered < 0;
+                  const overLimit = poReady && entered > maxQty;
+                  const unit = part.usesKanban ? 'box' : part.uom;
+                  const qtyError = invalid ? 'Isi angka bulat minimal 0.' : overLimit ? `Melebihi sisa PO. Maksimal ${maxQty.toLocaleString('id-ID')} ${unit}.` : null;
                   const pcsDipilih = (Number(boxesByPart[part.id] ?? 0) || 0) * part.qtyPerBox;
-                  const poCukup = po.sisa > 0 && pcsDipilih <= po.sisa;
+                  const poCukup = maxQty > 0 && !invalid && !overLimit;
                   return (
                     <tr
                       key={part.id}
@@ -324,24 +356,32 @@ export function ManualOrderForm({
                             ? 'PO belum ada'
                             : po.sisa <= 0
                               ? `PO habis · 0 / ${po.qtyPo} ${part.uom}`
+                              : maxQty === 0 && part.usesKanban ? 'Sisa kurang dari 1 box'
                               : pcsDipilih > po.sisa
                                 ? `PO kurang · sisa ${po.sisa} ${part.uom}`
                                 : `Sisa PO · ${po.sisa} / ${po.qtyPo} ${part.uom}`}
                         </span>
                       </td>
-                      <td className="px-5 py-3 text-right">
+                      <td className="min-w-60 px-5 py-3 text-right">
                         <input
                           aria-label={`Qty order ${part.partNo} (${part.usesKanban ? 'box' : part.uom})`}
                           type="number"
                           inputMode="numeric"
                           min={0}
+                          max={maxQty}
                           step={1}
+                          aria-invalid={Boolean(qtyError)}
+                          aria-describedby={`qty-help-${part.id}`}
+                          disabled={!poReady || Boolean(poError) || maxQty <= 0 || sibuk}
                           value={boxesByPart[part.id] ?? '0'}
                           onFocus={(event) => event.currentTarget.select()}
                           onChange={(event) => ubahJumlah(part.id, event.target.value)}
-                          className="h-10 w-28 rounded-xl border border-line bg-surface px-3 text-right text-[15px] font-semibold tabular outline-none transition-colors focus:border-accent focus:bg-card"
+                          className={cn('h-10 w-28 rounded-xl border bg-surface px-3 text-right text-[15px] font-semibold tabular outline-none transition-colors focus:border-accent focus:bg-card disabled:opacity-50', qtyError ? 'border-ng' : 'border-line')}
                         />
-                        <div className="mt-1 text-xs text-ink-muted">{part.usesKanban ? 'box' : part.uom}</div>
+                        <div id={`qty-help-${part.id}`} className="mt-2 text-xs leading-5 text-ink-muted">
+                          {poReady ? <><span className="block">Sisa PO {po.sisa.toLocaleString('id-ID')} {part.uom}{part.usesKanban ? ` · ${part.qtyPerBox.toLocaleString('id-ID')} ${part.uom}/box` : ''}</span><span className="block font-semibold text-ink-soft">Maksimal {maxQty.toLocaleString('id-ID')} {unit}</span></> : 'Menunggu pemeriksaan PO'}
+                          {qtyError && <p role="alert" className="mt-1 text-ng">{qtyError}</p>}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -381,11 +421,18 @@ export function ManualOrderForm({
         </p>
       ) : null}
 
-      <div className="mt-6 flex items-center gap-3">
+      <section aria-label="Ringkasan order" className="sticky bottom-3 z-20 mt-6 rounded-2xl border border-line-strong bg-card p-4 shadow-lift">
+        <div className="mb-3 grid grid-cols-2 gap-x-5 gap-y-2 border-b border-line pb-3 text-xs xl:grid-cols-4">
+          <div><p className="text-ink-muted">Supplier</p><p className="mt-1 font-semibold">{vendor?.name ?? '—'} · {vendorKey}</p></div>
+          <div><p className="text-ink-muted">Nomor PO</p><p className="mt-1 font-semibold">{poBusy ? 'Memeriksa…' : poError ? 'Belum terverifikasi' : selectedPos.join(', ') || '—'}</p></div>
+          <div><p className="text-ink-muted">Tanggal / jam datang</p><p className="mt-1 font-semibold">{deliveryDate || '—'} · {vendor?.cutoffs[0]?.arrivalTime.slice(0, 5) ?? '—'} WIB</p></div>
+          <div><p className="text-ink-muted">Total dipilih</p><p className="mt-1 font-semibold">{jumlahDipilih} part · {totalBox.toLocaleString('id-ID')} box · {qtySummary}</p></div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={() => void simpan()}
-          disabled={sibuk || poBusy || !poReady || Boolean(poError) || masalahMaster.length > 0 || partDipilihBermasalah.length > 0}
+          disabled={sibuk || poBusy || !poReady || Boolean(poError) || masalahMaster.length > 0 || invalidQuantity || jumlahDipilih === 0 || partDipilihBermasalah.length > 0}
           className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-6 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft disabled:opacity-60"
         >
           {sibuk ? (
@@ -404,7 +451,9 @@ export function ManualOrderForm({
         >
           Batal
         </button>
-      </div>
+        {partDipilihBermasalah.length > 0 && <p role="status" className="text-sm text-ng">Kurangi qty yang melebihi batas PO sebelum menerbitkan.</p>}
+        </div>
+      </section>
     </div>
   );
 }

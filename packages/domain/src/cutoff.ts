@@ -179,3 +179,18 @@ export function deliveryForCutoff(
   if (!scheduled) return { error: 'Periode pengiriman supplier tidak menghasilkan tanggal delivery berikutnya' };
   return { deliveryDate: scheduled.deliveryDate, arrivalTime: scheduled.arrivalTime };
 }
+
+/** Saran order manual mengikuti kalender cutoff dan tidak memilih ETA yang sudah lewat. */
+export function suggestManualDelivery(input: NextCutoffInput & { deliveryDays?: string | null }): ScheduledDeliveryResult | null {
+  let cursor = input.now;
+  for (let attempt = 0; attempt < 366; attempt++) {
+    const cutoff = nextCutoff({ ...input, now: cursor });
+    if (!cutoff) return null;
+    const delivery = deliveryForCutoff({ ...input, deliveryDays: input.deliveryDays, cutoffAt: cutoff.cutoffAt });
+    if ('error' in delivery) throw new Error(delivery.error);
+    const arrivalAt = new Date(`${delivery.deliveryDate}T${delivery.arrivalTime}+07:00`);
+    if (arrivalAt >= input.now) return { ...delivery, arrivalAt };
+    cursor = new Date(cutoff.cutoffAt.getTime() + DAY);
+  }
+  return null;
+}
