@@ -19,9 +19,10 @@ describe('pembacaan PO dengan cutoff staging', () => {
     expect(request.input.mock.calls.map(([key, , value]) => [key, value])).toEqual([['from', from], ['to', to]]);
     expect(request.query).toHaveBeenCalledTimes(1);
     const query = request.query.mock.calls[0]![0] as string;
-    expect(query).toContain('h.CHR_CREATE_DATE)) >= @from');
-    expect(query).toContain('h.CHR_CREATE_DATE)) < @to');
-    expect(query).not.toContain('CHR_CREATE_DATE2');
+    expect(query).toContain('h.CHR_CREATE_DATE2 AS createdDate');
+    expect(query).toContain('h.CHR_CREATE_DATE2)) >= @from');
+    expect(query).toContain('h.CHR_CREATE_DATE2)) < @to');
+    expect(query).not.toMatch(/h\.CHR_CREATE_DATE\b/);
   });
   it('menolak bulan tidak valid sebelum koneksi dan snapshot terpotong sebelum diterapkan', async () => {
     const { gateway, connect } = fixture(Array(10001).fill({}));
