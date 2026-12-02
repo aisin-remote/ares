@@ -1631,7 +1631,10 @@ export async function getLiveOrderPo(vendorId: number, deliveryDate: string): Pr
   ]);
   if (!vendor?.code) throw new Error('Kode supplier SAP belum tersedia.');
   const live = await getPoOverview(deliveryDate.slice(0, 7), vendor.code);
-  const rows = live.items.filter(item => item.isActive).flatMap((item, index) => {
+  const selected = live.suppliers.find(row => row.id === vendor.code)?.selectedPoNo;
+  if (!selected && live.items.some(item => item.isActive))
+    throw new Error(`Pilih satu nomor PO untuk bulan ${deliveryDate.slice(0, 7)} di menu PO Supplier.`);
+  const rows = live.items.filter(item => item.isActive && item.sapPoNo === selected).flatMap((item, index) => {
     const pair = pairs.find(p => p.material === item.material);
     return pair ? [{ ...item, partId: pair.partId, sapPoItem: item.item,
       poLineId: defaults.find(p => p.no === item.sapPoNo && p.item === item.item)?.id ?? -(index + 1) }] : [];

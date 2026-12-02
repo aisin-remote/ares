@@ -17,6 +17,7 @@ export interface PoSyncJob {
 export interface LivePoOverview {
   readAt: string;
   suppliers: Array<{ id: string; name: string; sapVendorNo: string; poNos: string[]; itemCount: number;
+    selectedPoNo: string | null;
     openQty: number; orderedPcs: number; remainingPcs: number; syncedAt: string | null }>;
   items: Array<{ vendorId: string; sapPoNo: string; source: 'SAP'; item: string; partNo: string; partName: string;
     material: string; validFrom: string; validTo: string;

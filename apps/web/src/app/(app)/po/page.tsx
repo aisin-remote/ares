@@ -10,6 +10,7 @@ import { Card, CardHeader, CardBody } from '@/components/ui/card';
 import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
 import { ClickableRow } from '@/components/ui/clickable-row';
 import { waktu } from '@/components/picklist/status';
+import { PoNumberSelect } from '@/components/po/po-number-select';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,7 +74,7 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
               className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${status === value ? 'border-ink text-ink' : 'border-line text-ink-muted hover:border-ink'}`}>{label}</Link>
           ))}
         </div>
-        <p className="px-5 pb-3 text-xs text-ink-soft">Klik supplier yang sudah ada PO untuk melihat rincian. Sisa qty sudah dikurangi pesanan ARES yang tidak dibatalkan.</p>
+        <p className="px-5 pb-3 text-xs text-ink-soft">Pilih satu nomor PO untuk order tiap supplier bulan ini. Klik supplier untuk melihat rincian PO pilihan.</p>
         <Table scroll>
           <thead><tr>
             <Th sticky="left">Supplier</Th><Th>Status</Th><Th>Nomor PO</Th><Th align="right">Item</Th>
@@ -81,6 +82,8 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
           </tr></thead>
           <tbody>
             {shown.length ? shown.map((s) => {
+              const selectedItems = overview.items.filter(row => row.vendorId === s.id && row.sapPoNo === s.selectedPoNo);
+              const total = (field: 'openQty' | 'orderedPcs' | 'remainingPcs') => selectedItems.reduce((sum, row) => sum + row[field], 0);
               const cells = <>
                 <Td sticky="left" strong>
                   {s.itemCount
@@ -93,11 +96,13 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
                     {s.itemCount ? 'Sudah ada PO' : 'Belum ada PO'}
                   </span>
                 </Td>
-                <Td className="font-mono text-[13px]">{s.poNos.length ? s.poNos.join(', ') : '—'}</Td>
-                <Td align="right">{s.itemCount || '—'}</Td>
-                <Td align="right" className="tabular-nums">{s.itemCount ? number(s.openQty) : '—'}</Td>
-                <Td align="right" className="tabular-nums">{s.itemCount ? number(s.orderedPcs) : '—'}</Td>
-                <Td align="right" className="tabular-nums font-semibold">{s.itemCount ? number(s.remainingPcs) : '—'}</Td>
+                <Td>{s.poNos.length ? <PoNumberSelect key={`${month}:${s.id}`} month={month} supplier={s.id} name={s.name}
+                  poNos={s.poNos} activePoNos={[...new Set(overview.items.filter(row => row.vendorId === s.id && row.isActive).map(row => row.sapPoNo))]}
+                  selectedPoNo={s.selectedPoNo} editable={user.permissions.includes('picklist.issue')} /> : '—'}</Td>
+                <Td align="right">{s.selectedPoNo ? selectedItems.length : '—'}</Td>
+                <Td align="right" className="tabular-nums">{s.selectedPoNo ? number(total('openQty')) : '—'}</Td>
+                <Td align="right" className="tabular-nums">{s.selectedPoNo ? number(total('orderedPcs')) : '—'}</Td>
+                <Td align="right" className="tabular-nums font-semibold">{s.selectedPoNo ? number(total('remainingPcs')) : '—'}</Td>
                 <Td className="whitespace-nowrap">{s.syncedAt ? waktu(s.syncedAt) : '—'}</Td>
               </>;
               return s.itemCount

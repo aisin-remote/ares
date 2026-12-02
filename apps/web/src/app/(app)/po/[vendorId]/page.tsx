@@ -7,6 +7,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
 import { waktu } from '@/components/picklist/status';
+import { PoNumberSelect } from '@/components/po/po-number-select';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,6 +30,9 @@ export default async function PoVendorPage({
   const { suppliers, items } = await getPoOverview(month, vendorId);
   const supplier = suppliers[0];
   if (!supplier) notFound();
+  const selectedItems = items.filter(row => row.sapPoNo === supplier.selectedPoNo);
+  const total = (field: 'openQty' | 'orderedPcs' | 'remainingPcs') => supplier.selectedPoNo
+    ? number(selectedItems.reduce((sum, row) => sum + row[field], 0)) : '—';
   const inputClass = 'h-11 rounded-2xl border border-line bg-surface px-3 text-[14px] text-ink outline-none focus:border-line-strong';
 
   return (
@@ -52,28 +56,30 @@ export default async function PoVendorPage({
 
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4 a-rise">
         {[
-          { label: 'Nomor PO', value: supplier.poNos.join(', ') || '—', hint: `${supplier.itemCount} item` },
-          { label: 'Qty PO', value: number(supplier.openQty), hint: supplier.syncedAt ? `Dibaca dari staging ${waktu(supplier.syncedAt)}` : 'Belum ada PO pada bulan ini' },
-          { label: 'Sudah dipesan', value: number(supplier.orderedPcs), hint: 'Order Sheet yang tidak dibatalkan' },
-          { label: 'Sisa', value: number(supplier.remainingPcs), hint: 'Masih bisa dipesan bulan ini' },
+          { label: 'Nomor PO', value: supplier.poNos.length ? <PoNumberSelect key={`${month}:${supplier.id}`} month={month} supplier={supplier.id} name={supplier.name}
+            poNos={supplier.poNos} activePoNos={[...new Set(items.filter(row => row.isActive).map(row => row.sapPoNo))]}
+            selectedPoNo={supplier.selectedPoNo} editable={user.permissions.includes('picklist.issue')} /> : '—', hint: 'Dipakai untuk order supplier bulan ini' },
+          { label: 'Qty PO', value: total('openQty'), hint: supplier.syncedAt ? `Dibaca dari staging ${waktu(supplier.syncedAt)}` : 'Belum ada PO pada bulan ini' },
+          { label: 'Sudah dipesan', value: total('orderedPcs'), hint: 'Order Sheet yang tidak dibatalkan' },
+          { label: 'Sisa', value: total('remainingPcs'), hint: 'Masih bisa dipesan bulan ini' },
         ].map((metric) => (
           <Card key={metric.label} className="p-5">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{metric.label}</p>
-            <p className="mt-3 break-words text-[26px] font-extrabold tabular-nums tracking-tight">{metric.value}</p>
+            <div className="mt-3 break-words text-[26px] font-extrabold tabular-nums tracking-tight">{metric.value}</div>
             <p className="mt-2 text-xs leading-5 text-ink-muted">{metric.hint}</p>
           </Card>
         ))}
       </div>
 
       <Card>
-        <CardHeader icon={FileSpreadsheet} title="Item PO" subtitle={`${items.length} item berlaku ${month}`} />
+        <CardHeader icon={FileSpreadsheet} title="Item PO" subtitle={`${selectedItems.length} item pada PO pilihan · berlaku ${month}`} />
         <Table scroll>
           <thead><tr>
             <Th sticky="left">PO / item</Th><Th>Part</Th><Th align="right">Qty PO</Th>
             <Th align="right">Sudah dipesan</Th><Th align="right">Sisa</Th><Th>Keterangan</Th>
           </tr></thead>
           <tbody>
-            {items.length ? items.map((row) => (
+            {selectedItems.length ? selectedItems.map((row) => (
               <Tr key={`${row.sapPoNo}-${row.item}`}>
                 <Td sticky="left" strong className="whitespace-nowrap font-mono text-[13px]">{row.sapPoNo} / {row.item}</Td>
                 <Td><span className="block font-semibold">{row.partNo}</span><span className="text-xs text-ink-muted">{row.partName}</span></Td>
@@ -84,7 +90,7 @@ export default async function PoVendorPage({
                   {!row.isActive ? 'PO/item ditutup di SAP' : row.remainingPcs === 0 ? 'Habis' : row.source === 'SAP' ? 'Dari SAP' : 'Input lokal'}
                 </Td>
               </Tr>
-            )) : <EmptyState colSpan={6}>Supplier ini belum punya PO yang berlaku untuk {month}.</EmptyState>}
+            )) : <EmptyState colSpan={6}>{items.length ? 'Pilih nomor PO untuk melihat rincian itemnya.' : `Supplier ini belum punya PO yang berlaku untuk ${month}.`}</EmptyState>}
           </tbody>
         </Table>
       </Card>

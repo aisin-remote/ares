@@ -2,6 +2,17 @@ import { poPeriodForDate } from './picklist';
 
 const SAP_PO_CUTOFF_DAY = 24;
 
+export function supplierPoSelectionKey(month: string, supplierCode: string) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !supplierCode || supplierCode.length > 16)
+    throw new Error('Supplier atau bulan PO tidak valid');
+  return `PO_SELECTION:${month}:${supplierCode}`;
+}
+
+export function selectedSupplierPo(poNos: readonly string[], saved?: string | null): string | null {
+  const unique = [...new Set(poNos)];
+  return saved ? (unique.includes(saved) ? saved : null) : unique.length === 1 ? unique[0]! : null;
+}
+
 export function sapPoPeriodForDate(date: string) {
   const period = poPeriodForDate(date);
   return Number(date.slice(8, 10)) < SAP_PO_CUTOFF_DAY
@@ -19,7 +30,10 @@ export function sapPoSourceRange(month: string) {
 
 /** Proyeksi tabel staging; nilai char tetap berupa string supaya nol depan tidak hilang. */
 export interface SapPoRow {
-  poNo: string; vendorNo: string | null; createdDate: string | null; status: string | null;
+  poNo: string; vendorNo: string | null;
+  /** TT_PO_HEADER.CHR_CREATE_DATE2: tanggal pembuatan PO SAP. */
+  createdDate: string | null;
+  status: string | null;
   headerDeleted: string | null; closed: string | null; error: string | null;
   item: number | string | null; material: string | null; quantity: string | null;
   uom: string | null; plant: string | null; lineDeleted: string | null;

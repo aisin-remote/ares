@@ -26,6 +26,7 @@ import {
   parts,
   poHeaders,
   poLines,
+  settings,
   orderStandards,
   picklistHeaders,
   picklistLines,
@@ -42,6 +43,9 @@ import {
 } from '@ares/db';
 import {
   pickPoItem,
+  isPoValidForDelivery,
+  selectedSupplierPo,
+  supplierPoSelectionKey,
   pickRecoveryPoItem,
   checkPoOpenQty,
   assertTransition,
@@ -226,7 +230,7 @@ export class PicklistService {
       }
 
       // 6.6.1: kandidat PO = PO supplier ini untuk part yang diorder; pemilihan di domain.
-      const candidates: PoCandidate[] = await tx
+      let candidates: PoCandidate[] = await tx
         .select({
           poLineId: poLines.id,
           sapPoNo: poHeaders.sapPoNo,
@@ -252,6 +256,7 @@ export class PicklistService {
         .orderBy(asc(poLines.id))
         .for('update');
 
+      candidates = await this.supplierPoCandidates(tx, candidates, input.vendorId, input.deliveryDate);
       const resolved = input.lines.map((line) => {
         const vp = vpById.get(line.vendorPartId)!;
         return {
@@ -534,7 +539,7 @@ export class PicklistService {
 
       let created: Extract<AutoIssueResult, { status: 'CREATED' }> | null = null;
       if (plannedRows.length > 0) {
-        const candidates: PoCandidate[] = await tx
+        let candidates: PoCandidate[] = await tx
           .select({
             poLineId: poLines.id,
             sapPoNo: poHeaders.sapPoNo,
@@ -559,6 +564,11 @@ export class PicklistService {
           )
           .orderBy(asc(poLines.id))
           .for('update');
+        try { candidates = await this.supplierPoCandidates(tx, candidates, vendorId, delivery.deliveryDate); }
+        catch (error) {
+          if (error instanceof ConflictException) return block(error.message);
+          throw error;
+        }
         const resolved = plannedRows.map((row) => ({
           row,
           plan: planByVendorPart.get(row.vendorPartId)!,
@@ -1539,12 +1549,13 @@ export class PicklistService {
     const vps = await tx.select({ id: vendorParts.id, partId: vendorParts.partId, partNo: parts.partNo })
       .from(vendorParts).innerJoin(parts, eq(parts.id, vendorParts.partId))
       .where(and(eq(vendorParts.vendorId, vendorId), inArray(vendorParts.id, lines.map((line) => line.vendorPartId))));
-    const candidates = vps.length ? await tx.select({
+    let candidates = vps.length ? await tx.select({
       poLineId: poLines.id, sapPoNo: poHeaders.sapPoNo, sapPoItem: poLines.item,
       partId: poLines.partId, openQty: poLines.openQty, validFrom: poHeaders.validFrom, validTo: poHeaders.validTo,
     }).from(poLines).innerJoin(poHeaders, eq(poHeaders.id, poLines.poId))
       .where(and(eq(poHeaders.vendorId, vendorId), eq(poLines.balanceVerified, true), eq(poLines.isActive, true), inArray(poLines.partId, vps.map((vp) => vp.partId))))
       .orderBy(asc(poLines.id)).for('update') : [];
+    candidates = await this.supplierPoCandidates(tx, candidates, vendorId, deliveryDate);
     const resolved = lines.map((line) => {
       const vp = vps.find((row) => row.id === line.vendorPartId);
       const po = vp && pickRecoveryPoItem(candidates, vp.partId, deliveryDate, line);
@@ -1558,6 +1569,22 @@ export class PicklistService {
     })));
     if (problems.length) throw new UnprocessableEntityException(problems.map((problem) => problem.reason).join('; '));
     return new Map(resolved.map(({ line, po }) => [line.id, po]));
+  }
+
+  private async supplierPoCandidates(tx: Transaction, candidates: PoCandidate[], vendorId: number, deliveryDate: string) {
+    const month = deliveryDate.slice(0, 7);
+    const [vendor] = await tx.select({ code: vendors.sapVendorNo }).from(vendors).where(eq(vendors.id, vendorId));
+    const [saved] = vendor?.code ? await tx.select({ value: settings.value }).from(settings)
+      .where(eq(settings.key, supplierPoSelectionKey(month, vendor.code))).for('share') : [];
+    const valid = candidates.filter(row => isPoValidForDelivery(row, deliveryDate));
+    const available = await tx.select({ no: poHeaders.sapPoNo }).from(poHeaders).innerJoin(poLines, eq(poLines.poId, poHeaders.id))
+      .where(and(eq(poHeaders.vendorId, vendorId), this.sapPo ? eq(poHeaders.source, 'SAP') : undefined,
+        eq(poHeaders.validFrom, `${month}-01`), eq(poLines.isActive, true), eq(poLines.balanceVerified, true)));
+    const poNos = [...new Set(available.map(row => row.no))];
+    const selected = selectedSupplierPo(poNos, saved?.value);
+    if (!selected && (poNos.length > 1 || saved?.value))
+      throw new ConflictException(`Pilih satu nomor PO aktif untuk supplier ini pada bulan ${month} di menu PO Supplier.`);
+    return valid.filter(row => row.sapPoNo === selected);
   }
 
   /**
