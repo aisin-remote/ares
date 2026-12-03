@@ -20,7 +20,7 @@ import { Table, Th, Td, Tr } from '@/components/ui/table';
 import { Reveal } from '@/components/motion/reveal';
 import { STATUS_LABEL, STATUS_TONE, jam, tanggal, waktu } from '@/components/picklist/status';
 import { cn } from '@/components/ui/cn';
-import { requirePermission } from '@/lib/session';
+import { requirePermission, userPlantScope } from '@/lib/session';
 import { orderSheetDisplayNo } from '@ares/domain';
 
 export const dynamic = 'force-dynamic';
@@ -48,9 +48,9 @@ const OUTBOX_TONE: Record<string, string> = {
 /** Ringkasan satu receipt (6.5.3): apa yang diterima, apa yang hilang, dan nasib GR-nya. */
 export default async function ReceiptSummaryPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePermission('receipt.read');
-  if (user.plantId == null) notFound();
+  const plantId = userPlantScope(user);
   const { id } = await params;
-  const r = await getReceiptDetail(id, user.plantId);
+  const r = await getReceiptDetail(id, plantId);
   if (!r) notFound();
 
   const totalOrdered = r.lines.reduce((n, l) => n + (l.usesKanban ? l.boxOrdered : 0), 0);

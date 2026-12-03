@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import {
   and,
   bomLines,
@@ -150,15 +150,22 @@ describe('ConsumptionService.ingest (F-10–F-12)', () => {
       .where(inArray(orderQueues.vendorPartId, vendorPartIds));
     const target = queues.sort((a, b) => a.pcs - b.pcs)[0]!;
 
-    await controls.adjust(target.id, { kanban: 1, reason: 'Koreksi hasil produksi' }, actor);
-    await controls.setHold(target.id, { hold: true, reason: 'Tunggu konfirmasi line' }, actor);
-    await controls.setHold(target.id, { hold: false, reason: 'Line sudah terkonfirmasi' }, actor);
+    const other = (await db.select().from(plants)).find(p => p.id !== actor.plantId)!;
+    const wrongPlant = { ...actor, plantId: other.id, role: 'ppic' };
+    const admin = { ...wrongPlant, role: 'admin' };
+    await expect(controls.adjust(target.id, { kanban: 1, reason: 'Uji plant lain' }, wrongPlant)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(controls.setHold(target.id, { hold: true, reason: 'Uji plant lain' }, wrongPlant)).rejects.toBeInstanceOf(NotFoundException);
+    await controls.adjust(target.id, { kanban: 1, reason: 'Koreksi hasil produksi' }, admin);
+    await controls.setHold(target.id, { hold: true, reason: 'Tunggu konfirmasi line' }, admin);
+    await controls.setHold(target.id, { hold: false, reason: 'Line sudah terkonfirmasi' }, admin);
     const [adjusted] = await db.select().from(orderQueues).where(eq(orderQueues.id, target.id));
     expect(adjusted).toMatchObject({ pcs: 10, hold: false });
 
     const [origin] = await db.select().from(consumptions)
       .where(and(eq(consumptions.parentPartId, parentId), eq(consumptions.sourceKey, `MES:${sourceId}`)));
-    const reversed = await controls.reverseConsumption(origin!.id, 'Record produksi dibatalkan MES', actor);
+    await expect(controls.reverseConsumption(origin!.id, 'Uji pembatalan plant lain', wrongPlant)).rejects.toBeInstanceOf(NotFoundException);
+    const reversed = await controls.reverseConsumption(origin!.id, 'Record produksi dibatalkan MES', admin);
+
     expect(reversed.reversed).toBe(2);
 
     const allConsumptions = await db.select().from(consumptions)
@@ -172,6 +179,7 @@ describe('ConsumptionService.ingest (F-10–F-12)', () => {
     const mutations = await db.select().from(stockMutations)
       .where(and(inArray(stockMutations.partId, componentIds), eq(stockMutations.refTable, 'TT_CONSUMPTION')));
     expect(mutations).toHaveLength(4);
+    expect(mutations.every(row => row.plantId === actor.plantId)).toBe(true);
     expect(mutations.reduce((sum, row) => sum + row.deltaPcs, 0)).toBe(0);
     expect(await db.select().from(queueAdjustments)
       .where(inArray(queueAdjustments.queueId, afterQueues.map((row) => row.id)))).toHaveLength(5);

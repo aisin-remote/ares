@@ -28,7 +28,7 @@ type RetryInput = z.infer<typeof retrySchema>;
 const statusSchema = z.enum([
   'ALL', 'PENDING', 'PROCESSING', 'STAGED', 'POSTED', 'FAILED', 'HELD', 'SKIPPED',
 ]);
-const docTypeSchema = z.enum(['ALL', 'GR', 'GR_REVERSAL']);
+const docTypeSchema = z.enum(['ALL', 'ORDER', 'ORDER_CANCEL', 'GR', 'GR_REVERSAL']);
 const poMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Bulan harus YYYY-MM');
 const poSyncSchema = z.object({ month: poMonthSchema, preview: z.boolean().default(false) });
 const masterSyncSchema = z.object({ preview: z.boolean().default(false) });

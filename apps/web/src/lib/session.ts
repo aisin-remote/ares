@@ -21,6 +21,13 @@ export interface SessionUser {
   permissions: string[];
 }
 
+/** Admin membaca semua pabrik; peran lain memakai pabrik dari sesi. */
+export function userPlantScope(user: Pick<SessionUser, 'role' | 'plantId'>): number | undefined {
+  if (user.role === 'admin') return undefined;
+  if (user.plantId == null) notFound();
+  return user.plantId;
+}
+
 /**
  * Token disimpan di cookie httpOnly, bukan localStorage.
  *

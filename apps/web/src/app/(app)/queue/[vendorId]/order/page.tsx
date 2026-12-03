@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import { ClipboardList } from 'lucide-react';
 import { pcsToBoxes } from '@ares/domain';
 import { getCutoffPoPreview, getOpenOrderQueueVendorDetail, listVendorPartsForOrder } from '@/lib/queries';
-import { requirePermission } from '@/lib/session';
+import { requirePermission, userPlantScope } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardDivider, CardHeader } from '@/components/ui/card';
 import { CutoffOrderForm } from '@/components/queue/cutoff-order-form';
@@ -18,14 +18,14 @@ export default async function CutoffOrderPage({
   searchParams: Promise<{ cutoff?: string | string[] }>;
 }) {
   const user = await requirePermission('queue.write');
-  if (user.plantId == null) notFound();
+  const plantId = userPlantScope(user);
   const vendorId = Number((await params).vendorId);
   const cutoff = (await searchParams).cutoff;
   if (!Number.isSafeInteger(vendorId) || vendorId <= 0 || typeof cutoff !== 'string') notFound();
   const cutoffAt = new Date(cutoff);
   if (!Number.isFinite(cutoffAt.getTime())) notFound();
   const [detail, vendorPartRows, preview] = await Promise.all([
-    getOpenOrderQueueVendorDetail(vendorId, user.plantId),
+    getOpenOrderQueueVendorDetail(vendorId, plantId),
     listVendorPartsForOrder(vendorId),
     getCutoffPoPreview(vendorId, cutoffAt),
   ]);

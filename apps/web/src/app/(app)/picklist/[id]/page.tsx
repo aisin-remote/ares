@@ -14,7 +14,7 @@ import { getPicklistDetail, getPicklistNeighbors } from '@/lib/queries';
 import { getOrderEmails, getOrderHistory } from '@/lib/order-history';
 import { OrderActivityCard } from '@/components/picklist/order-activity';
 import { OrderEmailStatus } from '@/components/picklist/order-email-status';
-import { requirePermission } from '@/lib/session';
+import { requirePermission, userPlantScope } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardHeader, CardDivider } from '@/components/ui/card';
 import { InfoRow, InfoRowPair } from '@/components/ui/info-row';
@@ -43,13 +43,13 @@ export const dynamic = 'force-dynamic';
 export default async function PicklistDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const sesi = await requirePermission('picklist.read');
-  if (sesi.plantId == null) notFound();
-  const picklist = await getPicklistDetail(sesi.vendorId ?? null, id, sesi.plantId);
+  const plantId = userPlantScope(sesi);
+  const picklist = await getPicklistDetail(sesi.vendorId ?? null, id, plantId);
   if (!picklist) notFound();
-  const neighbors = await getPicklistNeighbors(sesi.vendorId ?? null, picklist.id, sesi.plantId);
+  const neighbors = await getPicklistNeighbors(sesi.vendorId ?? null, picklist.id, plantId);
   const [activity, emails] = await Promise.all([
-    getOrderHistory(picklist.publicId, sesi.plantId, sesi.vendorId ?? null),
-    sesi.vendorId === null ? getOrderEmails(picklist.publicId, sesi.plantId) : Promise.resolve([]),
+    getOrderHistory(picklist.publicId, plantId, sesi.vendorId ?? null),
+    sesi.vendorId === null ? getOrderEmails(picklist.publicId, plantId) : Promise.resolve([]),
   ]);
 
   const totalKanban = picklist.lines.reduce((n, l) => n + l.kanbanCount, 0);

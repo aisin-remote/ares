@@ -7,7 +7,7 @@ import { Card, CardHeader, CardDivider } from '@/components/ui/card';
 import { Reveal } from '@/components/motion/reveal';
 import { ManualOrderForm } from '@/components/picklist/manual-order-form';
 import { ManualOrderImport } from '@/components/picklist/manual-order-import';
-import { requirePermission } from '@/lib/session';
+import { requirePermission, userPlantScope } from '@/lib/session';
 import { notFound } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +21,7 @@ export const dynamic = 'force-dynamic';
  */
 export default async function PicklistBaruPage({ searchParams }: { searchParams: Promise<{ supplier?: string; date?: string }> }) {
   const user = await requirePermission('picklist.issue');
-  if (user.plantId == null) notFound();
+  userPlantScope(user);
   const params = await searchParams;
   let requestedDate: string | undefined;
   try { if (params.date) { poPeriodForDate(params.date); requestedDate = params.date; } } catch { /* Nilai URL tidak valid kembali ke saran jadwal. */ }

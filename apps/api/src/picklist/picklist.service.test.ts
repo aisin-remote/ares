@@ -30,6 +30,7 @@ import {
   kanbans,
   kanbanEvents,
   auditLogs,
+  sapOutbox,
   orderQueues,
   queueAdjustments,
 } from '@ares/db';
@@ -73,7 +74,7 @@ let vpB: number;
 
 beforeAll(async () => {
   // Pabrik dan user dari seed (pnpm db:seed); CREATED_BY_ID / USER_ID adalah FK ke TM_USER.
-  const [plant] = await db.select({ id: plants.id, code: plants.code }).from(plants).limit(1);
+  const [plant] = await db.select({ id: plants.id, code: plants.code }).from(plants).where(eq(plants.code, 'UNIT')).limit(1);
   const [user] = await db.select({ id: users.id }).from(users).limit(1);
   if (!plant || !user)
     throw new Error('Jalankan `pnpm db:seed` dulu: butuh satu pabrik dan satu user');
@@ -131,6 +132,7 @@ afterAll(async () => {
     .where(eq(picklistHeaders.vendorId, vendorId));
   const plIds = pls.map((p) => p.id);
   if (plIds.length > 0) {
+    await db.delete(sapOutbox).where(and(eq(sapOutbox.sourceTable, 'TT_PICKLIST_H'), inArray(sapOutbox.sourceId, plIds)));
     await db.delete(auditLogs).where(and(eq(auditLogs.entity, 'TT_PICKLIST_H'),
       inArray(auditLogs.entityId, plIds.map(String))));
     const lines = await db
@@ -189,6 +191,10 @@ describe('PicklistService.issueManual (F-17, F-21, F-22, 6.6.1)', () => {
       revision: 0,
     });
 
+    const staged = await db.select().from(sapOutbox).where(and(eq(sapOutbox.sourceTable, 'TT_PICKLIST_H'), eq(sapOutbox.sourceId, out.id)));
+    expect(staged).toHaveLength(1);
+    expect(staged[0]!.docType).toBe('ORDER');
+    expect((staged[0]!.payload as { items: Array<{ qty: number; poNo: string }> }).items[0]).toMatchObject({ qty: 300, poNo: `45${stamp}09` });
     const detail = await svc.get(out.id, null);
     expect(detail).toMatchObject({
       status: 'ISSUED',
@@ -259,6 +265,19 @@ describe('PicklistService.issueManual (F-17, F-21, F-22, 6.6.1)', () => {
       expect(detail.lines[0]).toMatchObject({ boxOrdered: 2, pcs: 200 });
     } finally {
       await db.update(vendors).set({ plantId: actor.plantId }).where(eq(vendors.id, vendorId));
+    }
+  });
+
+  it('Admin plant lain atau tanpa plant membuat order manual dengan plant supplier', async () => {
+    const other = (await db.select().from(plants)).find(p => p.id !== actor.plantId)!;
+    for (const assignedPlant of [other.id, null]) {
+      const admin = { userId: actor.userId, plantId: assignedPlant, role: 'admin' };
+      const issued = await svc.issueManual({ vendorId, deliveryDate: '2026-09-25', lines: [{ vendorPartId: vpA, boxes: 1 }] }, admin);
+      const [header] = await db.select().from(picklistHeaders).where(eq(picklistHeaders.id, issued.id));
+      expect(header!.plantId).toBe(actor.plantId);
+      expect(issued.picklistNo).toMatch(new RegExp(`^${orderPlantInitial(plantCode)}260925`));
+      await expect(svc.cancel(issued.id, 'Pembatalan uji lintas plant', { ...actor, plantId: other.id, role: 'ppic' }, null)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(svc.cancel(issued.id, 'Pembatalan uji Admin lintas plant', admin, null)).resolves.toMatchObject({ status: 'CANCELLED' });
     }
   });
 
@@ -350,6 +369,23 @@ describe('PicklistService.issueAutomatic (F-16, F-18, 6.1–6.2)', () => {
     } finally {
       await db.update(poLines).set({ isActive: false }).where(eq(poLines.poId, poId));
     }
+  });
+
+  it('Admin memproses cutoff plant lain; PPIC tetap ditolak dan header mengikuti supplier', async () => {
+    const other = (await db.select().from(plants)).find(p => p.id !== actor.plantId)!;
+    const cutoffAt = new Date('2026-02-01T17:00:00Z');
+    await db.insert(orderQueues).values({ vendorPartId: vpA, cutoffAt, pcs: 100 });
+    const input = { vendorId, cutoffAt: cutoffAt.toISOString() };
+    await expect(cutoffSvc.enqueue({ ...actor, plantId: other.id, role: 'ppic' }, input)).rejects.toBeInstanceOf(BadRequestException);
+    const admin = { ...actor, plantId: other.id, role: 'admin' };
+    await expect(cutoffSvc.enqueue(admin, input)).resolves.toMatchObject({ queued: true });
+    const result = await cutoffSvc.runDue(new Date('2026-06-30T17:00:00Z'), admin, { vendorId, cutoffAt });
+    expect(result).toMatchObject({ created: 1, blocked: 0 });
+    const created = result.results[0]!.result;
+    if (created.status !== 'CREATED') throw new Error('Order Admin gagal terbit');
+    const [header] = await db.select().from(picklistHeaders).where(eq(picklistHeaders.id, created.id));
+    expect(header!.plantId).toBe(actor.plantId);
+    expect(created.picklistNo.startsWith(orderPlantInitial(plantCode))).toBe(true);
   });
 
   it('trigger dari detail hanya memproses supplier dan cutoff yang dipilih', async () => {

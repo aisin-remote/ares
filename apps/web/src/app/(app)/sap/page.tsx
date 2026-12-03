@@ -158,6 +158,8 @@ export default async function SapPage({
         <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3">
           {[
             ['ALL', 'Semua jenis'],
+            ['ORDER', 'Order Sheet'],
+            ['ORDER_CANCEL', 'Pembatalan order'],
             ['GR', 'GR 101'],
             ['GR_REVERSAL', 'Pembatalan GR 102'],
           ].map(([value, label]) => (

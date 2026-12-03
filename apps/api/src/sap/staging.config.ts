@@ -22,6 +22,7 @@ export const stagingEnvSchema = z.object({
   STAGING_ENCRYPT: flag(false),
   STAGING_TRUST_CERT: flag(true),
   STAGING_PUSH_ENABLED: flag(false),
+  STAGING_ORDER_KUB_KANSI: z.string().trim().max(1).default('1'),
   STAGING_PULL_ENABLED: flag(true),
 });
 

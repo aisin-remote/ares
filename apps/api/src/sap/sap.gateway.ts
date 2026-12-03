@@ -1,3 +1,5 @@
+import { StagingDbService } from './staging-db.service';
+import { stageSapOrder } from './sap-order.gateway';
 import type { sapOutbox } from '@ares/db';
 import { readStagingConfig } from './staging.config';
 
@@ -10,6 +12,7 @@ export type SapGatewayResult =
 export interface SapGateway {
   readonly mode: 'fake' | 'mssql';
   readonly enabled: boolean;
+  readonly supportedDocTypes?: readonly string[];
   /** Harus idempoten terhadap row.idempotencyKey. */
   send(row: typeof sapOutbox.$inferSelect): Promise<SapGatewayResult>;
 }
@@ -25,11 +28,11 @@ export class FakeSapGateway implements SapGateway {
 }
 
 /**
- * Pembungkus jalur staging MS SQL yang sudah disiapkan sap-writer.
- * Kontrak tabel tujuan masih harus disepakati bersama tim SAP sebelum isi
- * metode ini diganti dengan insert idempoten ke database staging.
+ * Order Sheet ditulis atomik ke TT_PURCHASE_ORDER_H/L; STAGED bukan posting SAP.
  */
 export class MssqlStagingGateway implements SapGateway {
+  readonly supportedDocTypes = ['ORDER', 'ORDER_CANCEL'] as const;
+  constructor(private readonly staging: StagingDbService = new StagingDbService()) {}
   readonly mode = 'mssql' as const;
 
   get enabled(): boolean {
@@ -37,9 +40,11 @@ export class MssqlStagingGateway implements SapGateway {
   }
 
   async send(row: typeof sapOutbox.$inferSelect): Promise<SapGatewayResult> {
-    void row;
     if (!this.enabled) throw new Error('Pengiriman ke SAP belum diaktifkan.');
-    // ponytail: tabel tujuan & movement type masih menunggu kesepakatan tim SAP.
-    throw new Error('Pengiriman ke SAP belum tersedia.');
+    if (row.docType === 'ORDER' || row.docType === 'ORDER_CANCEL') {
+      await stageSapOrder(this.staging, row.payload, row.docType === 'ORDER_CANCEL');
+      return { status: 'STAGED' };
+    }
+    throw new Error('Pengiriman GR ke staging belum tersedia.');
   }
 }

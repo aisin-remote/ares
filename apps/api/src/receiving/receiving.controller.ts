@@ -1,3 +1,4 @@
+import { userActor, plantScope } from '../auth/plant-scope';
 import {
   BadRequestException,
   Body,
@@ -24,16 +25,10 @@ import {
 } from '@ares/contracts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { RequirePermission } from '../auth/permissions.guard';
-import type { Actor } from '../picklist/picklist.service';
 import { ReceivingService } from './receiving.service';
 
 /** Sesi scan dijalankan operator gudang yang login (keyboard-wedge di browser, PRD §9). */
-function actorOf(req: Request): Actor {
-  const p = req.principal;
-  if (p?.kind !== 'user') throw new BadRequestException('Aksi ini hanya untuk akun user');
-  if (p.plantId == null) throw new BadRequestException('Akun Anda belum terhubung ke pabrik');
-  return { userId: p.sub, plantId: p.plantId };
-}
+const actorOf = userActor;
 
 @Controller('receipts')
 export class ReceivingController {
@@ -48,7 +43,7 @@ export class ReceivingController {
   ) {
     const actor = actorOf(req);
     return this.receiving.saveManual(
-      await this.receiving.resolveId(reference, actor.plantId), body, actor,
+      await this.receiving.resolveId(reference, plantScope(actor)), body, actor,
     );
   }
 
@@ -67,7 +62,7 @@ export class ReceivingController {
   @RequirePermission('receipt.read')
   async get(@Param('id') reference: string, @Req() req: Request) {
     const actor = actorOf(req);
-    return this.receiving.get(await this.receiving.resolveId(reference, actor.plantId), actor.plantId);
+    return this.receiving.get(await this.receiving.resolveId(reference, plantScope(actor)), plantScope(actor));
   }
 
   /** F-36/F-38: satu scan kanban; `clientRef` dikembalikan apa adanya. */
@@ -80,7 +75,7 @@ export class ReceivingController {
   ) {
     const actor = actorOf(req);
     const out = await this.receiving.scan(
-      await this.receiving.resolveId(reference, actor.plantId), body.code, actor,
+      await this.receiving.resolveId(reference, plantScope(actor)), body.code, actor,
     );
     return { ...out, clientRef: body.clientRef ?? null };
   }
@@ -95,7 +90,7 @@ export class ReceivingController {
   ) {
     const actor = actorOf(req);
     return this.receiving.close(
-      await this.receiving.resolveId(reference, actor.plantId), body.reason, actor,
+      await this.receiving.resolveId(reference, plantScope(actor)), body.reason, actor,
     );
   }
 
@@ -124,7 +119,7 @@ export class ReceivingController {
   ) {
     const actor = actorOf(req);
     return this.receiving.cancel(
-      await this.receiving.resolveId(reference, actor.plantId), body.reason, actor,
+      await this.receiving.resolveId(reference, plantScope(actor)), body.reason, actor,
     );
   }
 }

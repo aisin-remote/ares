@@ -1,3 +1,4 @@
+import { plantScope } from '../auth/plant-scope';
 import {
   BadRequestException,
   ConflictException,
@@ -86,6 +87,7 @@ export class ReceivingService {
    * bersamaan tidak sama-sama lolos pemeriksaan "belum ada sesi".
    */
   async open(code: string, actor: Actor) {
+    const scope = plantScope(actor);
     const parsed = parseScanCode(code);
     if (parsed?.kind === 'PICKLIST') {
       throw new BadRequestException(
@@ -97,13 +99,13 @@ export class ReceivingService {
 
     const opened = await this.db.transaction(async (tx) => {
       const [pl] = await tx
-        .select({ id: picklistHeaders.id, status: picklistHeaders.status })
+        .select({ id: picklistHeaders.id, status: picklistHeaders.status, plantId: picklistHeaders.plantId })
         .from(picklistHeaders)
         .where(
           and(
             eq(picklistHeaders.picklistNo, parsed.no),
             eq(picklistHeaders.revision, parsed.revision),
-            eq(picklistHeaders.plantId, actor.plantId),
+            scope == null ? undefined : eq(picklistHeaders.plantId, scope),
           ),
         )
         .for('update');
@@ -126,7 +128,7 @@ export class ReceivingService {
       const id = (
         await tx
           .insert(receiptHeaders)
-          .values({ publicId, plantId: actor.plantId, receiptNo, picklistId: pl.id, status: 'OPEN' })
+          .values({ publicId, plantId: pl.plantId, receiptNo, picklistId: pl.id, status: 'OPEN' })
           .$returningId()
       )[0]!.id;
       await writeAudit(tx, 'TT_RECEIPT_H', id, 'OPEN', actor.userId, null,
@@ -134,7 +136,7 @@ export class ReceivingService {
       return { id, resumed: false };
     });
 
-    return { ...(await this.get(opened.id, actor.plantId)), resumed: opened.resumed };
+    return { ...(await this.get(opened.id, plantScope(actor))), resumed: opened.resumed };
   }
 
   /**
@@ -147,7 +149,7 @@ export class ReceivingService {
   async scan(receiptId: number, code: string, actor: Actor) {
     const now = new Date();
     const session = await this.db.transaction(async (tx) => {
-      const s = await this.openSession(tx, receiptId, actor.plantId);
+      const s = await this.openSession(tx, receiptId, plantScope(actor));
       const parsed = parseScanCode(code);
 
       let kanban: KanbanForScan | null = null;
@@ -248,7 +250,7 @@ export class ReceivingService {
     const parsed = manualReceiptSchema.safeParse(input);
     if (!parsed.success) throw new UnprocessableEntityException('Qty diterima harus angka bulat ≥ 0');
     return this.db.transaction(async (tx) => {
-      const session = await this.openSession(tx, receiptId, actor.plantId);
+      const session = await this.openSession(tx, receiptId, plantScope(actor));
       const [line] = await tx.select().from(picklistLines).where(and(
         eq(picklistLines.id, input.picklistLineId),
         eq(picklistLines.picklistId, session.picklistId),
@@ -274,7 +276,7 @@ export class ReceivingService {
 
   private async closeInTx(receiptId: number, reason: string | undefined, actor: Actor) {
     return this.db.transaction(async (tx) => {
-      const s = await this.openSession(tx, receiptId, actor.plantId);
+      const s = await this.openSession(tx, receiptId, plantScope(actor));
       const [pl] = await tx
         .select()
         .from(picklistHeaders)
@@ -484,13 +486,14 @@ export class ReceivingService {
    * SapOutboxService melewati receipt milik order CLAIM.
    */
   async receiveClaim(picklistId: number, input: ReceiveClaimInput, actor: Actor) {
+    const scope = plantScope(actor);
     return this.db.transaction(async (tx) => {
       const [pl] = await tx
         .select()
         .from(picklistHeaders)
         .where(and(
           eq(picklistHeaders.id, picklistId),
-          actor.plantId ? eq(picklistHeaders.plantId, actor.plantId) : undefined,
+          scope == null ? undefined : eq(picklistHeaders.plantId, scope),
         ))
         .for('update');
       if (!pl) throw new NotFoundException('Order claim tidak ditemukan');
@@ -618,9 +621,10 @@ export class ReceivingService {
 
   /** F-40: pembatalan receipt; GR yang sudah keluar dari ARES dibuatkan movement pembalik 102. */
   async cancel(receiptId: number, reason: string, actor: Actor) {
+    const scope = plantScope(actor);
     return this.db.transaction(async (tx) => {
       const [receipt] = await tx.select().from(receiptHeaders)
-        .where(and(eq(receiptHeaders.id, receiptId), eq(receiptHeaders.plantId, actor.plantId)))
+        .where(and(eq(receiptHeaders.id, receiptId), scope == null ? undefined : eq(receiptHeaders.plantId, scope)))
         .for('update');
       if (!receipt) throw new NotFoundException('Receipt tidak ditemukan');
       if (receipt.status === 'CANCELLED') throw new ConflictException('Receipt sudah dibatalkan');
@@ -750,13 +754,13 @@ export class ReceivingService {
     });
   }
 
-  async resolveId(reference: string, plantId: number): Promise<number> {
+  async resolveId(reference: string, plantId: number | undefined): Promise<number> {
     const legacyId = /^\d+$/.test(reference) ? Number(reference) : null;
     const [row] = await this.db.select({ id: receiptHeaders.id }).from(receiptHeaders).where(and(
       legacyId && Number.isSafeInteger(legacyId)
         ? or(eq(receiptHeaders.publicId, reference), eq(receiptHeaders.id, legacyId))
         : eq(receiptHeaders.publicId, reference),
-      eq(receiptHeaders.plantId, plantId),
+      (plantId == null ? undefined : eq(receiptHeaders.plantId, plantId)),
     )).limit(1);
     if (!row) throw new NotFoundException('Sesi scan tidak ditemukan');
     return row.id;
@@ -787,7 +791,7 @@ export class ReceivingService {
       .innerJoin(vendors, eq(picklistHeaders.vendorId, vendors.id))
       .where(and(
         eq(receiptHeaders.id, receiptId),
-        plantId ? eq(receiptHeaders.plantId, plantId) : undefined,
+        plantId ? (plantId == null ? undefined : eq(receiptHeaders.plantId, plantId)) : undefined,
       ));
     if (!r) throw new NotFoundException('Sesi scan tidak ditemukan');
 
@@ -828,7 +832,7 @@ export class ReceivingService {
   }
 
   /** Sesi harus ada dan masih OPEN; barisnya dikunci selama transaksi. */
-  private async openSession(tx: Transaction, receiptId: number, plantId: number) {
+  private async openSession(tx: Transaction, receiptId: number, plantId: number | undefined) {
     const [s] = await tx
       .select({
         id: receiptHeaders.id,
@@ -842,7 +846,7 @@ export class ReceivingService {
       })
       .from(receiptHeaders)
       .innerJoin(picklistHeaders, eq(receiptHeaders.picklistId, picklistHeaders.id))
-      .where(and(eq(receiptHeaders.id, receiptId), eq(receiptHeaders.plantId, plantId)))
+      .where(and(eq(receiptHeaders.id, receiptId), (plantId == null ? undefined : eq(receiptHeaders.plantId, plantId))))
       .for('update');
     if (!s) throw new NotFoundException('Sesi scan tidak ditemukan');
     if (s.status !== 'OPEN') throw new ConflictException(`Sesi ${s.receiptNo} sudah tidak terbuka`);

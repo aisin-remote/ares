@@ -1,3 +1,4 @@
+import { userActor } from '../auth/plant-scope';
 import { BadRequestException, Body, ConflictException, Controller, Get, Param, ParseIntPipe, Post, Req, UnprocessableEntityException } from '@nestjs/common';
 import type { Request } from 'express';
 import { fakeProductionResultSchema, productionResultSchema, queueAddPartSchema, queueAdjustmentSchema, queueHoldSchema, reverseConsumptionSchema, type FakeProductionResultInput, type ProductionResultInput, type QueueAddPartInput, type QueueAdjustmentInput, type QueueHoldInput, type ReverseConsumptionInput } from '@ares/contracts';
@@ -64,19 +65,19 @@ export class OrderQueueController {
   @Post()
   @RequirePermission('queue.write')
   addPart(@Body(new ZodValidationPipe(queueAddPartSchema)) body: QueueAddPartInput, @Req() req: Request) {
-    return this.controls.addPart(body, actorOf(req));
+    return this.controls.addPart(body, userActor(req));
   }
 
   @Post(':id/adjust')
   @RequirePermission('queue.write')
   adjust(@Param('id', ParseIntPipe) id: number, @Body(new ZodValidationPipe(queueAdjustmentSchema)) body: QueueAdjustmentInput, @Req() req: Request) {
-    return this.controls.adjust(id, body, actorOf(req));
+    return this.controls.adjust(id, body, userActor(req));
   }
 
   @Post(':id/hold')
   @RequirePermission('queue.write')
   hold(@Param('id', ParseIntPipe) id: number, @Body(new ZodValidationPipe(queueHoldSchema)) body: QueueHoldInput, @Req() req: Request) {
-    return this.controls.setHold(id, body, actorOf(req));
+    return this.controls.setHold(id, body, userActor(req));
   }
 }
 
@@ -87,6 +88,6 @@ export class ConsumptionCorrectionController {
   @Post(':id/reverse')
   @RequirePermission('queue.write')
   reverse(@Param('id', ParseIntPipe) id: number, @Body(new ZodValidationPipe(reverseConsumptionSchema)) body: ReverseConsumptionInput, @Req() req: Request) {
-    return this.controls.reverseConsumption(id, body.reason, actorOf(req));
+    return this.controls.reverseConsumption(id, body.reason, userActor(req));
   }
 }

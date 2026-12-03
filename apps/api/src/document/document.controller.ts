@@ -1,3 +1,4 @@
+import { userActor, plantScope } from '../auth/plant-scope';
 import { BadRequestException, Controller, Get, Param, Req, StreamableFile } from '@nestjs/common';
 import type { Request } from 'express';
 import { createReadStream } from 'node:fs';
@@ -14,11 +15,8 @@ function scopeOf(req: Request): number | null {
   return p.vendorId ?? null;
 }
 
-function plantOf(req: Request): number {
-  const p = req.principal;
-  if (p?.kind !== 'user' || p.plantId == null)
-    throw new BadRequestException('Akun Anda belum terhubung ke pabrik');
-  return p.plantId;
+function plantOf(req: Request): number | undefined {
+  return plantScope(userActor(req));
 }
 
 /**

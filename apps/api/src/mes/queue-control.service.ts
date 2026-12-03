@@ -1,3 +1,4 @@
+import { plantScope, type PlantActor } from '../auth/plant-scope';
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import {
   and,
@@ -11,6 +12,7 @@ import {
   vendorParts,
   vendors,
   type Database,
+  type Transaction,
 } from '@ares/db';
 import type { QueueAddPartInput, QueueAdjustmentInput, QueueHoldInput } from '@ares/contracts';
 import {
@@ -23,17 +25,27 @@ import { writeAudit } from '../common/audit';
 import { InjectDb } from '../db/db.module';
 import { closedCutoffs } from '../common/closed-cutoffs';
 
-export interface QueueActor { userId: number; plantId: number }
+export type QueueActor = PlantActor;
 
 @Injectable()
 export class QueueControlService {
   constructor(@InjectDb() private readonly db: Database) {}
+
+  private async checkPlant(tx: Transaction, vendorPartId: number, actor: QueueActor) {
+    const scope = plantScope(actor);
+    const [vendor] = await tx.select({ plantId: vendors.plantId }).from(vendorParts)
+      .innerJoin(vendors, eq(vendorParts.vendorId, vendors.id))
+      .where(and(eq(vendorParts.id, vendorPartId), scope == null ? undefined : eq(vendors.plantId, scope)));
+    if (vendor?.plantId == null) throw new NotFoundException('Antrean supplier tidak ditemukan');
+    return vendor.plantId;
+  }
 
   async adjust(id: number, input: QueueAdjustmentInput, actor: QueueActor) {
     return this.db.transaction(async (tx) => {
       const [queue] = await tx.select().from(orderQueues)
         .where(eq(orderQueues.id, id)).for('update');
       if (!queue) throw new NotFoundException('Antrean tidak ditemukan');
+      await this.checkPlant(tx, queue.vendorPartId, actor);
       if (queue.status !== 'OPEN') throw new ConflictException('Antrean sudah dicutoff');
       const [vendorPart] = await tx
         .select({ qtyPerBox: vendorParts.qtyPerBox })
@@ -102,7 +114,7 @@ export class QueueControlService {
         .innerJoin(vendors, eq(vendorParts.vendorId, vendors.id))
         .where(eq(vendorParts.id, input.vendorPartId))
         .limit(1);
-      if (!vendorPart || vendorPart.plantId !== actor.plantId) throw new NotFoundException('Part supplier tidak ditemukan');
+      if (!vendorPart || (actor.role !== 'admin' && vendorPart.plantId !== actor.plantId)) throw new NotFoundException('Part supplier tidak ditemukan');
       if (!vendorPart.active || !vendorPart.partActive) throw new ConflictException('Part supplier tidak aktif');
 
       // Kunci supplier: penerbitan Order Sheet mengunci baris yang sama.
@@ -167,6 +179,7 @@ export class QueueControlService {
       const [queue] = await tx.select().from(orderQueues)
         .where(eq(orderQueues.id, id)).for('update');
       if (!queue) throw new NotFoundException('Antrean tidak ditemukan');
+      await this.checkPlant(tx, queue.vendorPartId, actor);
       if (queue.status !== 'OPEN') throw new ConflictException('Antrean sudah dicutoff');
       if (queue.hold === input.hold) throw new ConflictException(input.hold ? 'Antrean sudah ditahan' : 'Antrean sudah dilepas');
       await tx.update(orderQueues).set({ hold: input.hold }).where(eq(orderQueues.id, id));
@@ -207,11 +220,13 @@ export class QueueControlService {
         queueId: consumptions.queueId,
         queuePcs: orderQueues.pcs,
         queueStatus: orderQueues.status,
+        vendorPartId: orderQueues.vendorPartId,
       }).from(consumptions)
         .innerJoin(orderQueues, eq(consumptions.queueId, orderQueues.id))
         .where(and(eq(consumptions.sourceRecordKey, seed.sourceRecordKey), sql`${consumptions.qty} > 0`))
         .for('update');
 
+      for (const row of rows) await this.checkPlant(tx, row.vendorPartId, actor);
       let plan: ReturnType<typeof planConsumptionReversal>;
       try {
         plan = planConsumptionReversal(rows.map((row) => ({
@@ -249,10 +264,10 @@ export class QueueControlService {
           queueId: row.queueId,
         }).$returningId())[0]!.id;
         reversalIds.push(reversalId);
-        const [originalStock] = await tx.select({ sloc: stockMutations.sloc }).from(stockMutations)
+        const [originalStock] = await tx.select({ sloc: stockMutations.sloc, plantId: stockMutations.plantId }).from(stockMutations)
           .where(and(eq(stockMutations.refTable, 'TT_CONSUMPTION'), eq(stockMutations.refId, row.id))).limit(1);
         await tx.insert(stockMutations).values({
-          plantId: actor.plantId,
+          plantId: originalStock?.plantId ?? await this.checkPlant(tx, row.vendorPartId, actor),
           partId: row.componentPartId,
           sloc: originalStock?.sloc ?? process.env.SAP_SLOC ?? 'WH00',
           deltaPcs: item.stockDeltaPcs,

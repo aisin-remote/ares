@@ -29,9 +29,10 @@ import { StagingMasterService } from './staging-master.service';
     SapWorker,
     {
       provide: SAP_GATEWAY,
-      useFactory: () =>
+      inject: [StagingDbService],
+      useFactory: (staging: StagingDbService) =>
         process.env.SAP_GATEWAY === 'mssql'
-          ? new MssqlStagingGateway()
+          ? new MssqlStagingGateway(staging)
           : new FakeSapGateway(),
     },
   ],

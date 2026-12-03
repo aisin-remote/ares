@@ -55,7 +55,7 @@ export class CutoffService {
       )
       .limit(1);
     if (!group) throw new NotFoundException('Antrean supplier pada cutoff ini sudah tidak tersedia');
-    if (group.plantId !== actor.plantId) {
+    if (actor.role !== 'admin' && group.plantId !== actor.plantId) {
       throw new BadRequestException('Antrean supplier bukan milik pabrik Anda');
     }
 

@@ -88,7 +88,7 @@ async function issue(lines: Array<{ vendorPartId: number; boxes: number }>, ship
 }
 
 beforeAll(async () => {
-  const [plant] = await db.select({ id: plants.id, code: plants.code }).from(plants).limit(1);
+  const [plant] = await db.select({ id: plants.id, code: plants.code }).from(plants).where(eq(plants.code, 'UNIT')).limit(1);
   const [user] = await db.select({ id: users.id }).from(users).limit(1);
   if (!plant || !user)
     throw new Error('Jalankan `pnpm db:seed` dulu: butuh satu pabrik dan satu user');
@@ -147,6 +147,7 @@ afterAll(async () => {
     .where(eq(picklistHeaders.vendorId, vendorId));
   const plIds = pls.map((p) => p.id);
   if (plIds.length > 0) {
+    await db.delete(sapOutbox).where(and(eq(sapOutbox.sourceTable, 'TT_PICKLIST_H'), inArray(sapOutbox.sourceId, plIds)));
     const rcs = await db
       .select({ id: receiptHeaders.id })
       .from(receiptHeaders)
@@ -204,6 +205,7 @@ async function stokPartA(): Promise<number> {
 }
 
 describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → outbox GR', () => {
+
   it('menjalankan alur lengkap dan hasilnya konsisten di semua tabel', async () => {
     // Picklist A: 3 box RA (100/box) + 2 box RB (50/box). Picklist B: umpan kanban asing.
     const A = await issue([
@@ -684,6 +686,28 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
       /belum dikonfirmasi kirim/,
     );
   });
+  it('Admin lintas plant menerima barang; receipt, stok dan GR tetap di plant order', async () => {
+    const other = (await db.select().from(plants)).find(p => p.id !== actor.plantId)!;
+    const wrongPlant = { ...actor, plantId: other.id, role: 'warehouse' };
+    const admin = { ...wrongPlant, role: 'admin' };
+    const order = await issue([{ vendorPartId: vpA, boxes: 1 }]);
+    await expect(receiving.open(picklistCode(order.picklistNo), wrongPlant)).rejects.toBeInstanceOf(NotFoundException);
+    const receipt = await receiving.open(picklistCode(order.picklistNo), admin);
+    const [header] = await db.select().from(receiptHeaders).where(eq(receiptHeaders.id, receipt.id));
+    expect(header!.plantId).toBe(actor.plantId);
+    await expect(receiving.scan(receipt.id, kanbanCode(order.lines[0]!.kanbanIds[0]!), wrongPlant)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(receiving.scan(receipt.id, kanbanCode(order.lines[0]!.kanbanIds[0]!), admin)).resolves.toMatchObject({ result: 'OK' });
+    await expect(receiving.close(receipt.id, undefined, admin)).resolves.toMatchObject({ picklistStatus: 'COMPLETE' });
+    const receivedLines = await db.select().from(receiptLines).where(eq(receiptLines.receiptId, receipt.id));
+    const mutations = await db.select().from(stockMutations).where(and(eq(stockMutations.refTable, 'TT_RECEIPT_L'), inArray(stockMutations.refId, receivedLines.map(row => row.id))));
+    expect(mutations.length).toBeGreaterThan(0);
+    expect(mutations.every(row => row.plantId === actor.plantId)).toBe(true);
+    await outbox.collect(actor.plantId);
+    const [gr] = await db.select().from(sapOutbox).where(and(eq(sapOutbox.sourceTable, 'TT_RECEIPT_H'), eq(sapOutbox.sourceId, receipt.id)));
+    expect(gr?.plantId).toBe(actor.plantId);
+    await expect(receiving.cancel(receipt.id, 'Uji pembatalan Admin lintas plant', { ...admin, plantId: null })).resolves.toMatchObject({ status: 'CANCELLED' });
+  });
+
 });
 
 describe('penerimaan qty manual tanpa kanban', () => {

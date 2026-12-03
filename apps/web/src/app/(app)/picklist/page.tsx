@@ -4,7 +4,7 @@ import { ClipboardList, Plus, Send, Download, Truck, CheckCircle2 } from 'lucide
 import { PICKLIST_STATUSES, type PicklistStatus } from '@ares/contracts';
 import { orderSheetDisplayNo } from '@ares/domain';
 import { getPicklistCounts, listPicklists } from '@/lib/queries';
-import { requirePermission } from '@/lib/session';
+import { requirePermission, userPlantScope } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -41,15 +41,15 @@ export default async function PicklistPage({
    * terlewat saat halaman baru ditambah; penjagaan di query tidak.
    */
   const sesi = await requirePermission('picklist.read');
-  if (sesi.plantId == null) notFound();
+  const plantId = userPlantScope(sesi);
   const scope = sesi.vendorId ?? null;
 
   const [hitungan, { data, meta }] = await Promise.all([
-    getPicklistCounts(scope, sesi.plantId),
+    getPicklistCounts(scope, plantId),
     listPicklists(scope, {
       page,
       perPage: PER_PAGE,
-      plantId: sesi.plantId,
+      plantId: plantId,
       status: saring,
       type: hanyaClaim ? 'CLAIM' : undefined,
     }),

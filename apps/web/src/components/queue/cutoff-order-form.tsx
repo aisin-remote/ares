@@ -239,11 +239,18 @@ export function CutoffOrderForm({
   return (
     <form className="px-6 py-5" onSubmit={(event) => { event.preventDefault(); void submit(true); }}>
       <fieldset disabled={busy || finished} className="min-w-0">
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <div>
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))_auto]">
+          <div className="min-w-0">
             <label htmlFor="queue-supplier" className="mb-2 block text-[14px] font-semibold">Supplier</label>
             <input id="queue-supplier" readOnly value={vendorName} className={inputClass} />
             {sapVendorNo ? <p className="mt-1.5 text-[12px] text-ink-muted">Supplier {sapVendorNo}</p> : null}
+          </div>
+          <div className="min-w-0">
+            <label htmlFor="cutoff-po" className="mb-2 block text-[14px] font-semibold">Nomor PO<span className="ml-1 text-ng">*</span></label>
+            <SelectSearch id="cutoff-po" value={selectedPoNo} required={totalKanban + addedKanban > 0} placeholder="Pilih nomor PO" disabled={!poNos.length || 'error' in delivery}
+              options={poNos.map(no => ({ value: no, label: no }))} onValueChange={value => { setPoChoice(value); setError(undefined); }} />
+            <p className="mt-1.5 text-[12px] text-ink-muted">Sisa qty mengikuti PO pilihan.</p>
+            {!poNos.length && <p role="status" className="mt-2 text-sm text-warn">Belum ada PO yang berlaku untuk part dan tanggal kirim ini.</p>}
           </div>
           <div>
             <label htmlFor="queue-cutoff" className="mb-2 block text-[14px] font-semibold">Jadwal cutoff</label>
@@ -260,22 +267,14 @@ export function CutoffOrderForm({
               {'error' in delivery ? delivery.error : `Memakai PO bulan ${delivery.deliveryDate.slice(0, 7)}`}
             </p>
           </div>
-          <div>
+          <div className="sm:col-span-2 xl:col-span-1">
             <p className="mb-2 text-[14px] font-semibold">Status</p>
-            <div className={cn('flex h-11 items-center gap-2 rounded-2xl border px-4 text-[13px] font-semibold',
+            <div className={cn('flex h-11 items-center gap-2 whitespace-nowrap rounded-2xl border px-4 text-[13px] font-semibold',
               ready ? 'border-ok/30 bg-ok/10 text-ok' : 'border-line bg-surface text-ink-muted')}>
               <Clock3 className="size-4" aria-hidden />
               {ready ? 'Cutoff tercapai' : 'Menunggu cutoff'}
             </div>
           </div>
-        </div>
-
-        <div className="mt-5 max-w-md">
-          <label htmlFor="cutoff-po" className="mb-2 block text-[14px] font-semibold">Nomor PO untuk Order Sheet ini<span className="ml-1 text-ng">*</span></label>
-          <SelectSearch id="cutoff-po" value={selectedPoNo} required={totalKanban + addedKanban > 0} placeholder="Pilih nomor PO" disabled={!poNos.length || 'error' in delivery}
-            options={poNos.map(no => ({ value: no, label: no }))} onValueChange={value => { setPoChoice(value); setError(undefined); }} />
-          <p className="mt-2 text-xs text-ink-muted">Pilihan hanya berlaku untuk Order Sheet yang akan diterbitkan. Sisa qty di bawah mengikuti PO ini.</p>
-          {!poNos.length && <p role="status" className="mt-2 text-sm text-warn">Belum ada PO yang berlaku untuk part dan tanggal kirim ini.</p>}
         </div>
 
         <div className="mb-3 mt-7 flex flex-wrap items-end justify-between gap-3">

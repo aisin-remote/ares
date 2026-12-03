@@ -1,3 +1,4 @@
+import { userActor, plantScope } from '../auth/plant-scope';
 import {
   BadRequestException,
   Body,
@@ -29,7 +30,7 @@ import {
 } from '@ares/contracts';
 import { ZodValidationPipe } from '../common/zod-validation.pipe';
 import { RequirePermission } from '../auth/permissions.guard';
-import { PicklistService, type Actor } from './picklist.service';
+import { PicklistService } from './picklist.service';
 
 interface UploadedExcel {
   buffer: Buffer;
@@ -48,20 +49,11 @@ function scopeOf(req: Request): number | null {
   return p.vendorId ?? null;
 }
 
-function plantOf(req: Request): number {
-  const p = req.principal;
-  if (p?.kind !== 'user' || p.plantId == null)
-    throw new BadRequestException('Akun Anda belum terhubung ke pabrik');
-  return p.plantId;
+function plantOf(req: Request): number | undefined {
+  return plantScope(userActor(req));
 }
 
-/** Aksi picklist hanya untuk user (bukan device) yang terikat pabrik. */
-function actorOf(req: Request): Actor {
-  const p = req.principal;
-  if (p?.kind !== 'user') throw new BadRequestException('Aksi ini hanya untuk akun user');
-  if (p.plantId == null) throw new BadRequestException('Akun Anda belum terhubung ke pabrik');
-  return { userId: p.sub, plantId: p.plantId };
-}
+const actorOf = userActor;
 
 @Controller('picklists')
 export class PicklistController {
@@ -82,6 +74,14 @@ export class PicklistController {
     const scope = scopeOf(req);
     const plantId = plantOf(req);
     return this.picklists.get(await this.picklists.resolveId(reference, scope, plantId), scope, plantId);
+  }
+
+  @Post(':id/stage')
+  @RequirePermission('picklist.issue')
+  async stage(@Param('id') reference: string, @Req() req: Request) {
+    if (scopeOf(req) !== null) throw new BadRequestException('Pengiriman staging hanya untuk akun internal');
+    const actor = actorOf(req);
+    return this.picklists.stageOrder(await this.picklists.resolveId(reference, null, plantScope(actor)), actor);
   }
 
   /** F-17 order manual. */
@@ -139,7 +139,7 @@ export class PicklistController {
   ) {
     const actor = actorOf(req);
     return this.picklists.overrideShipment(
-      await this.picklists.resolveId(reference, null, actor.plantId), body, actor,
+      await this.picklists.resolveId(reference, null, plantScope(actor)), body, actor,
     );
   }
 
@@ -157,7 +157,7 @@ export class PicklistController {
     if (scopeOf(req) !== null) throw new BadRequestException('Order claim dibuat oleh PPIC');
     const actor = actorOf(req);
     return this.picklists.createClaim(
-      await this.picklists.resolveId(reference, null, actor.plantId), body, actor,
+      await this.picklists.resolveId(reference, null, plantScope(actor)), body, actor,
     );
   }
 
@@ -167,7 +167,7 @@ export class PicklistController {
   async resendEmail(@Param('id') reference: string, @Req() req: Request) {
     if (scopeOf(req) !== null) throw new BadRequestException('Kirim ulang email hanya untuk akun internal');
     const actor = actorOf(req);
-    const id = await this.picklists.resolveId(reference, null, actor.plantId);
+    const id = await this.picklists.resolveId(reference, null, plantScope(actor));
     return this.picklists.resendNotice(id, actor);
   }
 
@@ -181,7 +181,7 @@ export class PicklistController {
     const actor = actorOf(req);
     const scope = scopeOf(req);
     return this.picklists.cancel(
-      await this.picklists.resolveId(reference, scope, actor.plantId), body.reason, actor, scope,
+      await this.picklists.resolveId(reference, scope, plantScope(actor)), body.reason, actor, scope,
     );
   }
 }

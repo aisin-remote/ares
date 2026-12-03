@@ -257,11 +257,11 @@ export class DocumentService {
   }
 
   /** Receipt Sheet untuk diunduh; receipt batal tidak boleh dicetak lagi (F-40). */
-  async receiptSheetFile(receiptId: number, plantId: number): Promise<{ path: string; fileName: string }> {
+  async receiptSheetFile(receiptId: number, plantId: number | undefined): Promise<{ path: string; fileName: string }> {
     const [row] = await this.db
       .select({ receiptNo: receiptHeaders.receiptNo, status: receiptHeaders.status })
       .from(receiptHeaders)
-      .where(and(eq(receiptHeaders.id, receiptId), eq(receiptHeaders.plantId, plantId)))
+      .where(and(eq(receiptHeaders.id, receiptId), (plantId == null ? undefined : eq(receiptHeaders.plantId, plantId))))
       .limit(1);
     if (!row) throw new NotFoundException('Receipt tidak ditemukan');
     if (row.status === 'OPEN') {

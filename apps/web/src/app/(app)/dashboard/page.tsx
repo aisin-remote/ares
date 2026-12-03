@@ -27,7 +27,7 @@ import { Stagger, StaggerItem, Reveal } from '@/components/motion/reveal';
 import { STATUS_LABEL, STATUS_TONE, hariCutoff } from '@/components/picklist/status';
 import { cn } from '@/components/ui/cn';
 import { DeliveryGantt } from '@/components/dashboard/delivery-gantt';
-import { requirePermission } from '@/lib/session';
+import { requirePermission, userPlantScope } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,7 +44,7 @@ export default async function DashboardPage({
   const now = new Date();
   const [plantOptions, cutoffPreviews] = await Promise.all([
     getMasterOptions('plants'),
-    getNextCutoffPreviews(now, user.plantId ?? undefined),
+    getNextCutoffPreviews(now, userPlantScope(user)),
   ]);
   const selectedPlant =
     params.plant && params.plant !== 'ALL'
@@ -53,7 +53,7 @@ export default async function DashboardPage({
   const summary = await getDashboardSummary({
     startDate,
     endDate,
-    plantId: user.plantId ?? undefined,
+    plantId: userPlantScope(user),
     deliveryPlantId: selectedPlant?.value ?? null,
   });
   const belumUnduh = summary.supplierTertinggal.reduce((n, row) => n + row.belumUnduh, 0);

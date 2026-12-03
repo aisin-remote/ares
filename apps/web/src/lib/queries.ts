@@ -590,7 +590,7 @@ const receiptReference = (reference: string) => {
 /** Data lintas modul untuk command palette; seluruh hasil tetap mengikuti scope sesi. */
 export async function searchGlobalData(opts: {
   q: string;
-  plantId: number;
+  plantId: number | undefined;
   vendorId: number | null;
   permissions: string[];
 }): Promise<GlobalSearchResult[]> {
@@ -602,7 +602,7 @@ export async function searchGlobalData(opts: {
   const kanbanPattern = `%${kanbanQuery.replace(/[\\%_]/g, '\\$&')}%`;
   const orderHref = (id: string) => (opts.vendorId == null ? `/picklist/${id}` : `/portal/${id}`);
   const orderScope = and(
-    eq(picklistHeaders.plantId, opts.plantId),
+    (opts.plantId == null ? undefined : eq(picklistHeaders.plantId, opts.plantId)),
     opts.vendorId == null ? undefined : eq(picklistHeaders.vendorId, opts.vendorId),
   );
 
@@ -642,7 +642,7 @@ export async function searchGlobalData(opts: {
           .innerJoin(vendors, eq(picklistHeaders.vendorId, vendors.id))
           .where(
             and(
-              eq(receiptHeaders.plantId, opts.plantId),
+              (opts.plantId == null ? undefined : eq(receiptHeaders.plantId, opts.plantId)),
               or(
                 like(receiptHeaders.receiptNo, pattern),
                 like(picklistHeaders.picklistNo, pattern),
@@ -764,14 +764,14 @@ export async function searchGlobalData(opts: {
 
 /** Ringkasan tindakan operasional untuk tombol notifikasi di topbar. */
 export async function getNavNotifications(opts: {
-  plantId: number;
+  plantId: number | undefined;
   vendorId: number | null;
   permissions: string[];
 }): Promise<NavNotification[]> {
   const db = getDb();
   const permissions = new Set(opts.permissions);
   const orderScope = and(
-    eq(picklistHeaders.plantId, opts.plantId),
+    (opts.plantId == null ? undefined : eq(picklistHeaders.plantId, opts.plantId)),
     opts.vendorId == null ? undefined : eq(picklistHeaders.vendorId, opts.vendorId),
   );
   const zero = Promise.resolve([{ value: 0 }]);
@@ -792,7 +792,7 @@ export async function getNavNotifications(opts: {
       ? db
           .select({ value: count() })
           .from(sapOutbox)
-          .where(and(eq(sapOutbox.plantId, opts.plantId), eq(sapOutbox.status, 'FAILED')))
+          .where(and((opts.plantId == null ? undefined : eq(sapOutbox.plantId, opts.plantId)), eq(sapOutbox.status, 'FAILED')))
       : zero,
     opts.vendorId == null && permissions.has('queue.write')
       ? db
@@ -804,7 +804,7 @@ export async function getNavNotifications(opts: {
             and(
               eq(orderQueues.status, 'OPEN'),
               lte(orderQueues.cutoffAt, new Date()),
-              eq(vendors.plantId, opts.plantId),
+              (opts.plantId == null ? undefined : eq(vendors.plantId, opts.plantId)),
             ),
           )
       : zero,
@@ -818,7 +818,7 @@ export async function getNavNotifications(opts: {
             and(
               eq(orderQueues.status, 'OPEN'),
               isNotNull(orderQueues.blockedReason),
-              eq(vendors.plantId, opts.plantId),
+              (opts.plantId == null ? undefined : eq(vendors.plantId, opts.plantId)),
             ),
           )
       : zero,
@@ -875,13 +875,13 @@ export async function getNavNotifications(opts: {
 }
 
 /** Hitungan per status untuk kartu angka di halaman daftar dan portal. */
-export async function getPicklistCounts(scope: VendorScope, plantId: number) {
+export async function getPicklistCounts(scope: VendorScope, plantId: number | undefined) {
   const db = getDb();
   const [rows, terlambatRows] = await Promise.all([
     db
       .select({ status: picklistHeaders.status, value: count() })
       .from(picklistHeaders)
-      .where(and(scopeVendor(scope), eq(picklistHeaders.plantId, plantId)))
+      .where(and(scopeVendor(scope), (plantId == null ? undefined : eq(picklistHeaders.plantId, plantId))))
       .groupBy(picklistHeaders.status),
     // Terlambat konfirmasi: tanggal kirim sudah lewat tetapi supplier belum
     // menekan "konfirmasi kirim". Batas tanggalnya dihitung di sini, bukan
@@ -893,7 +893,7 @@ export async function getPicklistCounts(scope: VendorScope, plantId: number) {
       .where(
         and(
           scopeVendor(scope),
-          eq(picklistHeaders.plantId, plantId),
+          (plantId == null ? undefined : eq(picklistHeaders.plantId, plantId)),
           isNull(picklistHeaders.shippedAt),
           lt(picklistHeaders.deliveryDate, hariIniJakarta()),
           inArray(picklistHeaders.status, ['ISSUED', 'DOWNLOADED']),
@@ -930,7 +930,7 @@ export async function listPicklists(
   opts: {
     page: number;
     perPage: number;
-    plantId: number;
+    plantId: number | undefined;
     status?: PicklistStatus;
     /** Beberapa status sekaligus, mis. daftar order aktif di portal. */
     statuses?: PicklistStatus[];
@@ -941,7 +941,7 @@ export async function listPicklists(
   const db = getDb();
   const where = and(
     scopeVendor(scope),
-    eq(picklistHeaders.plantId, opts.plantId),
+    (opts.plantId == null ? undefined : eq(picklistHeaders.plantId, opts.plantId)),
     opts.status ? eq(picklistHeaders.status, opts.status) : undefined,
     opts.type ? eq(picklistHeaders.type, opts.type) : undefined,
     opts.statuses && opts.statuses.length > 0
@@ -1001,7 +1001,7 @@ export async function listPicklists(
  * termasuk bila picklist itu milik supplier lain, sehingga menebak nomor tidak
  * membedakan "tidak ada" dari "bukan milikmu".
  */
-export async function getPicklistDetail(scope: VendorScope, reference: string, plantId: number) {
+export async function getPicklistDetail(scope: VendorScope, reference: string, plantId: number | undefined) {
   const db = getDb();
   const [header] = await db
     .select({
@@ -1029,7 +1029,7 @@ export async function getPicklistDetail(scope: VendorScope, reference: string, p
     .from(picklistHeaders)
     .innerJoin(vendors, eq(picklistHeaders.vendorId, vendors.id))
     .where(
-      and(picklistReference(reference), eq(picklistHeaders.plantId, plantId), scopeVendor(scope)),
+      and(picklistReference(reference), (plantId == null ? undefined : eq(picklistHeaders.plantId, plantId)), scopeVendor(scope)),
     )
     .limit(1);
   if (!header) return null;
@@ -1070,14 +1070,14 @@ export async function getPicklistDetail(scope: VendorScope, reference: string, p
 }
 
 /** Tetangga mengikuti urutan daftar terbaru → terlama dan tetap dalam scope sesi. */
-export async function getPicklistNeighbors(scope: VendorScope, currentId: number, plantId: number) {
+export async function getPicklistNeighbors(scope: VendorScope, currentId: number, plantId: number | undefined) {
   const db = getDb();
   const columns = {
     publicId: picklistHeaders.publicId,
     picklistNo: picklistHeaders.picklistNo,
     revision: picklistHeaders.revision,
   };
-  const base = and(eq(picklistHeaders.plantId, plantId), scopeVendor(scope));
+  const base = and((plantId == null ? undefined : eq(picklistHeaders.plantId, plantId)), scopeVendor(scope));
   const [previousRows, nextRows] = await Promise.all([
     db
       .select(columns)
@@ -1220,14 +1220,14 @@ const boxScannedExpr = (receiptId: number) =>
   sql<number>`(select count(*) from TM_KANBAN k where k.PICKLIST_LINE_ID = TT_PICKLIST_L.ID and k.RECEIPT_ID = ${receiptId} and k.STATUS = 'RECEIVED')`;
 
 /** Kartu angka halaman penerimaan. "Hari ini" = jam pabrik. */
-export async function getReceiptCounts(plantId: number) {
+export async function getReceiptCounts(plantId: number | undefined) {
   const db = getDb();
   const awalHari = new Date(`${hariIniJakarta()}T00:00:00+07:00`);
   const [terbuka, ditutup, box] = await Promise.all([
     db
       .select({ value: count() })
       .from(receiptHeaders)
-      .where(and(eq(receiptHeaders.status, 'OPEN'), eq(receiptHeaders.plantId, plantId))),
+      .where(and(eq(receiptHeaders.status, 'OPEN'), (plantId == null ? undefined : eq(receiptHeaders.plantId, plantId)))),
     db
       .select({ value: count() })
       .from(receiptHeaders)
@@ -1235,7 +1235,7 @@ export async function getReceiptCounts(plantId: number) {
         and(
           eq(receiptHeaders.status, 'CLOSED'),
           gte(receiptHeaders.closedAt, awalHari),
-          eq(receiptHeaders.plantId, plantId),
+          (plantId == null ? undefined : eq(receiptHeaders.plantId, plantId)),
         ),
       ),
     db
@@ -1247,7 +1247,7 @@ export async function getReceiptCounts(plantId: number) {
         and(
           eq(receiptHeaders.status, 'CLOSED'),
           gte(receiptHeaders.closedAt, awalHari),
-          eq(receiptHeaders.plantId, plantId),
+          (plantId == null ? undefined : eq(receiptHeaders.plantId, plantId)),
         ),
       ),
   ]);
@@ -1261,12 +1261,12 @@ export async function getReceiptCounts(plantId: number) {
 export async function listReceipts(opts: {
   page: number;
   perPage: number;
-  plantId: number;
+  plantId: number | undefined;
   status?: ReceiptStatus;
 }) {
   const db = getDb();
   const where = and(
-    eq(receiptHeaders.plantId, opts.plantId),
+    (opts.plantId == null ? undefined : eq(receiptHeaders.plantId, opts.plantId)),
     opts.status ? eq(receiptHeaders.status, opts.status) : undefined,
   );
   const order = opts.status ? [desc(receiptHeaders.id)] : [desc(eq(receiptHeaders.status, 'OPEN')), desc(receiptHeaders.id)];
@@ -1324,7 +1324,7 @@ export async function listReceipts(opts: {
  * POST /receipts/:id/scan, jadi layar stasiun bisa menimpa baris dari respons
  * tiap scan tanpa memuat ulang.
  */
-export async function getReceiptDetail(reference: string, plantId: number) {
+export async function getReceiptDetail(reference: string, plantId: number | undefined) {
   const db = getDb();
   const [r] = await db
     .select({
@@ -1350,7 +1350,7 @@ export async function getReceiptDetail(reference: string, plantId: number) {
     .innerJoin(picklistHeaders, eq(receiptHeaders.picklistId, picklistHeaders.id))
     .innerJoin(vendors, eq(picklistHeaders.vendorId, vendors.id))
     .leftJoin(users, eq(receiptHeaders.userId, users.id))
-    .where(and(receiptReference(reference), eq(receiptHeaders.plantId, plantId)))
+    .where(and(receiptReference(reference), (plantId == null ? undefined : eq(receiptHeaders.plantId, plantId))))
     .limit(1);
   if (!r) return null;
 
@@ -1503,12 +1503,12 @@ export async function listConsumptionFailures(opts: {
 
 /** Ringkasan antrean OPEN per supplier; detail item dibuka di /queue/[vendorId]. */
 export async function listOpenOrderQueueVendors(opts: {
-  plantId: number;
+  plantId: number | undefined;
   page: number;
   perPage: number;
 }) {
   const db = getDb();
-  const where = and(eq(orderQueues.status, 'OPEN'), eq(vendors.plantId, opts.plantId));
+  const where = and(eq(orderQueues.status, 'OPEN'), (opts.plantId == null ? undefined : eq(vendors.plantId, opts.plantId)));
   const nextCutoff = sql<Date>`min(${orderQueues.cutoffAt})`.mapWith(orderQueues.cutoffAt);
   const [rows, ringkasan] = await Promise.all([
     db
@@ -1571,12 +1571,12 @@ export async function listOpenOrderQueueVendors(opts: {
 }
 
 /** Supplier dan seluruh item antrean OPEN-nya, tetap dibatasi pabrik user. */
-export async function getOpenOrderQueueVendorDetail(vendorId: number, plantId: number) {
+export async function getOpenOrderQueueVendorDetail(vendorId: number, plantId: number | undefined) {
   const db = getDb();
   const [vendor] = await db
     .select({ id: vendors.id, name: vendors.name, sapVendorNo: vendors.sapVendorNo })
     .from(vendors)
-    .where(and(eq(vendors.id, vendorId), eq(vendors.plantId, plantId)))
+    .where(and(eq(vendors.id, vendorId), (plantId == null ? undefined : eq(vendors.plantId, plantId))))
     .limit(1);
   if (!vendor) return null;
 

@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   getDb, closeDb, eq, and, gt, desc, sql, inArray, vendors, parts, plants, users, vendorParts, vendorCutoffs, poHeaders, poLines,
-  picklistHeaders, picklistLines, kanbans, kanbanEvents, auditLogs, settings,
+  picklistHeaders, picklistLines, kanbans, kanbanEvents, auditLogs, settings, sapOutbox,
 } from '@ares/db';
 import type { SapPoRow } from '@ares/domain';
 import { SapPoService } from './sap-po.service';
@@ -46,6 +46,7 @@ afterAll(async () => {
     await db.delete(auditLogs).where(and(eq(auditLogs.entity, 'TM_SETTING'), eq(auditLogs.entityId, `PO_SELECTION:2026-11:${source.vendorNo}`)));
     const pls = (await db.select({ id: picklistHeaders.id }).from(picklistHeaders).where(eq(picklistHeaders.vendorId, vendorId))).map((p) => p.id);
     if (pls.length) {
+      await db.delete(sapOutbox).where(and(eq(sapOutbox.sourceTable, 'TT_PICKLIST_H'), inArray(sapOutbox.sourceId, pls)));
       await db.delete(auditLogs).where(and(eq(auditLogs.entity, 'TT_PICKLIST_H'), inArray(auditLogs.entityId, pls.map(String))));
       const lineIds = (await db.select({ id: picklistLines.id }).from(picklistLines).where(inArray(picklistLines.picklistId, pls))).map((l) => l.id);
       const kIds = lineIds.length ? (await db.select({ id: kanbans.id }).from(kanbans).where(inArray(kanbans.picklistLineId, lineIds))).map((k) => k.id) : [];

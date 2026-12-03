@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
+import { userActor } from '../auth/plant-scope';
+import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { runCutoffSchema, type RunCutoffInput } from '@ares/contracts';
 import { RequirePermission } from '../auth/permissions.guard';
@@ -16,23 +17,12 @@ export class CutoffController {
     @Body(new ZodValidationPipe(runCutoffSchema)) body: RunCutoffInput,
     @Req() req: Request,
   ) {
-    const principal = req.principal;
-    if (principal?.kind !== 'user' || principal.plantId == null) {
-      throw new BadRequestException('Akun Anda belum terhubung ke pabrik');
-    }
-    return this.cutoff.enqueue({ userId: principal.sub, plantId: principal.plantId }, body);
+    return this.cutoff.enqueue(userActor(req), body);
   }
 
   @Get('result/:jobId')
   @RequirePermission('queue.write')
   result(@Param('jobId') jobId: string, @Req() req: Request) {
-    const principal = req.principal;
-    if (principal?.kind !== 'user' || principal.plantId == null) {
-      throw new BadRequestException('Akun Anda belum terhubung ke pabrik');
-    }
-    return this.cutoff.jobStatus(jobId, {
-      userId: principal.sub,
-      plantId: principal.plantId,
-    });
+    return this.cutoff.jobStatus(jobId, userActor(req));
   }
 }

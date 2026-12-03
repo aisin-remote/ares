@@ -27,7 +27,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('konfigurasi staging ARES', () => {
   it('false tidak berubah menjadi true; named instance tidak memakai port tetap', () => {
-    expect(readStagingConfig({})).toMatchObject({ STAGING_PULL_ENABLED: true, STAGING_PUSH_ENABLED: false });
+    expect(readStagingConfig({})).toMatchObject({ STAGING_PULL_ENABLED: true, STAGING_PUSH_ENABLED: false, STAGING_ORDER_KUB_KANSI: '1' });
     expect(readStagingConfig(env)).toMatchObject({ STAGING_PUSH_ENABLED: false, STAGING_PULL_ENABLED: false });
     expect(stagingConnectionConfig(env)).toMatchObject({ server: 'sql-test', port: 1433 });
     const named = stagingConnectionConfig({ ...env, STAGING_INSTANCE: 'SAP' });

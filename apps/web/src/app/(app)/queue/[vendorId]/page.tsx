@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { ArrowRight, CalendarClock } from 'lucide-react';
 import { pcsToBoxes } from '@ares/domain';
 import { getOpenOrderQueueVendorDetail } from '@/lib/queries';
-import { requirePermission } from '@/lib/session';
+import { requirePermission, userPlantScope } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardHeader } from '@/components/ui/card';
 import { EmptyState, Table, Td, Th, Tr } from '@/components/ui/table';
@@ -19,11 +19,11 @@ export default async function QueueVendorDetailPage({
   params: Promise<{ vendorId: string }>;
 }) {
   const user = await requirePermission('queue.write');
-  if (user.plantId == null) notFound();
+  const plantId = userPlantScope(user);
   const vendorId = Number((await params).vendorId);
   if (!Number.isInteger(vendorId) || vendorId <= 0) notFound();
 
-  const detail = await getOpenOrderQueueVendorDetail(vendorId, user.plantId);
+  const detail = await getOpenOrderQueueVendorDetail(vendorId, plantId);
   if (!detail) notFound();
 
   const now = new Date();

@@ -1,3 +1,4 @@
+import { validateSapOrder } from './sap-order-outbox';
 import { Injectable, Logger } from '@nestjs/common';
 import { eq, ne, and, lt, gte, sql, desc, count, inArray, notExists, type Database } from '@ares/db';
 import {
@@ -244,8 +245,9 @@ export class SapOutboxService {
     let dilepas = 0;
     for (const row of rows) {
       const checked = await this.revalidate(row);
-      if (checked.errors.length > 0 || !row.movementType) {
-        const errors = !row.movementType
+      const needsMovement = !['ORDER', 'ORDER_CANCEL'].includes(row.docType);
+      if (checked.errors.length > 0 || (needsMovement && !row.movementType)) {
+        const errors = needsMovement && !row.movementType
           ? ['Movement type SAP belum tersedia', ...checked.errors]
           : checked.errors;
         await this.db.update(sapOutbox).set({
@@ -263,6 +265,8 @@ export class SapOutboxService {
   }
 
   private async revalidate(row: typeof sapOutbox.$inferSelect): Promise<{ payload: unknown; errors: string[] }> {
+    if (row.docType === 'ORDER' || row.docType === 'ORDER_CANCEL')
+      return { payload: row.payload, errors: validateSapOrder(row.payload, row.docType === 'ORDER') };
     if (row.docType === 'GR') {
       const gr = await this.buildGr(row.sourceId);
       return gr

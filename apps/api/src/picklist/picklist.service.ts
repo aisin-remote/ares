@@ -1,3 +1,4 @@
+import { recordSapOrder, validateSapOrder } from '../sap/sap-order-outbox';
 import {
   BadRequestException,
   ConflictException,
@@ -36,6 +37,7 @@ import {
   holidays,
   orderQueues,
   queueAdjustments,
+  sapOutbox,
   type Database,
   type Transaction,
   poItemUsage,
@@ -73,6 +75,7 @@ import type { PicklistNoticeKind } from '../notify/notify.service';
 import { NotifyService } from '../notify/notify.service';
 import { closedCutoffs } from '../common/closed-cutoffs';
 import { InjectDb } from '../db/db.module';
+import { plantScope, type PlantActor } from '../auth/plant-scope';
 import { SequenceService } from '../common/sequence.service';
 import { writeAudit } from '../common/audit';
 import { QueueService } from '../queue/queue.service';
@@ -81,10 +84,7 @@ import { ManualOrderImportError, parseManualOrderWorkbook } from './manual-order
 import { SapPoService } from '../sap/sap-po.service';
 
 /** Siapa yang bertindak; diambil dari token user. */
-export interface Actor {
-  userId: number;
-  plantId: number;
-}
+export type Actor = PlantActor;
 
 /**
  * Batas data yang boleh disentuh: id vendor untuk akun supplier, null untuk
@@ -186,16 +186,18 @@ export class PicklistService {
     if (this.sapPo) await this.sapPo.refreshForOrder(input.vendorId, input.deliveryDate);
     const hasil = await this.db.transaction(async (tx) => {
       const [vendor] = await tx
-        .select({ id: vendors.id })
+        .select({ id: vendors.id, plantId: vendors.plantId })
         .from(vendors)
         .where(and(eq(vendors.id, input.vendorId), eq(vendors.isActive, true)));
       if (!vendor) {
         throw new NotFoundException('Supplier tidak ditemukan atau nonaktif');
       }
+      const orderPlantId = actor.role === 'admin' ? vendor.plantId : actor.plantId;
+      if (orderPlantId == null) throw new BadRequestException('Supplier belum memiliki pengaturan pabrik');
       const [orderPlant] = await tx
         .select({ code: plants.code })
         .from(plants)
-        .where(and(eq(plants.id, actor.plantId), eq(plants.isActive, true)));
+        .where(and(eq(plants.id, orderPlantId), eq(plants.isActive, true)));
       if (!orderPlant) throw new NotFoundException('Plant Aisin akun tidak ditemukan atau nonaktif');
 
       const cutoff = await this.resolveCutoff(tx, input.vendorId, input.cutoffId);
@@ -288,7 +290,7 @@ export class PicklistService {
           .insert(picklistHeaders)
           .values({
             publicId,
-            plantId: actor.plantId,
+            plantId: orderPlantId,
             picklistNo,
             revision: 0,
             type: 'MANUAL',
@@ -347,6 +349,7 @@ export class PicklistService {
         deliveryDate: input.deliveryDate, lines: input.lines, kanbanCount,
       });
 
+      await recordSapOrder(tx, picklistId);
       return {
         id: picklistId,
         publicId,
@@ -464,7 +467,7 @@ export class PicklistService {
       }
       if (rows.some(row => row.qtyPerBox < 1)) return block('Lengkapi qty per kanban di menu Kanban sebelum menerbitkan Order Sheet.');
       if (!rows[0]?.vendorSapNo) return block('Kode supplier SAP belum dipetakan');
-      if (rows[0]?.vendorPlantId !== actor.plantId) {
+      if (actor.role !== 'admin' && rows[0]?.vendorPlantId !== actor.plantId) {
         return block('Pabrik supplier tidak sesuai dengan pabrik antrean');
       }
 
@@ -603,7 +606,7 @@ export class PicklistService {
             .insert(picklistHeaders)
             .values({
               publicId,
-              plantId: actor.plantId,
+              plantId: rows[0]!.vendorPlantId!,
               picklistNo,
               revision: 0,
               type: 'AUTO',
@@ -739,6 +742,7 @@ export class PicklistService {
         );
       }
 
+      if (created) await recordSapOrder(tx, created.id);
       return created ?? {
         status: 'SKIPPED',
         reason: 'Tidak ada antrean yang mencapai satu box; sisa dibawa ke cutoff berikutnya',
@@ -763,12 +767,49 @@ export class PicklistService {
     }
   }
 
+  async stageOrder(id: number, actor: Actor) {
+    const plantId = plantScope(actor);
+    const result = await this.db.transaction(async tx => {
+      const [order] = await tx.select().from(picklistHeaders).where(and(eq(picklistHeaders.id, id),
+        plantId == null ? undefined : eq(picklistHeaders.plantId, plantId))).for('update');
+      if (!order) throw new NotFoundException('Order Sheet tidak ditemukan');
+      if (order.type === 'CLAIM') throw new ConflictException('Order claim tidak dikirim ke staging');
+      await recordSapOrder(tx, id, order.status === 'CANCELLED');
+      const [outbox] = await tx.select({ id: sapOutbox.id, status: sapOutbox.status, lastError: sapOutbox.lastError }).from(sapOutbox)
+        .where(and(eq(sapOutbox.sourceTable, 'TT_PICKLIST_H'), eq(sapOutbox.sourceId, id),
+          eq(sapOutbox.docType, order.status === 'CANCELLED' ? 'ORDER_CANCEL' : 'ORDER')));
+      if (outbox && ['FAILED', 'HELD'].includes(outbox.status)) {
+        const [stored] = await tx.select().from(sapOutbox).where(eq(sapOutbox.id, outbox.id)).for('update');
+        const errors = validateSapOrder(stored!.payload, stored!.docType === 'ORDER');
+        if (!errors.length) {
+          await tx.update(sapOutbox).set({ status: 'PENDING', attempts: 0, lastError: null, nextAttemptAt: null }).where(eq(sapOutbox.id, outbox.id));
+          await writeAudit(tx, 'TT_SAP_OUTBOX', outbox.id, 'RETRY', actor.userId, { status: outbox.status }, { status: 'PENDING' });
+          return { ...outbox, status: 'PENDING' as const, lastError: null };
+        }
+      }
+      return outbox!;
+    });
+    await this.enqueueOrderStage(id);
+    return result;
+  }
+
+  private async enqueueOrderStage(id: number): Promise<void> {
+    try {
+      const rows = await this.db.select({ id: sapOutbox.id }).from(sapOutbox).where(and(
+        eq(sapOutbox.sourceTable, 'TT_PICKLIST_H'), eq(sapOutbox.sourceId, id), eq(sapOutbox.status, 'PENDING')));
+      if (rows.length) await this.queue.add(QUEUES.SAP, JOBS.FLUSH_SAP_OUTBOX, { ids: rows.map(row => row.id) });
+    } catch (error) {
+      this.logger.warn(`Order ${id}: worker staging belum dapat diantre; pengiriman berkala akan mencoba kembali`);
+    }
+  }
+
   /** F-31: izin picklist.issue diperiksa controller; pabrik tetap disaring di DB. */
   async resendNotice(id: number, actor: Actor) {
-    const [pl] = await this.db.select({ revision: picklistHeaders.revision }).from(picklistHeaders)
-      .where(and(eq(picklistHeaders.id, id), eq(picklistHeaders.plantId, actor.plantId)));
+    const scope = plantScope(actor);
+    const [pl] = await this.db.select({ revision: picklistHeaders.revision, plantId: picklistHeaders.plantId }).from(picklistHeaders)
+      .where(and(eq(picklistHeaders.id, id), scope == null ? undefined : eq(picklistHeaders.plantId, scope)));
     if (!pl) throw new NotFoundException('Order Sheet tidak ditemukan');
-    return this.notify.enqueuePicklistNotice(pl.revision > 0 ? 'PICKLIST_REVISED' : 'PICKLIST_ISSUED', id, actor);
+    return this.notify.enqueuePicklistNotice(pl.revision > 0 ? 'PICKLIST_REVISED' : 'PICKLIST_ISSUED', id, { userId: actor.userId, plantId: pl.plantId });
   }
 
   /**
@@ -802,6 +843,7 @@ export class PicklistService {
       const pesan = err instanceof Error ? err.message : String(err);
       this.logger.error(`picklist ${picklistId}: ${job} gagal diantre: ${pesan}`);
     }
+    await this.enqueueOrderStage(picklistId);
   }
 
   /**
@@ -811,6 +853,7 @@ export class PicklistService {
    * berikutnya di transaksi yang sama.
    */
   async cancel(id: number, reason: string, actor: Actor, scope: VendorScope) {
+    const plantId = plantScope(actor);
     return this.db.transaction(async (tx) => {
       const [pl] = await tx
         .select()
@@ -818,7 +861,7 @@ export class PicklistService {
         .where(
           and(
             eq(picklistHeaders.id, id),
-            eq(picklistHeaders.plantId, actor.plantId),
+            plantId == null ? undefined : eq(picklistHeaders.plantId, plantId),
             scope ? eq(picklistHeaders.vendorId, scope) : undefined,
           ),
         )
@@ -921,6 +964,7 @@ export class PicklistService {
         ...pl, status: 'CANCELLED', note, kanbanCancelled: ks.map((k) => k.id), reason, returned,
       });
 
+      await recordSapOrder(tx, id, true);
       return { id, status: 'CANCELLED' as const, kanbanCount: ks.length };
     });
   }
@@ -1132,9 +1176,10 @@ export class PicklistService {
 
   /** 6.3.4: PPIC mengoreksi BOX_SHIPPED setelah SHIPPED, sebelum sesi scan dibuat. */
   async overrideShipment(id: number, input: OverrideShipmentInput, actor: Actor) {
+    const scope = plantScope(actor);
     const hasil = await this.db.transaction(async (tx) => {
       const [pl] = await tx.select().from(picklistHeaders)
-        .where(and(eq(picklistHeaders.id, id), eq(picklistHeaders.plantId, actor.plantId)))
+        .where(and(eq(picklistHeaders.id, id), scope == null ? undefined : eq(picklistHeaders.plantId, scope)))
         .for('update');
       if (!pl) throw new NotFoundException('Order Sheet tidak ditemukan');
       if (pl.status !== 'SHIPPED') {
@@ -1272,9 +1317,10 @@ export class PicklistService {
    * naik lagi saat barang gantinya diterima.
    */
   async createClaim(sourceId: number, input: CreateClaimInput, actor: Actor) {
+    const scope = plantScope(actor);
     if (this.sapPo) {
       const [source] = await this.db.select({ vendorId: picklistHeaders.vendorId }).from(picklistHeaders)
-        .where(and(eq(picklistHeaders.id, sourceId), eq(picklistHeaders.plantId, actor.plantId)));
+        .where(and(eq(picklistHeaders.id, sourceId), scope == null ? undefined : eq(picklistHeaders.plantId, scope)));
       if (source) await this.sapPo.refreshForOrder(source.vendorId, tambahHari(hariIni(), 1));
     }
     const hasil = await this.db.transaction(async (tx) => {
@@ -1283,7 +1329,7 @@ export class PicklistService {
         .from(picklistHeaders)
         .where(and(
           eq(picklistHeaders.id, sourceId),
-          actor.plantId ? eq(picklistHeaders.plantId, actor.plantId) : undefined,
+          scope == null ? undefined : eq(picklistHeaders.plantId, scope),
         ))
         .for('update');
       if (!source) throw new NotFoundException('Order Sheet tidak ditemukan');
@@ -1540,6 +1586,7 @@ export class PicklistService {
       lines: items.map((item) => ({ picklistLineId: item.sourceLineId, boxes: item.boxes })),
     });
 
+    await recordSapOrder(tx, id);
     return { id, publicId, revision, lineCount: items.length };
   }
 

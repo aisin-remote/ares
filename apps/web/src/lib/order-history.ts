@@ -13,12 +13,12 @@ export interface OrderActivity {
 }
 
 /** F-54: akses dibatasi order+pabrik+supplier sebelum membaca audit atau penerima email. */
-export async function getOrderHistory(reference: string, plantId: number, vendorId: number | null) {
+export async function getOrderHistory(reference: string, plantId: number | undefined, vendorId: number | null) {
   const db = getReadDb();
   const [order] = await db.select({ id: picklistHeaders.id, createdAt: picklistHeaders.createdAt,
     createdBy: users.name, downloadedAt: picklistHeaders.downloadedAt, shippedAt: picklistHeaders.shippedAt,
   }).from(picklistHeaders).leftJoin(users, eq(picklistHeaders.createdById, users.id)).where(and(
-    eq(picklistHeaders.publicId, reference), eq(picklistHeaders.plantId, plantId),
+    eq(picklistHeaders.publicId, reference), (plantId == null ? undefined : eq(picklistHeaders.plantId, plantId)),
     vendorId !== null ? eq(picklistHeaders.vendorId, vendorId) : undefined,
   )).limit(1);
   if (!order) return [];
@@ -26,7 +26,7 @@ export async function getOrderHistory(reference: string, plantId: number, vendor
     createdAt: receiptHeaders.createdAt, closedAt: receiptHeaders.closedAt, status: receiptHeaders.status,
     actor: users.name,
   }).from(receiptHeaders).leftJoin(users, eq(receiptHeaders.userId, users.id))
-    .where(and(eq(receiptHeaders.picklistId, order.id), eq(receiptHeaders.plantId, plantId)));
+    .where(and(eq(receiptHeaders.picklistId, order.id), (plantId == null ? undefined : eq(receiptHeaders.plantId, plantId))));
   const [logs, scans] = await Promise.all([
     db.select({ id: auditLogs.id, entity: auditLogs.entity, entityId: auditLogs.entityId, action: auditLogs.action,
       before: auditLogs.before, after: auditLogs.after, at: auditLogs.at, actor: users.name,
@@ -39,7 +39,7 @@ export async function getOrderHistory(reference: string, plantId: number, vendor
       boxes: count(), at: sql<string>`date_format(max(${scanEvents.occurredAt}), '%Y-%m-%dT%H:%i:%sZ')`, receiptNo: receiptHeaders.receiptNo,
     }).from(scanEvents).innerJoin(receiptHeaders, eq(scanEvents.sessionId, receiptHeaders.id))
       .leftJoin(users, eq(scanEvents.userId, users.id)).where(and(
-        eq(receiptHeaders.picklistId, order.id), eq(receiptHeaders.plantId, plantId), eq(scanEvents.result, 'OK'),
+        eq(receiptHeaders.picklistId, order.id), (plantId == null ? undefined : eq(receiptHeaders.plantId, plantId)), eq(scanEvents.result, 'OK'),
       )).groupBy(scanEvents.sessionId, scanEvents.userId, users.name, receiptHeaders.receiptNo),
   ]);
   const events: OrderActivity[] = logs.flatMap((log) => {
@@ -76,7 +76,7 @@ export async function getOrderHistory(reference: string, plantId: number, vendor
 }
 
 /** Khusus layar internal; selalu join order agar ID email tidak membuka data lintas pabrik. */
-export async function getOrderEmails(reference: string, plantId: number) {
+export async function getOrderEmails(reference: string, plantId: number | undefined) {
   return getReadDb().select({
     id: emailDeliveries.id, kind: emailDeliveries.kind, status: emailDeliveries.status,
     recipients: emailDeliveries.recipients, cc: emailDeliveries.cc, accepted: emailDeliveries.accepted,
@@ -85,6 +85,6 @@ export async function getOrderEmails(reference: string, plantId: number) {
     finishedAt: emailDeliveries.finishedAt, requestedBy: users.name,
   }).from(emailDeliveries).innerJoin(picklistHeaders, eq(emailDeliveries.picklistId, picklistHeaders.id))
     .leftJoin(users, eq(emailDeliveries.requestedById, users.id)).where(and(
-      eq(picklistHeaders.publicId, reference), eq(picklistHeaders.plantId, plantId),
+      eq(picklistHeaders.publicId, reference), (plantId == null ? undefined : eq(picklistHeaders.plantId, plantId)),
     )).orderBy(desc(emailDeliveries.id)).limit(50);
 }

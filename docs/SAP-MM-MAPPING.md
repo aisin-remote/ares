@@ -209,3 +209,35 @@ Nomor baris berikut merujuk isi arsip asli; salinan tinjauan lokal mempertahanka
 - ARES: `apps/api/src/sap/sap.gateway.ts`, `sap-outbox.service.ts`, `sap-writer.service.ts`, `sap.worker.ts`; `apps/api/src/receiving/receiving.service.ts`; `packages/db/src/schema/master.ts`; `packages/domain/src/sap.ts`.
 
 Tidak menjalankan VB/RFC SAP, tidak menguji database aktif, dan belum membaca kode fungsi SAP kustom. Karena itu nama tabel dan pembacaan yang terlihat di VB dapat dipastikan, tetapi keberhasilan posting, seluruh ketergantungan ABAP, serta kontrak status akhir belum dapat dipastikan.
+
+
+## 9. Pengiriman Order Sheet ARES — 3 Desember 2026
+
+Penerbitan manual, otomatis dari antrean, dan recovery menyimpan snapshot `ORDER` pada `TT_SAP_OUTBOX` dalam transaksi MySQL yang sama. Worker mengirimnya segera setelah commit, dengan pengiriman berkala tiap menit sebagai cadangan ketika Redis tidak tersedia. Tidak ada penyalinan seluruh order lama secara otomatis. Order lama dapat diantrekan dengan `POST /picklists/:publicId/stage` (izin `picklist.issue`, scope supplier dan plant tetap diperiksa); endpoint yang sama dapat mencoba ulang status FAILED/HELD setelah penyebabnya diperbaiki.
+
+| Tujuan staging | Nilai ARES/sumber |
+|---|---|
+| H.`CHR_PDS_NO`, L.`CHR_PDS_NO` | Nomor Order Sheet yang ditampilkan, termasuk RR recovery; maksimum 15 karakter |
+| H.`CHR_SUPPLIER_ID` | Nomor supplier SAP, maksimum 8 karakter sesuai DDL tujuan |
+| H.`CHR_PONO_R3` | Satu PO yang dipilih untuk order ini |
+| H.`CHR_PUR_ORG` | `TT_PO_HEADER.CHR_PURCH_ORG` milik PO dan supplier tersebut; bukan kode plant ARES |
+| H.`CHR_KUB_KANSI` | `STAGING_ORDER_KUB_KANSI`, default `1` sesuai konfirmasi pengguna pada 3 Desember 2026 |
+| H.`INT_CYCLE_DAY/BIN/AFTER` | Cycle master Supplier (format `1-1-0`); bila kosong, `1/1/0` sesuai izin trial |
+| H.`INT_NUB_BIN` | Cycle/kedatangan pada header Order Sheet ARES |
+| H.`CHR_DELIVERY_DATE/TIME` | Tanggal kirim dan jam datang snapshot order, format YYYYMMDD/HHMMSS |
+| H.`CHR_NUB_PC` | `ARES`, identitas proses pengirim |
+| L.`CHR_PDSSEQ` | `0`; recovery sudah dibedakan oleh RR pada nomor Order Sheet |
+| L.`INT_PDS_LINENO` | Urutan detail 1, 2, dst. |
+| L.`CHR_PART_NO`, `CHR_PART_NO2`, `CHR_SUR_UNIT`, `CHR_BACK_NO` | Material SAP, part berdash, satuan, back number pada snapshot saat terbit |
+| L.`CHR_SLOC` | SLOC item PO staging; `SAP_SLOC` hanya sebagai fallback jika sumber kosong |
+| L.`INT_SUR_QTY`, `INT_OUTSTAND_QTY` | Qty satuan yang dipesan; outstanding diinisialisasi ke qty order |
+| L.`INT_QTYBOX`, `INT_QTYPERBOX` | Jumlah kanban dan qty per kanban snapshot; part tanpa kanban memakai 0 box |
+| L.`CHR_PONO_R3`, `CHR_PONO_LINE_R3` | PO dan item PO pada baris order; divalidasi ke supplier/material staging |
+
+Header dan detail ditulis dalam satu transaksi SQL Server SERIALIZABLE dengan application lock per nomor Order Sheet. Retry mencocokkan snapshot dan tidak menambah baris kedua, menimpa hasil SAP, atau memotong data yang melebihi lebar kolom. Perbedaan snapshot, back number >5 karakter, supplier >8 karakter, atau mapping PO yang tidak cocok menjadi HELD. Retry identik tetap mempertahankan received qty, outstanding terbaru, serta flag hasil SAP.
+
+Pembatalan membuat `ORDER_CANCEL`; bila pengiriman awal sedang PROCESSING, pembatalan ditolak sementara. Order awal yang belum selesai dikirim menjadi SKIPPED, dan worker menandai header ARES yang sudah ada dengan `CHR_FLG_DELETE='1'`. Retry pembatalan tidak mereset flag hasil SAP. Claim tidak dikirim.
+
+Konfigurasi: `SAP_GATEWAY=mssql`, `STAGING_PUSH_ENABLED=true`, dan `STAGING_ORDER_KUB_KANSI=1` sesuai konfirmasi SAP. Status STAGED berarti H/L sudah tersimpan di staging, bukan bukti posting di SAP. Gateway MSSQL saat ini mendukung ORDER/ORDER_CANCEL; GR/GR_REVERSAL tetap di outbox dan tidak dikirim oleh implementasi order ini.
+
+Uji integrasi opsional: `STAGING_INTEGRATION_TEST=true pnpm --filter @ares/api exec vitest run src/sap/sap-order.gateway.integration.test.ts`. Tes memakai tabel sementara privat pada koneksi SQL Server dan rollback; tidak membuat transaksi pada tabel staging permanen.

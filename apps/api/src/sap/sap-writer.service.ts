@@ -1,3 +1,4 @@
+import { StagingOrderValidationError } from './sap-order-outbox';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { and, asc, eq, inArray, lt, lte, or, isNull, sapOutbox, type Database } from '@ares/db';
 import { InjectDb } from '../db/db.module';
@@ -45,6 +46,7 @@ export class SapWriterService {
       .select({ id: sapOutbox.id })
       .from(sapOutbox)
       .where(and(eq(sapOutbox.status, 'PENDING'), lt(sapOutbox.attempts, MAX_ATTEMPTS),
+        this.gateway.supportedDocTypes ? inArray(sapOutbox.docType, [...this.gateway.supportedDocTypes]) : undefined,
         or(isNull(sapOutbox.nextAttemptAt), lte(sapOutbox.nextAttemptAt, now)),
         ids ? inArray(sapOutbox.id, ids) : undefined,
         plantId ? eq(sapOutbox.plantId, plantId) : undefined))
@@ -102,10 +104,11 @@ export class SapWriterService {
         terkirim += 1;
       } catch (err) {
         const pesan = err instanceof Error ? err.message : String(err);
+        const invalid = err instanceof StagingOrderValidationError;
         const final = row.attempts >= MAX_ATTEMPTS;
         await this.db.update(sapOutbox).set({
-          status: final ? 'FAILED' : 'PENDING',
-          nextAttemptAt: final ? null : new Date(Date.now() + retryDelayMs(row.attempts)),
+          status: invalid ? 'HELD' : final ? 'FAILED' : 'PENDING',
+          nextAttemptAt: invalid || final ? null : new Date(Date.now() + retryDelayMs(row.attempts)),
           lastError: pesan.slice(0, 1000),
         }).where(and(eq(sapOutbox.id, row.id), eq(sapOutbox.status, 'PROCESSING')));
         gagal += 1;

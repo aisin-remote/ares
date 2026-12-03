@@ -8,7 +8,7 @@ import { Reveal } from '@/components/motion/reveal';
 import { CutoffIndicator } from '@/components/picklist/schedule-indicator';
 import { hariCutoff } from '@/components/picklist/status';
 import { cn } from '@/components/ui/cn';
-import { requirePermission } from '@/lib/session';
+import { requirePermission, userPlantScope } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,12 +20,12 @@ export default async function QueuePage({
   searchParams: Promise<{ page?: string }>;
 }) {
   const user = await requirePermission('queue.write');
-  if (user.plantId == null) notFound();
+  const plantId = userPlantScope(user);
   const sp = await searchParams;
   const now = new Date();
   const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
   const { data: rows, meta } = await listOpenOrderQueueVendors({
-    plantId: user.plantId,
+    plantId: plantId,
     page,
     perPage: PER_PAGE,
   });

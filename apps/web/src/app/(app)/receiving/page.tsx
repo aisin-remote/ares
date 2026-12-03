@@ -13,7 +13,7 @@ import { OpenSessionForm } from '@/components/scan/open-session-form';
 import { STATUS_LABEL, STATUS_TONE, waktu } from '@/components/picklist/status';
 import { cn } from '@/components/ui/cn';
 import { CancelReceipt } from '@/components/scan/cancel-receipt';
-import { requirePermission } from '@/lib/session';
+import { requirePermission, userPlantScope } from '@/lib/session';
 import { WarehouseReceiving } from '@/components/scan/warehouse-receiving';
 
 export const dynamic = 'force-dynamic';
@@ -39,7 +39,7 @@ export default async function ReceivingPage({
   searchParams: Promise<{ page?: string; status?: string }>;
 }) {
   const [sp, user] = await Promise.all([searchParams, requirePermission('receipt.read')]);
-  if (user.plantId == null) notFound();
+  const plantId = userPlantScope(user);
   if (user.role === 'warehouse') return <WarehouseReceiving />;
 
   const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
@@ -49,8 +49,8 @@ export default async function ReceivingPage({
     : undefined;
 
   const [hitungan, { data, meta }] = await Promise.all([
-    getReceiptCounts(user.plantId),
-    listReceipts({ page, perPage: PER_PAGE, plantId: user.plantId, status: saring }),
+    getReceiptCounts(plantId),
+    listReceipts({ page, perPage: PER_PAGE, plantId: plantId, status: saring }),
   ]);
 
   const tautanHalaman = (p: number) =>
