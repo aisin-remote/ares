@@ -14,6 +14,8 @@ import { JOBS, QUEUES } from '../queue/queue.constants';
 import { MES_GATEWAY, type MesGateway } from './mes.gateway';
 import { Inject } from '@nestjs/common';
 import { ConsumptionService } from './consumption.service';
+import { StagingOutboundService } from './staging-outbound.service';
+import { readStagingConfig } from '../sap/staging.config';
 
 const SOURCE = 'production-results';
 
@@ -24,7 +26,12 @@ export class MesSyncService {
     @Inject(MES_GATEWAY) private readonly gateway: MesGateway,
     private readonly consumption: ConsumptionService,
     private readonly queue: QueueService,
+    private readonly outbound: StagingOutboundService,
   ) {}
+
+  get staging() { return !['http', 'fake'].includes(process.env.MES_GATEWAY ?? 'staging'); }
+  isEnabled() { return this.staging ? readStagingConfig().STAGING_PULL_ENABLED
+    : ['true', '1', 'yes', 'y', 'on'].includes((process.env.MES_SYNC_ENABLED ?? '').toLowerCase()); }
 
   async enqueue(): Promise<{ queued: true; jobId?: string }> {
     const jobId = await this.queue.add(QUEUES.MES, JOBS.MES_SYNC, {});
@@ -32,6 +39,7 @@ export class MesSyncService {
   }
 
   async sync(limit = 100) {
+    if (this.staging) return this.outbound.sync(limit);
     const [cursorRow] = await this.db.select().from(mesCursors)
       .where(eq(mesCursors.source, SOURCE)).limit(1);
     const page = await this.gateway.fetchProductionResults(cursorRow?.cursor ?? null, limit);
@@ -67,7 +75,7 @@ export class MesSyncService {
   }
 
   async addFake(input: FakeProductionResultInput) {
-    if (this.gateway.mode !== 'fake') throw new ConflictException('Input uji hanya tersedia saat MES_GATEWAY=fake');
+    if (this.staging || this.gateway.mode !== 'fake') throw new ConflictException('Input uji hanya tersedia saat MES_GATEWAY=fake');
     const inserted = await this.db.insert(mesFakeRecords).values({
       recordId: input.id,
       partNo: input.partNo,
@@ -79,6 +87,8 @@ export class MesSyncService {
   }
 
   async status() {
+    if (this.staging) return { gateway: 'staging' as const, enabled: this.isEnabled(),
+      intervalSec: Number(process.env.MES_SYNC_INTERVAL_SEC ?? 120), ...await this.outbound.status(), fake: {} };
     const [[cursor], [failureCount], fakeRows] = await Promise.all([
       this.db.select().from(mesCursors).where(eq(mesCursors.source, SOURCE)).limit(1),
       this.db.select({ value: count() }).from(mesFailures),

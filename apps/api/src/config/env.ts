@@ -48,7 +48,8 @@ const envSchema = z.object({
   // PRD 8.2: API aplikasi produksi (MES) yang ditarik job mes-sync.
   MES_API_URL: z.string().optional(),
   MES_API_TOKEN: z.string().optional(),
-  MES_GATEWAY: z.enum(['fake', 'http']).default('fake'),
+  MES_GATEWAY: z.enum(['staging', 'fake', 'http']).default('staging'),
+  STAGING_OUTBOUND_FROM: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   MES_SYNC_ENABLED: envBoolean(false),
   MES_SYNC_INTERVAL_SEC: z.coerce.number().int().positive().default(120),
 

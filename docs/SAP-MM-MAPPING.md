@@ -26,6 +26,30 @@ Hasil SAP → pembacaan hasil oleh ARES → status Berhasil / Gagal
 
 ## 2. Tabel yang dibaca ARES
 
+### Outbound material sebagai sumber antrean (3 Desember 2026)
+
+Mode `MES_GATEWAY=staging` (default) membaca `TT_GOODS_MOVEMENT_H/L` dari database pada `STAGING_DATABASE`.
+Untuk trial ini database yang dipakai adalah `aisinbisa_sap_stagging`.
+Filter outbound: `H.CHR_TYPE_TRANS='STRM'`, `H.CHR_MVMT_TYPE='311'`, SLOC asal `WH__`, tujuan `WP__`.
+`L.CHR_MVMT_TYPE_L` harus kosong atau `311`. Status posting, upload, dan nomor dokumen SAP tidak menjadi syarat sesuai keputusan trial.
+
+Qty `L.INT_TOTAL_QTY` dalam `L.CHR_UOM` langsung menambah kebutuhan material `L.CHR_PART_NO`; tidak diuraikan lagi lewat BOM.
+Header dan item dijoin melalui `INT_NUMBER`. Tanggal berasal dari `H.CHR_DATE`, jam entry dari `H.CHR_TIME_ENTRY`, ditafsirkan WIB.
+Supplier harus tepat satu pasangan aktif di `TM_VENDOR_PARTS`, `TM_VENDOR`, dan `TM_PARTS` staging; supplier ambigu ditahan untuk diperiksa.
+Pabrik dan kalender cutoff tetap memakai pengaturan operasional supplier di ARES.
+
+Set `STAGING_OUTBOUND_FROM=2026-12-03` untuk mulai dari transaksi trial hari ini.
+Jika tidak diisi, tanggal pertama sync digunakan dan disimpan bersama cursor. Riwayat sebelum tanggal awal tidak dibaca.
+Polling menggunakan interval `MES_SYNC_INTERVAL_SEC` (default 120 detik) dan aktif mengikuti `STAGING_PULL_ENABLED`.
+Cursor dibedakan per host/database. Satu halaman yang gagal tidak memajukan cursor; record sukses aman diputar ulang.
+Kunci asal host/database + `INT_NUMBER` + `INT_NUMBER_ITEM` mencegah satu transaksi dihitung dua kali.
+
+Hasil lokal: satu event `TT_CONSUMPTION`, akumulasi `TT_ORDER_QUEUE` berstatus `OPEN`, serta pengurangan stok di SLOC asal pada `TT_STOCK_MUTATION`.
+Master kanban yang belum lengkap tidak menghilangkan kebutuhan: qty tetap tercatat dalam satuan material, sementara penerbitan order ditahan sampai qty per kanban lengkap.
+Input hasil produksi MES/fake tidak digunakan dalam mode staging, sehingga satu outbound tidak dihitung lagi lewat produksi.
+Pembatalan lokal memakai koreksi konsumsi yang sudah tersedia dan mengembalikan stok ke SLOC asal; pembacaan otomatis reversal SAP belum diimplementasikan.
+Tidak ada penulisan ke tabel Goods Movement staging dari jalur ini.
+
 Menu **Create Kanban** membaca `TM_VENDOR`, `TM_PARTS`, `TM_VENDOR_PARTS`, `TM_PARTS_SLOC`, dan `TM_KANBAN` staging. Plant baru diturunkan dari PO supplier–part bila hanya ada satu kode plant. Lokasi tujuan baru diambil bila part hanya memiliki satu lokasi aktif. Nilai sumber yang belum tersedia ditampilkan kosong.
 
 Admin mengirim qty, back number, identitas baris sumber, serta qty dan back number yang terakhir dibaca. Back number pada Create Kanban hanya memakai `TM_KANBAN.CHR_BACK_NO`. Bila master kanban belum ada atau back number-nya kosong, form mewajibkan isian maksimal 6 karakter, meskipun `TM_PARTS.CHR_BACK_NO` sudah terisi. Qty dan back number yang sudah disimpan tetap dapat diedit kembali. API membaca ulang sumber dalam transaksi SQL Server sebelum menyimpan dan menolak perubahan dari form lama bila nilai sumber sudah diubah pengguna lain; pengulangan permintaan dengan nilai yang sama tetap diperbolehkan. Master supplier memakai tipe `S` sesuai data staging yang diperiksa. Master baru mendapat `INT_KANBAN_NO` dari identity SQL Server. Perubahan pada master yang sudah ada mengisi `INT_QTY_PER_BOX` dan `CHR_BACK_NO`. Qty harus bilangan bulat positif.

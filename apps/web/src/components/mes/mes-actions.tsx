@@ -19,8 +19,8 @@ export function MesActions({ fake }: { fake: boolean }) {
     start(async () => {
       const result = await syncMesAction();
       setNotice(result.error ?? result.ok);
-      if (result.error) feedback.error('Sinkronisasi MES gagal', result.error);
-      else feedback.success('Sinkronisasi MES dimulai', result.ok);
+      if (result.error) feedback.error('Sinkronisasi data gagal', result.error);
+      else feedback.success('Sinkronisasi data dimulai', result.ok);
       router.refresh();
     });
   return (

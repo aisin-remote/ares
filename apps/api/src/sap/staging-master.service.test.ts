@@ -185,6 +185,19 @@ describe('master dibaca langsung dari staging', () => {
     expect(Reflect.getMetadata(PERMISSION_KEY, SapController.prototype.updateLiveMaster)).toBe('master.write');
   });
 
+  it('outbound tetap bisa ditautkan saat kemasan kosong; qty nol tidak ditebak menjadi isi kanban', async () => {
+    const row = source.vendorParts[0]!;
+    const before = { qtyPerBox: row.qtyPerBox, backNo: row.backNo };
+    row.qtyPerBox = null; row.backNo = null;
+    try {
+      expect(await service.prepareOutboundReferences(code, material)).toBe(pairId);
+      expect((await db.select().from(vendorParts).where(eq(vendorParts.id, pairId)))[0]).toMatchObject({ usesKanban: true, qtyPerBox: 0, backNo: '' });
+    } finally {
+      Object.assign(row, before);
+      await service.prepareOutboundReferences(code, material);
+    }
+  });
+
   it('benturan nomor part tidak mengganti identitas material lain dan seluruh perubahan dibatalkan', async () => {
     const collision = `COL${stamp}`;
     const otherId = (await db.insert(parts).values({ sapMaterialNo: collision, partNo: collision, name: 'Part lain' }).$returningId())[0]!.id;

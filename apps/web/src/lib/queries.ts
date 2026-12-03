@@ -1521,7 +1521,7 @@ export async function listOpenOrderQueueVendors(opts: {
         totalPcs: sql<number>`coalesce(sum(${orderQueues.pcs} + ${orderQueues.carryOverPcs}), 0)`,
         boxes: sql<number>`coalesce(sum(case when ${vendorParts.usesKanban} then (${orderQueues.pcs} + ${orderQueues.carryOverPcs}) / nullif(${vendorParts.qtyPerBox}, 0) else 0 end), 0)`,
         holdCount: sql<number>`sum(case when ${orderQueues.hold} = true then 1 else 0 end)`,
-        blockedCount: sql<number>`sum(case when ${orderQueues.blockedReason} is not null then 1 else 0 end)`,
+        blockedCount: sql<number>`sum(case when ${orderQueues.blockedReason} is not null or ${vendorParts.qtyPerBox} < 1 then 1 else 0 end)`,
         nextCutoffAt: nextCutoff,
       })
       .from(orderQueues)
@@ -1628,7 +1628,8 @@ export async function getOpenOrderQueueVendorDetail(vendorId: number, plantId: n
     cutoffs,
     rows: rows.map((row) => ({
       ...row,
-      boxes: Math.round(((row.pcs + row.carryOverPcs) / row.qtyPerBox) * 100) / 100,
+      boxes: row.qtyPerBox > 0 ? Math.round(((row.pcs + row.carryOverPcs) / row.qtyPerBox) * 100) / 100 : 0,
+      blockedReason: row.qtyPerBox > 0 ? row.blockedReason : `Outbound ${row.pcs + row.carryOverPcs} ${row.uom} sudah masuk. Lengkapi qty dan back number di menu Kanban.`,
     })),
   };
 }

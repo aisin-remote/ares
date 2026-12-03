@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, ParseIntPipe, Post, Req, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, Param, ParseIntPipe, Post, Req, UnprocessableEntityException } from '@nestjs/common';
 import type { Request } from 'express';
 import { fakeProductionResultSchema, productionResultSchema, queueAddPartSchema, queueAdjustmentSchema, queueHoldSchema, reverseConsumptionSchema, type FakeProductionResultInput, type ProductionResultInput, type QueueAddPartInput, type QueueAdjustmentInput, type QueueHoldInput, type ReverseConsumptionInput } from '@ares/contracts';
 import { RequirePermission } from '../auth/permissions.guard';
@@ -26,6 +26,8 @@ export class ConsumptionController {
     @Body(new ZodValidationPipe(productionResultSchema)) body: ProductionResultInput,
     @Req() req: Request,
   ) {
+    if (!['fake', 'http'].includes(process.env.MES_GATEWAY ?? 'staging'))
+      throw new ConflictException('Outbound material dibaca dari staging SAP. Input hasil produksi MES tidak digunakan.');
     const result = await this.consumption.ingest(body, actorOf(req));
     if (result.status === 'FAILED') throw new UnprocessableEntityException(result.error);
     return result;

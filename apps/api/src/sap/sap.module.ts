@@ -35,6 +35,6 @@ import { StagingMasterService } from './staging-master.service';
           : new FakeSapGateway(),
     },
   ],
-  exports: [SapOutboxService, SapPoService],
+  exports: [SapOutboxService, SapPoService, StagingDbService, StagingMasterService],
 })
 export class SapModule {}

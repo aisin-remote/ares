@@ -109,6 +109,7 @@ export function CutoffOrderForm({
   const requiresReason = changed.length > 0 || added.length > 0 || anomalies.length + addedAnomalies > 0;
   const poCapacityInvalid = Boolean(selectedPoNo) && (savedRows.some(row => !drafts[row.id]!.hold && Number(drafts[row.id]!.kanban) * row.qtyPerKanban > (poForPart(row.vendorPartId)?.remainingPcs ?? 0))
     || added.some(part => Number(part.kanban) * part.qtyPerKanban > (poForPart(part.vendorPartId)?.remainingPcs ?? 0)));
+  const packagingInvalid = savedRows.some(row => row.qtyPerKanban < 1) || added.some(part => part.qtyPerKanban < 1);
 
   useEffect(() => {
     if (ready) return;
@@ -161,6 +162,7 @@ export function CutoffOrderForm({
   async function submit(issue: boolean) {
     if (submitting.current || finished) return;
     setError(undefined);
+    if (issue && packagingInvalid) { setError('Lengkapi qty dan back number di menu Kanban sebelum menerbitkan order.'); return; }
     if (issue && totalKanban + addedKanban > 0 && !selectedPoNo) { setError('Pilih satu nomor PO untuk Order Sheet ini.'); return; }
     if (issue && poCapacityInvalid) { setError('PO pilihan tidak mencukupi qty order. Sesuaikan qty atau pilih PO lain.'); return; }
     const invalid = savedRows.find((row) => {
@@ -335,7 +337,7 @@ export function CutoffOrderForm({
                         aria-label={`Qty order ${row.partNo} (${row.usesKanban ? 'kanban' : row.uom})`}
                         type="number" inputMode="numeric" min={0} step={1} required
                         value={draft.kanban}
-                        disabled={draft.hold}
+                        disabled={draft.hold || row.qtyPerKanban < 1}
                         onFocus={(event) => event.currentTarget.select()}
                         onChange={(event) => updateDraft(row.id, { kanban: event.target.value })}
                         className="h-10 w-28 rounded-xl border border-line bg-surface px-3 text-right text-[15px] font-semibold tabular-nums outline-none focus:border-accent disabled:opacity-50"
@@ -477,7 +479,7 @@ export function CutoffOrderForm({
         </p>
       ) : null}
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={busy || finished || !ready || 'error' in delivery || (totalKanban + addedKanban > 0 && (!selectedPoNo || poCapacityInvalid))} icon={busy ? Loader2 : undefined}>
+        <Button type="submit" disabled={busy || finished || !ready || packagingInvalid || 'error' in delivery || (totalKanban + addedKanban > 0 && (!selectedPoNo || poCapacityInvalid))} icon={busy ? Loader2 : undefined}>
           {busy ? 'Sedang memproses…' : totalKanban + addedKanban > 0 ? 'Terbitkan Order Sheet' : 'Proses cutoff'}
         </Button>
         <Button variant="outline" icon={Save} onClick={() => void submit(false)} disabled={busy || finished || changed.length + added.length === 0}>

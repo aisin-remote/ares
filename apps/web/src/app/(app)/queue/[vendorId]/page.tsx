@@ -29,11 +29,11 @@ export default async function QueueVendorDetailPage({
   const now = new Date();
   const rounding = detail.cutoffs[0]?.rounding ?? 'FLOOR';
   const plannedRows = detail.rows.map((row) => {
-    const plan = pcsToBoxes(row.pcs + row.carryOverPcs, row.qtyPerBox, rounding);
+    const plan = row.qtyPerBox > 0 ? pcsToBoxes(row.pcs + row.carryOverPcs, row.qtyPerBox, rounding) : { boxes: 0, carryOverPcs: row.pcs + row.carryOverPcs };
     return {
       ...row,
       plannedKanban: plan.boxes,
-      remainingKanban: plan.carryOverPcs / row.qtyPerBox,
+      remainingKanban: row.qtyPerBox > 0 ? plan.carryOverPcs / row.qtyPerBox : 0,
     };
   });
   const groups = new Map<string, { cutoffAt: Date; rows: typeof plannedRows }>();
@@ -116,9 +116,9 @@ export default async function QueueVendorDetailPage({
                           </Td>
                           <Td>{row.backNo}</Td>
                           <Td align="right" className="tabular">
-                            <span className="font-bold text-ink">{row.plannedKanban} {row.usesKanban ? 'kanban' : row.uom}</span>
+                            <span className="font-bold text-ink">{row.qtyPerBox > 0 ? row.plannedKanban : row.pcs + row.carryOverPcs} {row.usesKanban && row.qtyPerBox > 0 ? 'kanban' : row.uom}</span>
                             <span className="mt-0.5 block text-[11px] text-ink-muted">
-                              {row.usesKanban ? `${row.qtyPerBox} ${row.uom}/kanban` : 'Tanpa kanban'}
+                              {row.qtyPerBox < 1 ? 'Master kanban belum lengkap' : row.usesKanban ? `${row.qtyPerBox} ${row.uom}/kanban` : 'Tanpa kanban'}
                             </span>
                           </Td>
                           <Td align="right" className="tabular">

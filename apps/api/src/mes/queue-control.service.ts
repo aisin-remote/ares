@@ -249,10 +249,12 @@ export class QueueControlService {
           queueId: row.queueId,
         }).$returningId())[0]!.id;
         reversalIds.push(reversalId);
+        const [originalStock] = await tx.select({ sloc: stockMutations.sloc }).from(stockMutations)
+          .where(and(eq(stockMutations.refTable, 'TT_CONSUMPTION'), eq(stockMutations.refId, row.id))).limit(1);
         await tx.insert(stockMutations).values({
           plantId: actor.plantId,
           partId: row.componentPartId,
-          sloc: process.env.SAP_SLOC ?? 'WH00',
+          sloc: originalStock?.sloc ?? process.env.SAP_SLOC ?? 'WH00',
           deltaPcs: item.stockDeltaPcs,
           type: 'CONSUMPTION',
           refTable: 'TT_CONSUMPTION',

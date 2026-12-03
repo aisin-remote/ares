@@ -34,7 +34,7 @@ export default async function CutoffOrderPage({
   if (rows.length === 0) notFound();
   const rounding = detail.cutoffs[0]?.rounding ?? 'FLOOR';
   const plannedRows = rows.map((row) => {
-    const plan = pcsToBoxes(row.pcs + row.carryOverPcs, row.qtyPerBox, rounding);
+    const plan = row.qtyPerBox > 0 ? pcsToBoxes(row.pcs + row.carryOverPcs, row.qtyPerBox, rounding) : { boxes: 0, carryOverPcs: row.pcs + row.carryOverPcs };
     return {
       id: row.id,
       vendorPartId: row.vendorPartId,
@@ -45,8 +45,8 @@ export default async function CutoffOrderPage({
       usesKanban: row.usesKanban,
       uom: row.uom,
       plannedKanban: plan.boxes,
-      remainingKanban: plan.carryOverPcs / row.qtyPerBox,
-      equivalentKanban: (row.pcs + row.carryOverPcs) / row.qtyPerBox,
+      remainingKanban: row.qtyPerBox > 0 ? plan.carryOverPcs / row.qtyPerBox : 0,
+      equivalentKanban: row.qtyPerBox > 0 ? (row.pcs + row.carryOverPcs) / row.qtyPerBox : 0,
       standardKanban: row.standardKanban,
       hold: row.hold,
       blockedReason: row.blockedReason,

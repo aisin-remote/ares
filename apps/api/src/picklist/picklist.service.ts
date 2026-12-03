@@ -226,6 +226,7 @@ export class PicklistService {
           `Vendor part ${unknown.join(', ')} tidak ada, nonaktif, atau bukan milik supplier ini`,
         );
       }
+      if (vps.some(vp => vp.qtyPerBox < 1)) throw new ConflictException('Lengkapi qty per kanban di menu Kanban sebelum menerbitkan Order Sheet.');
 
       // 6.6.1: kandidat PO = PO supplier ini untuk part yang diorder; pemilihan di domain.
       let candidates: PoCandidate[] = await tx
@@ -461,6 +462,7 @@ export class PicklistService {
       if (inactive.length > 0) {
         return block(`Master supplier/part nonaktif: ${inactive.map((row) => row.partNo).join(', ')}`);
       }
+      if (rows.some(row => row.qtyPerBox < 1)) return block('Lengkapi qty per kanban di menu Kanban sebelum menerbitkan Order Sheet.');
       if (!rows[0]?.vendorSapNo) return block('Kode supplier SAP belum dipetakan');
       if (rows[0]?.vendorPlantId !== actor.plantId) {
         return block('Pabrik supplier tidak sesuai dengan pabrik antrean');

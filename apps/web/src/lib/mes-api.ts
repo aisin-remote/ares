@@ -2,7 +2,8 @@ import 'server-only';
 import { apiFetch } from './api';
 
 export interface MesStatus {
-  gateway: 'fake' | 'http';
+  gateway: 'fake' | 'http' | 'staging';
+  processed?: number;
   enabled: boolean;
   intervalSec: number;
   cursor: string | null;

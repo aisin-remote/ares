@@ -49,7 +49,7 @@ export default async function QueuePage({
 
           {rows.length === 0 ? (
             <div className="px-6 py-14 text-center text-[14px] text-ink-muted">
-              Belum ada antrean OPEN. Antrean bertambah setelah hasil produksi MES diproses.
+              Belum ada antrean OPEN. Antrean bertambah setelah outbound material dari staging SAP diproses.
             </div>
           ) : (
             <div>

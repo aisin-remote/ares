@@ -23,7 +23,7 @@ export class MesWorker implements OnModuleInit, OnModuleDestroy {
     }, { connection: this.redis.client, concurrency: 1 });
     this.worker.on('failed', (job, error) => this.logger.error(`job ${job?.name} gagal: ${error.message}`));
 
-    const enabled = ['true', '1', 'yes', 'y', 'on'].includes((process.env.MES_SYNC_ENABLED ?? '').toLowerCase());
+    const enabled = this.mes.isEnabled();
     if (enabled) {
       await this.queue.addRepeatingEvery(
         QUEUES.MES,
@@ -31,6 +31,8 @@ export class MesWorker implements OnModuleInit, OnModuleDestroy {
         {},
         Number(process.env.MES_SYNC_INTERVAL_SEC ?? 120) * 1000,
       );
+    } else {
+      await this.queue.get(QUEUES.MES).removeJobScheduler(`repeat:${JOBS.MES_SYNC}`);
     }
   }
 

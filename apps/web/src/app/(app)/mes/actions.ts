@@ -11,7 +11,7 @@ export async function syncMesAction(): Promise<MesActionState> {
   try {
     await apiFetch('/mes/sync', { method: 'POST' });
     revalidatePath('/mes');
-    return { ok: 'Tarik MES dimasukkan ke antrean kerja.' };
+    return { ok: 'Sinkronisasi data dimasukkan ke antrean kerja.' };
   } catch (error) {
     unstable_rethrow(error);
     return { error: message(error) };

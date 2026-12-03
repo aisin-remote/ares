@@ -84,13 +84,25 @@ export class StagingMasterService {
     });
   }
 
+  async prepareOutboundReferences(code: string, material: string) {
+    const [pair, supplier] = await Promise.all([
+      this.read('vendorParts', '', 1, 1, `${code}|${material}`),
+      this.read('vendors', '', 1, 1, code),
+    ]);
+    const row = pair.rows[0];
+    const vendor = supplier.rows[0];
+    if (!row || !vendor || !active(row.partDeleted) || !active(row.vendorDeleted) || !active(vendor.deleted))
+      throw new BadRequestException('Pasangan supplier–material tidak aktif di staging.');
+    return this.db.transaction(tx => this.linkPair(tx, row, vendor, undefined, true));
+  }
+
   private async linkVendor(tx: Transaction, raw: Source) {
     const values = { ...normalizeSapVendor(raw), source: 'SAP' as const };
     await tx.insert(vendors).values(values).onDuplicateKeyUpdate({ set: values });
     return (await tx.select().from(vendors).where(eq(vendors.sapVendorNo, values.sapVendorNo)))[0]!;
   }
 
-  private async linkPair(tx: Transaction, row: Source, rawVendor: Source, usesKanban?: boolean) {
+  private async linkPair(tx: Transaction, row: Source, rawVendor: Source, usesKanban?: boolean, allowIncompletePackaging = false) {
     const vendor = await this.linkVendor(tx, rawVendor);
     const values = { ...normalizeSapPart({ ...row, name: row.partName, deleted: row.partDeleted }), source: 'SAP' as const };
     const [existing] = await tx.select().from(parts).where(eq(parts.sapMaterialNo, values.sapMaterialNo));
@@ -102,9 +114,9 @@ export class StagingMasterService {
     const where = and(eq(vendorParts.vendorId, vendor.id), eq(vendorParts.partId, part.id));
     const [current] = await tx.select().from(vendorParts).where(where).for('update');
     const mode = usesKanban ?? current?.usesKanban ?? true;
-    if (mode && (!(row.qtyPerBox! > 0) || !text(row.backNo))) throw new BadRequestException(`${values.partNo}: lengkapi qty dan back number di Kanban terlebih dahulu.`);
+    if (mode && !allowIncompletePackaging && (!(row.qtyPerBox! > 0) || !text(row.backNo))) throw new BadRequestException(`${values.partNo}: lengkapi qty dan back number di Kanban terlebih dahulu.`);
     const pair = { vendorId: vendor.id, partId: part.id, source: 'SAP' as const, usesKanban: mode,
-      qtyPerBox: mode ? row.qtyPerBox! : 1, backNo: text(row.backNo) ?? '-', rack: text(row.rack), boxType: text(row.boxType),
+      qtyPerBox: mode ? Math.max(0, row.qtyPerBox ?? 0) : 1, backNo: text(row.backNo) ?? (mode ? '' : '-'), rack: text(row.rack), boxType: text(row.boxType),
       isActive: active(row.vendorDeleted) && active(row.partDeleted) };
     await tx.insert(vendorParts).values(pair).onDuplicateKeyUpdate({ set: pair });
     return (await tx.select({ id: vendorParts.id }).from(vendorParts).where(where))[0]!.id;
