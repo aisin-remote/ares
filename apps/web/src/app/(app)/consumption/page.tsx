@@ -13,6 +13,11 @@ const waktu = (value: Date) => value.toLocaleString('id-ID', {
   timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
 });
 
+function sumber(key: string) {
+  const match = /^SAPGM:[a-f0-9]{16}:(\d+):(\d+)$/.exec(key);
+  return match ? `Outbound SAP · Dokumen ${match[1]} · Item ${match[2]}` : key;
+}
+
 export default async function ConsumptionPage({ searchParams }: {
   searchParams: Promise<{ q?: string; line?: string; from?: string; to?: string }>;
 }) {
@@ -56,7 +61,7 @@ export default async function ConsumptionPage({ searchParams }: {
       <CardHeader icon={Factory} title="Riwayat konsumsi" subtitle="Maksimal 200 baris terbaru; satu hasil produksi dapat menjadi beberapa komponen BOM." />
       <Table><thead><tr><Th>Sumber</Th><Th>Part jadi</Th><Th>Komponen</Th><Th>Supplier</Th><Th align="right">Qty (pcs)</Th><Th align="right">Kanban</Th><Th>Line</Th><Th>Produksi</Th><Th>Status</Th><Th>Aksi</Th></tr></thead>
         <tbody>{rows.length === 0 ? <EmptyState colSpan={10}>Belum ada konsumsi pada saringan ini. Tarik data dari layar Sinkron MES.</EmptyState> : rows.map((row) => <Tr key={row.id}>
-          <Td className="tabular">{row.sourceKey}</Td><Td>{row.parentPartNo}</Td><Td strong>{row.componentPartNo}<span className="ml-2 font-normal text-ink-muted">{row.componentName}</span></Td>
+          <Td className="tabular">{sumber(row.sourceKey)}</Td><Td>{row.parentPartNo}</Td><Td strong>{row.componentPartNo}<span className="ml-2 font-normal text-ink-muted">{row.componentName}</span></Td>
           <Td>{row.vendorName}</Td><Td align="right" className="tabular font-semibold">{row.qty.toLocaleString('id-ID')}</Td>
           {/* Ekuivalen kanban memakai qty/box part supplier antreannya; konsumsi jarang pas satu box. */}
           <Td align="right" className="tabular whitespace-nowrap"><span className="font-semibold text-ink">{(row.qty / row.qtyPerBox).toLocaleString('id-ID', { maximumFractionDigits: 2 })} kanban</span><span className="mt-0.5 block text-[11px] text-ink-muted">{row.qtyPerBox} pcs/kanban</span></Td>
