@@ -174,6 +174,8 @@ export const ENTITY_DEFS: Record<MasterEntity, EntityDef> = {
         hint: 'Wajib untuk akun supplier karena kode OTP login dikirim ke alamat ini.' },
       { name: 'password', label: 'Password / reset password', kind: 'password', required: true, max: 72,
         hint: 'Saat mengubah akun, kosongkan jika password tidak diganti.' },
+      { name: 'otpEnabled', label: 'OTP login', kind: 'boolean', defaultValue: true, inList: true,
+        hint: 'Aktif: kode OTP dikirim ke email saat login. Nonaktif: akun masuk memakai email dan password tanpa OTP. Hanya Admin yang dapat mengubah.' },
       activeField,
     ],
   },

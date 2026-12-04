@@ -69,6 +69,7 @@ export class AuthService {
         email: users.email,
         passwordHash: users.passwordHash,
         passwordChangedAt: users.passwordChangedAt,
+        otpEnabled: users.otpEnabled,
         isActive: users.isActive,
         plantId: users.plantId,
         vendorId: users.vendorId,
@@ -114,6 +115,8 @@ export class AuthService {
           message: 'Supplier harus masuk memakai email yang didaftarkan PPIC atau Admin',
         });
       }
+
+      if (user.otpEnabled === false) return this.issueLoginToken(user);
 
       const challengeId = randomUUID();
       const code = generateEmailOtp();

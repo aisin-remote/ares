@@ -29,6 +29,8 @@ export async function MasterEntityPage({ rawEntity, searchParams, view = {} }: {
   const def = { ...baseDef, allowCreate: view.allowCreate ?? baseDef.allowCreate,
     fields: view.formFields ? baseDef.fields.filter(f => view.formFields!.includes(f.name)).map(f => f.name === 'vendorId' ? { ...f, readOnly: true } : f)
       : entity === 'orderStandards' ? baseDef.fields.map(f => f.name === 'vendorPartId' ? { ...f, readOnly: true } : f) : baseDef.fields };
+  if (entity === 'users' && user.role !== 'admin')
+    def.fields = def.fields.filter(field => field.name !== 'otpEnabled');
   const sp = await searchParams;
   const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
   const search = sp.q?.trim() || undefined;

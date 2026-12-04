@@ -246,6 +246,13 @@
       "when": 1796025126979,
       "tag": "0034_receiving_lookup_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "5",
+      "when": 1796355608950,
+      "tag": "0035_user_otp_enabled",
+      "breakpoints": true
     }
   ]
 }

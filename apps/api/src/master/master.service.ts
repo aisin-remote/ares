@@ -249,6 +249,13 @@ export class MasterService {
     return (rows as Row[]).map((row) => ({ value: row.id, ...labelOf(row) }));
   }
 
+  private assertOtpPermission(entity: MasterEntity, body: unknown, actor: MasterActor) {
+    if (entity === 'users' && body && typeof body === 'object' &&
+        Object.hasOwn(body, 'otpEnabled') && actor.role !== 'admin') {
+      throw new ForbiddenException('Hanya Admin yang dapat mengubah OTP login');
+    }
+  }
+
   private async userValues(
     values: Record<string, unknown>,
     current?: Row,
@@ -303,12 +310,14 @@ export class MasterService {
       output.plantId = vendor.plantId;
     } else {
       output.vendorId = null;
+      output.otpEnabled = true;
     }
     return output;
   }
 
   async create(entity: MasterEntity, body: unknown, actor: MasterActor) {
     await this.assertExtraPermission(entity, actor);
+    this.assertOtpPermission(entity, body, actor);
     if (getEntityDef(entity).allowCreate === false) {
       throw new ForbiddenException('Data master ini berasal dari staging SAP. Gunakan Tarik master.');
     }
@@ -453,6 +462,7 @@ export class MasterService {
 
   async update(entity: MasterEntity, id: number, body: unknown, actor: MasterActor) {
     await this.assertExtraPermission(entity, actor);
+    this.assertOtpPermission(entity, body, actor);
     const parsed = buildUpdateSchema(entity).safeParse(body);
     if (!parsed.success) throw validationError(parsed.error);
     const provided = Object.fromEntries(

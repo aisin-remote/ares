@@ -66,12 +66,14 @@ export async function saveMasterAction(_state: FormState, formData: FormData): P
 
   const body: Record<string, unknown> = {};
   const def = live ? stagingMasterDef(rawEntity) : getEntityDef(rawEntity);
+  const user = rawEntity === 'users' ? await getSessionUser() : null;
   let included: string[] | null = null;
   try {
     const value = formData.get('__fields');
     if (value) { const parsed = JSON.parse(String(value)); if (!Array.isArray(parsed) || parsed.some(x => typeof x !== 'string')) return { error: 'Formulir tidak valid.' }; included = parsed; }
   } catch { return { error: 'Formulir tidak valid.' }; }
   for (const field of def.fields) {
+    if (field.name === 'otpEnabled' && user?.role !== 'admin') continue;
     if (field.readOnly || (included && !included.includes(field.name))) continue;
     if (field.kind === 'boolean') body[field.name] = formData.has(field.name);
     else {

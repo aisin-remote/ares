@@ -206,7 +206,9 @@ export function MasterTable({
                         f.numeric && 'tabular text-right',
                       )}
                     >
-                      {renderCell(f.name, row[f.name], f.kind, refLabels[f.name])}
+                      {f.name === 'otpEnabled' && !options.roles?.some(role => role.key === 'supplier' && String(role.value) === String(row.roleId))
+                        ? <span className="text-ink-muted">Tidak diperlukan</span>
+                        : renderCell(f.name, row[f.name], f.kind, refLabels[f.name])}
                     </td>
                   ))}
                   {showActions && <td className={cn('border-b border-line px-5 py-3.5', entity === 'vendorCutoffs' && 'sticky right-0 z-10 border-l bg-card group-hover:bg-surface')}>

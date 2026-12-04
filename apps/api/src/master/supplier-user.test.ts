@@ -82,8 +82,34 @@ describe('pendaftaran akun supplier oleh PPIC', () => {
       { userId: adminUserId, role: 'ppic' },
     );
     createdId = created.id;
-    expect(created).toMatchObject({ email, vendorId, plantId, isActive: true });
+    expect(created).toMatchObject({ email, vendorId, plantId, isActive: true, otpEnabled: true });
     expect(created).not.toHaveProperty('passwordHash');
     expect(created).not.toHaveProperty('totpSecretEncrypted');
+  });
+
+  it('hanya Admin dapat mengubah OTP per akun dan perubahan tercatat di audit', async () => {
+    const admin = { userId: adminUserId, role: 'admin' };
+    const ppic = { userId: adminUserId, role: 'ppic' };
+    for (const otpEnabled of [false, true]) {
+      await expect(service.update('users', createdId!, { otpEnabled }, ppic))
+        .rejects.toBeInstanceOf(ForbiddenException);
+    }
+    await expect(service.create('users', { otpEnabled: false }, ppic))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.update('users', createdId!, { otpEnabled: 'invalid' }, admin))
+      .rejects.toBeInstanceOf(BadRequestException);
+    expect(await service.update('users', createdId!, { otpEnabled: false }, admin))
+      .toMatchObject({ otpEnabled: false });
+    expect(await service.update('users', createdId!, { name: 'Nama diperbarui PPIC' }, ppic))
+      .toMatchObject({ otpEnabled: false });
+    expect(await service.update('users', createdId!, { otpEnabled: true }, admin))
+      .toMatchObject({ otpEnabled: true });
+    const logs = await db.select().from(auditLogs).where(and(
+      eq(auditLogs.entity, 'users'), eq(auditLogs.entityId, String(createdId)),
+    ));
+    expect(logs.some(log => (log.before as { otpEnabled?: boolean })?.otpEnabled === true &&
+      (log.after as { otpEnabled?: boolean })?.otpEnabled === false && log.userId === adminUserId)).toBe(true);
+    expect(logs.some(log => (log.before as { otpEnabled?: boolean })?.otpEnabled === false &&
+      (log.after as { otpEnabled?: boolean })?.otpEnabled === true && log.userId === adminUserId)).toBe(true);
   });
 });

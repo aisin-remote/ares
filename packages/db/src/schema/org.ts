@@ -59,6 +59,7 @@ export const users = mysqlTable(
       .default(sql`CURRENT_TIMESTAMP`),
     /** Kolom lama Google Authenticator; dipertahankan agar data lama tetap terbaca. */
     totpSecretEncrypted: varchar('TOTP_SECRET_ENCRYPTED', { length: 512 }),
+    otpEnabled: boolean('OTP_ENABLED').notNull().default(true),
     roleId: fk('ROLE_ID').references(() => roles.id),
     plantId: fk('PLANT_ID').references(() => plants.id),
     /**

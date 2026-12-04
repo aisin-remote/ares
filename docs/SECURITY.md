@@ -156,3 +156,12 @@ RECAPTCHA_MIN_SCORE=0.5
 Secret hanya untuk API, jangan diberi awalan NEXT_PUBLIC atau dimasukkan ke Git. Daftar origin pada `WEB_ORIGIN` harus sesuai hostname login. Restart API dan web setelah mengisi key; build ulang web untuk produksi karena site key ditanam saat build. Google membutuhkan akses internet dari browser dan API. CSP mengizinkan resource reCAPTCHA Google; badge resmi tetap ditampilkan.
 
 Belum ada key v3 milik ARES pada saat implementasi 9 November 2026, sehingga login Google sungguhan belum dapat diuji. Tidak memakai key uji v2 sebagai pengganti v3. Pengujian otomatis menggunakan respons Google tiruan (mock) untuk menguji penerimaan/penolakan token tanpa membuat bypass di aplikasi.
+
+
+## OTP login per akun supplier
+
+Admin dapat mengaktifkan atau menonaktifkan **OTP login** lewat **Master Data → User & Peran → Ubah** pada akun Supplier. Nilainya disimpan di `TM_USER.OTP_ENABLED` pada database ARES, dengan default aktif untuk akun baru maupun akun lama. Akun lain dalam perusahaan supplier yang sama tidak ikut berubah. PPIC dapat mengelola data akun supplier, tetapi tidak dapat mengubah pengaturan OTP, termasuk melalui API langsung.
+
+Akun dengan OTP nonaktif tetap login memakai email terdaftar, password yang benar, reCAPTCHA, status akun aktif, dan aturan ganti password kedaluwarsa. API langsung menerbitkan sesi atau meminta ganti password setelah pemeriksaan tersebut; tidak membuat challenge atau mengantrekan email OTP. Perubahan disimpan bersama audit sebelum/sesudah dan identitas Admin dalam satu transaksi.
+
+Saat deploy, jalankan `pnpm db:migrate` sebelum menjalankan API/web hasil build terbaru. Setelah itu perubahan OTP berlaku pada percobaan login berikutnya tanpa restart atau build ulang. Untuk mengembalikan OTP, aktifkan kembali switch pada akun yang sama. Konfigurasi sementara `SUPPLIER_OTP_EXEMPT_VENDORS` tidak digunakan lagi dan dapat dihapus dari `.env`.
