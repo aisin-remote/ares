@@ -88,7 +88,7 @@ export function OutboxActions({ idGagal, idDitahan }: { idGagal: number[]; idDit
         className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft disabled:opacity-50"
       >
         <RefreshCw className="size-[18px]" strokeWidth={2.2} aria-hidden />
-        {sibuk ? 'Memproses…' : 'Kumpulkan sekarang'}
+        {sibuk ? 'Memproses…' : 'Periksa pengiriman'}
       </button>
 
       {idGagal.length + idDitahan.length > 0 ? (
@@ -99,7 +99,7 @@ export function OutboxActions({ idGagal, idDitahan }: { idGagal: number[]; idDit
           className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-5 text-[14px] font-semibold transition-colors hover:border-ink disabled:opacity-50"
         >
           <RotateCcw className="size-4" strokeWidth={1.9} aria-hidden />
-          Coba ulang {idGagal.length + idDitahan.length} dokumen
+          Kirim ulang {idGagal.length + idDitahan.length} dokumen
         </button>
       ) : null}
 

@@ -1,6 +1,6 @@
 import { validateSapOrder } from './sap-order-outbox';
 import { Injectable, Logger } from '@nestjs/common';
-import { eq, ne, and, lt, gte, sql, desc, count, inArray, notExists, type Database } from '@ares/db';
+import { eq, ne, and, lt, gte, sql, asc, desc, count, inArray, isNotNull, notExists, type Database } from '@ares/db';
 import {
   sapOutbox,
   plants,
@@ -49,7 +49,7 @@ export class SapOutboxService {
    * Payload mengikuti contoh PRD 8.1. Receipt tanpa pcs diterima dicatat
    * SKIPPED supaya tidak dipungut ulang tiap menit.
    */
-  async collect(plantId?: number): Promise<{ dikumpulkan: number; ditahan: number; dilewati: number }> {
+  async collect(plantId?: number, receiptId?: number): Promise<{ dikumpulkan: number; ditahan: number; dilewati: number }> {
     const receipts = await this.db
       .select({
         id: receiptHeaders.id,
@@ -64,6 +64,8 @@ export class SapOutboxService {
       .where(
         and(
           eq(receiptHeaders.status, 'CLOSED'),
+          isNotNull(receiptHeaders.confirmedAt),
+          receiptId ? eq(receiptHeaders.id, receiptId) : undefined,
           ne(picklistHeaders.type, 'CLAIM'),
           plantId ? eq(receiptHeaders.plantId, plantId) : undefined,
           notExists(
@@ -120,6 +122,8 @@ export class SapOutboxService {
     const [header] = await this.db.select({
       receiptNo: receiptHeaders.receiptNo,
       plant: plants.code,
+      confirmedAt: receiptHeaders.confirmedAt,
+      status: receiptHeaders.status,
       closedAt: receiptHeaders.closedAt,
       vendorId: picklistHeaders.vendorId,
       vendorNo: vendors.sapVendorNo,
@@ -138,6 +142,8 @@ export class SapOutboxService {
       poItem: picklistLines.sapPoItem,
       material: parts.sapMaterialNo,
       qty: receiptLines.pcsReceived,
+      boxes: receiptLines.boxReceived,
+      backNo: vendorParts.backNo,
       uom: parts.uom,
       poVendorId: poHeaders.vendorId,
       poPartId: poLines.partId,
@@ -160,7 +166,8 @@ export class SapOutboxService {
         eq(poLines.balanceVerified, true),
         eq(poLines.isActive, true),
       ))
-      .where(and(eq(receiptLines.receiptId, receiptId), gte(receiptLines.pcsReceived, 1)));
+      .where(and(eq(receiptLines.receiptId, receiptId), gte(receiptLines.pcsReceived, 1)))
+      .orderBy(asc(picklistLines.id));
 
     const errors = validateGrForSap({
       plant: header.plant,
@@ -171,6 +178,7 @@ export class SapOutboxService {
         poMatchesPart: item.poPartId === item.partId,
       })),
     });
+    if (header.status !== 'CLOSED' || !header.confirmedAt) errors.push('Penerimaan belum dikonfirmasi atau sudah dibatalkan');
     const occurredAt = header.closedAt ?? new Date();
     return {
       items,
@@ -211,11 +219,11 @@ export class SapOutboxService {
     try {
       return await this.db.transaction(async (tx) => {
         /* Sinkron dengan cancel receipt: receipt dikunci dulu, lalu outbox. */
-        const [source] = await tx.select({ status: receiptHeaders.status })
+        const [source] = await tx.select({ status: receiptHeaders.status, confirmedAt: receiptHeaders.confirmedAt })
           .from(receiptHeaders)
           .where(eq(receiptHeaders.id, v.sourceId))
           .for('update');
-        if (!source || source.status !== 'CLOSED') return false;
+        if (!source || source.status !== 'CLOSED' || !source.confirmedAt) return false;
         await tx.insert(sapOutbox).values(v);
         return true;
       });

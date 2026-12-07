@@ -253,6 +253,13 @@
       "when": 1796355608950,
       "tag": "0035_user_otp_enabled",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "5",
+      "when": 1796606788731,
+      "tag": "0036_receipt_confirmation",
+      "breakpoints": true
     }
   ]
 }

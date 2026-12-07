@@ -50,6 +50,11 @@ const picklists = new PicklistService(db, sequence, queue, new NotifyService(db,
 const receiving = new ReceivingService(db, sequence, queue, picklists);
 const outbox = new SapOutboxService(db);
 const writer = new SapWriterService(db, new FakeSapGateway());
+async function closeAndConfirm(...args: Parameters<ReceivingService['close']>) {
+  const result = await receiving.close(...args);
+  await receiving.confirm(args[0], args[2]);
+  return result;
+}
 const stamp = Date.now().toString().slice(-10);
 
 let actor: { userId: number; plantId: number };
@@ -274,10 +279,10 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
     expect(progress.lines.map((l) => l.boxScanned)).toEqual([2, 1]);
 
     // ── tutup: 2 kanban belum datang → alasan wajib ──
-    await expect(receiving.close(sesi.id, undefined, actor)).rejects.toBeInstanceOf(
+    await expect(closeAndConfirm(sesi.id, undefined, actor)).rejects.toBeInstanceOf(
       UnprocessableEntityException,
     );
-    const closed = await receiving.close(sesi.id, 'Truk datang kurang 2 box', actor);
+    const closed = await closeAndConfirm(sesi.id, 'Truk datang kurang 2 box', actor);
     expect(closed).toMatchObject({
       picklistStatus: 'PARTIAL',
       missingCount: 2,
@@ -371,7 +376,7 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
     await expect(receiving.scan(sesi.id, kanbanCode(a1!), actor)).rejects.toBeInstanceOf(
       ConflictException,
     );
-    await expect(receiving.close(sesi.id, 'lagi', actor)).rejects.toBeInstanceOf(ConflictException);
+    await expect(closeAndConfirm(sesi.id, 'lagi', actor)).rejects.toBeInstanceOf(ConflictException);
 
     // ── outbox GR: satu baris per receipt CLOSED, idempoten ──
     const c1 = await outbox.collect();
@@ -415,7 +420,7 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
     const C = await issue([{ vendorPartId: vpA, boxes: 1 }]);
     const sesi = await receiving.open(picklistCode(C.picklistNo), actor);
     await receiving.scan(sesi.id, kanbanCode(C.lines[0]!.kanbanIds[0]!), actor);
-    const closed = await receiving.close(sesi.id, undefined, actor);
+    const closed = await closeAndConfirm(sesi.id, undefined, actor);
     expect(closed).toMatchObject({ picklistStatus: 'COMPLETE', missingCount: 0 });
 
     const [line] = await db
@@ -434,7 +439,7 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
     const asal = await issue([{ vendorPartId: vpA, boxes: 2 }]);
     const sesi = await receiving.open(picklistCode(asal.picklistNo), actor);
     for (const id of asal.lines[0]!.kanbanIds) await receiving.scan(sesi.id, kanbanCode(id), actor);
-    await receiving.close(sesi.id, undefined, actor);
+    await closeAndConfirm(sesi.id, undefined, actor);
 
     const [asalLine] = await db
       .select({ id: picklistLines.id })
@@ -494,7 +499,7 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
   it('sesi tanpa satu pun scan → semua MISSING, receipt tanpa line, outbox SKIPPED', async () => {
     const D = await issue([{ vendorPartId: vpB, boxes: 1 }]);
     const sesi = await receiving.open(picklistCode(D.picklistNo), actor);
-    const closed = await receiving.close(sesi.id, 'Truk tidak datang', actor);
+    const closed = await closeAndConfirm(sesi.id, 'Truk tidak datang', actor);
     expect(closed).toMatchObject({
       picklistStatus: 'PARTIAL',
       missingCount: 1,
@@ -515,7 +520,7 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
       .where(eq(picklistLines.picklistId, invalid.id));
     const sesi = await receiving.open(picklistCode(invalid.picklistNo), actor);
     await receiving.scan(sesi.id, kanbanCode(invalid.lines[0]!.kanbanIds[0]!), actor);
-    await receiving.close(sesi.id, undefined, actor);
+    await closeAndConfirm(sesi.id, undefined, actor);
     await outbox.collect();
 
     const [row] = await db.select().from(sapOutbox).where(and(
@@ -532,7 +537,7 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
     const retryable = await issue([{ vendorPartId: vpB, boxes: 1 }]);
     const sesi = await receiving.open(picklistCode(retryable.picklistNo), actor);
     await receiving.scan(sesi.id, kanbanCode(retryable.lines[0]!.kanbanIds[0]!), actor);
-    await receiving.close(sesi.id, undefined, actor);
+    await closeAndConfirm(sesi.id, undefined, actor);
     await outbox.collect();
     const [row] = await db.select().from(sapOutbox).where(and(
       eq(sapOutbox.sourceTable, 'TT_RECEIPT_H'), eq(sapOutbox.sourceId, sesi.id),
@@ -552,7 +557,7 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
     const E = await issue([{ vendorPartId: vpA, boxes: 1 }]);
     const sesi = await receiving.open(picklistCode(E.picklistNo), actor);
     await receiving.scan(sesi.id, kanbanCode(E.lines[0]!.kanbanIds[0]!), actor);
-    await receiving.close(sesi.id, undefined, actor);
+    await closeAndConfirm(sesi.id, undefined, actor);
     await outbox.collect();
 
     await expect(receiving.cancel(sesi.id, 'Receipt salah scan', actor)).resolves.toMatchObject({
@@ -580,7 +585,7 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
     const audit = await db.select({ action: auditLogs.action }).from(auditLogs)
       .where(and(eq(auditLogs.entity, 'TT_RECEIPT_H'), eq(auditLogs.entityId, String(sesi.id))))
       .orderBy(asc(auditLogs.id));
-    expect(audit.map((row) => row.action)).toEqual(['OPEN', 'CLOSE', 'CANCEL']);
+    expect(audit.map((row) => row.action)).toEqual(['OPEN', 'CLOSE', 'CONFIRM', 'CANCEL']);
 
     await outbox.collect();
     const stillOne = await db.select({ id: sapOutbox.id }).from(sapOutbox)
@@ -592,7 +597,7 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
     const F = await issue([{ vendorPartId: vpB, boxes: 1 }]);
     const sesi = await receiving.open(picklistCode(F.picklistNo), actor);
     await receiving.scan(sesi.id, kanbanCode(F.lines[0]!.kanbanIds[0]!), actor);
-    await receiving.close(sesi.id, undefined, actor);
+    await closeAndConfirm(sesi.id, undefined, actor);
     await outbox.collect();
 
     const [pending] = await db.select().from(sapOutbox)
@@ -697,7 +702,7 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
     expect(header!.plantId).toBe(actor.plantId);
     await expect(receiving.scan(receipt.id, kanbanCode(order.lines[0]!.kanbanIds[0]!), wrongPlant)).rejects.toBeInstanceOf(NotFoundException);
     await expect(receiving.scan(receipt.id, kanbanCode(order.lines[0]!.kanbanIds[0]!), admin)).resolves.toMatchObject({ result: 'OK' });
-    await expect(receiving.close(receipt.id, undefined, admin)).resolves.toMatchObject({ picklistStatus: 'COMPLETE' });
+    await expect(closeAndConfirm(receipt.id, undefined, admin)).resolves.toMatchObject({ picklistStatus: 'COMPLETE' });
     const receivedLines = await db.select().from(receiptLines).where(eq(receiptLines.receiptId, receipt.id));
     const mutations = await db.select().from(stockMutations).where(and(eq(stockMutations.refTable, 'TT_RECEIPT_L'), inArray(stockMutations.refId, receivedLines.map(row => row.id))));
     expect(mutations.length).toBeGreaterThan(0);
@@ -745,7 +750,7 @@ describe('penerimaan qty manual tanpa kanban', () => {
     expect(session.lines[1]!.uom).toBe('KG');
     await expect(receiving.saveManual(session.id, { picklistLineId: manual.id, qty: 100 }, { ...actor, plantId: -1 }))
       .rejects.toThrow(/tidak ditemukan/);
-    await expect(receiving.close(session.id, undefined, actor)).rejects.toThrow(/PPIC/);
+    await expect(closeAndConfirm(session.id, undefined, actor)).rejects.toThrow(/PPIC/);
     await expect(receiving.saveManual(session.id, { picklistLineId: order.lines[0]!.id, qty: 1 }, actor))
       .rejects.toThrow(/scan kanban/);
     await expect(receiving.saveManual(session.id, { picklistLineId: manual.id, qty: 1001 }, actor))
@@ -760,8 +765,8 @@ describe('penerimaan qty manual tanpa kanban', () => {
       .where(and(eq(sapOutbox.sourceTable, 'TT_RECEIPT_H'), eq(sapOutbox.sourceId, session.id)));
     expect(queuedBefore).toEqual([]);
     await receiving.scan(session.id, kanbanCode(order.lines[0]!.kanbanIds[0]!), actor);
-    await expect(receiving.close(session.id, undefined, actor)).rejects.toThrow(/Alasan/);
-    const closed = await receiving.close(session.id, 'Timbangan aktual kurang 50', actor);
+    await expect(closeAndConfirm(session.id, undefined, actor)).rejects.toThrow(/Alasan/);
+    const closed = await closeAndConfirm(session.id, 'Timbangan aktual kurang 50', actor);
     expect(closed.picklistStatus).toBe('PARTIAL');
     expect(await stockB()).toBe(before + 950);
     expect(closed.recovery).not.toBeNull();
@@ -778,7 +783,7 @@ describe('penerimaan qty manual tanpa kanban', () => {
     ));
     expect(gr?.status).toBe('PENDING');
     expect((gr?.payload as { items: Array<{ qty: number }> }).items.map((line) => line.qty)).toContain(950);
-    await expect(receiving.close(session.id, 'retry', actor)).rejects.toThrow();
+    await expect(closeAndConfirm(session.id, 'retry', actor)).rejects.toThrow();
     await expect(receiving.saveManual(session.id, { picklistLineId: manual.id, qty: 900 }, actor)).rejects.toThrow();
     expect(await stockB()).toBe(before + 950);
     await receiving.cancel(session.id, 'Uji pembatalan', actor);
@@ -789,7 +794,7 @@ describe('penerimaan qty manual tanpa kanban', () => {
     const order = await manualOrder(100);
     const session = await receiving.open(picklistCode(order.picklistNo), actor);
     await receiving.saveManual(session.id, { picklistLineId: order.lines[0]!.id, qty: 100 }, actor);
-    const closed = await receiving.close(session.id, undefined, actor);
+    const closed = await closeAndConfirm(session.id, undefined, actor);
     expect(closed.picklistStatus).toBe('COMPLETE');
     const full = await picklists.get(order.id, null);
     expect(full.lines[0]!.status).toBe('RECEIVED');
@@ -801,7 +806,7 @@ describe('penerimaan qty manual tanpa kanban', () => {
     const zeroSession = await receiving.open(picklistCode(empty.picklistNo), actor);
     await receiving.saveManual(zeroSession.id, { picklistLineId: empty.lines[1]!.id, qty: 0 }, actor);
     await receiving.scan(zeroSession.id, kanbanCode(empty.lines[0]!.kanbanIds[0]!), actor);
-    await receiving.close(zeroSession.id, 'Ingot belum datang', actor);
+    await closeAndConfirm(zeroSession.id, 'Ingot belum datang', actor);
     await outbox.collect(actor.plantId);
     const [gr] = await db.select().from(sapOutbox).where(and(
       eq(sapOutbox.sourceTable, 'TT_RECEIPT_H'), eq(sapOutbox.sourceId, zeroSession.id),
@@ -819,7 +824,7 @@ describe('penerimaan qty manual tanpa kanban', () => {
     expect(shipment.revision?.revision).toBe(1);
     const session = await receiving.open(picklistCode(order.picklistNo), actor);
     await receiving.saveManual(session.id, { picklistLineId: order.lines[0]!.id, qty: 70 }, actor);
-    const receipt = await receiving.close(session.id, 'Aktual kurang 10 kg dari yang dikirim', actor);
+    const receipt = await closeAndConfirm(session.id, 'Aktual kurang 10 kg dari yang dikirim', actor);
     expect(receipt.recovery?.revision).toBe(2);
     const recovery = await picklists.get(receipt.recovery!.id, null);
     expect(recovery.lines[0]).toMatchObject({ pcs: 10, usesKanban: false, kanbans: [] });

@@ -110,7 +110,7 @@ export default async function DashboardPage({
       tone: 'warn' as const,
       count: cutoffDekat.length,
     },
-  ].filter((item) => item.count > 0);
+  ].filter((item) => item.count > 0 && (item.key !== 'sap' || user.role === 'admin'));
 
   return (
     <>

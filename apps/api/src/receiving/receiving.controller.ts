@@ -94,6 +94,13 @@ export class ReceivingController {
     );
   }
 
+  @Post(':id/confirm')
+  @RequirePermission('receipt.close')
+  async confirm(@Param('id') reference: string, @Req() req: Request) {
+    const actor = actorOf(req);
+    return this.receiving.confirm(await this.receiving.resolveId(reference, plantScope(actor)), actor);
+  }
+
   /**
    * Terima barang claim tanpa scan. `id` di sini adalah Order Sheet claim,
    * bukan sesi scan: claim tidak punya kanban dan tidak diangkat ke SAP.

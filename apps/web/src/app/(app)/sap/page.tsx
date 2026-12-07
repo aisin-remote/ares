@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import {
   Share2,
   PauseCircle,
@@ -17,9 +18,6 @@ import { Reveal } from '@/components/motion/reveal';
 import { OutboxActions } from '@/components/sap/outbox-actions';
 import { cn } from '@/components/ui/cn';
 import { requirePermission } from '@/lib/session';
-import { MasterSync } from '@/components/sap/master-sync';
-import { apiFetch } from '@/lib/api';
-import type { PoSyncStatus } from '@ares/contracts';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,6 +53,7 @@ export default async function SapPage({
   }>;
 }) {
   const user = await requirePermission('outbox.read');
+  if (user.role !== 'admin') notFound();
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page ?? 1) || 1);
   const status = sp.status ?? 'ALL';
@@ -77,10 +76,9 @@ export default async function SapPage({
     return query ? `/sap?${query}` : '/sap';
   };
 
-  const [ringkas, { data, meta }, poStatus] = await Promise.all([
+  const [ringkas, { data, meta }] = await Promise.all([
     getSapSummary(),
     listSapOutbox({ page, perPage: 25, status, docType, from, to }),
-    apiFetch<PoSyncStatus>('/sap/po/status'),
   ]);
 
   const idGagal = data.filter((d) => d.status === 'FAILED').map((d) => d.id);
@@ -89,9 +87,9 @@ export default async function SapPage({
   return (
     <>
       <PageHeader
-        crumbs={[{ label: 'Integrasi SAP' }]}
-        title="Integrasi SAP"
-        description={`Antrean perpindahan barang melalui gateway ${ringkas.gateway}`}
+        crumbs={[{ label: 'Setting' }, { label: 'Status Pengiriman SAP' }]}
+        title="Status Pengiriman SAP"
+        description="Pantau pengiriman Order Sheet dan penerimaan ke SAP untuk seluruh pabrik."
       />
 
       {/* Keadaan saklar pengiriman ditaruh paling atas: tanpa ini, antrean yang
@@ -111,7 +109,6 @@ export default async function SapPage({
         </p>
       ) : null}
 
-      <MasterSync enabled={poStatus.enabled} canSync={user.permissions.includes('sap.master.sync')} />
       <Reveal>
         <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
           <Kartu icon={Clock} label="Menunggu kirim" nilai={ringkas.pending} tone="accent" />

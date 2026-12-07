@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Post, Put, Patch, Param, Query, Req, Header, StreamableFile } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Body, Controller, Get, Post, Put, Patch, Param, Query, Req, Header, StreamableFile } from '@nestjs/common';
 import { isStagingMasterEntity, poScheduleSchema, saveSapKanbanSchema, type PoScheduleInput, type SaveSapKanbanInput } from '@ares/contracts';
 import type { Request } from 'express';
 import { z } from 'zod';
@@ -18,6 +18,12 @@ function actorOf(req: Request): { userId: number; plantId: number } {
   if (req.principal?.kind !== 'user') throw new BadRequestException('Aksi ini hanya untuk user');
   if (req.principal.plantId == null) throw new BadRequestException('Akun Anda belum terhubung ke pabrik');
   return { userId: req.principal.sub, plantId: req.principal.plantId };
+}
+
+function outboxActorOf(req: Request): { userId: number; plantId?: number } {
+  if (req.principal?.kind !== 'user' || req.principal.role !== 'admin')
+    throw new ForbiddenException('Status Pengiriman SAP hanya untuk Admin');
+  return { userId: req.principal.sub };
 }
 
 const retrySchema = z.object({
@@ -208,7 +214,7 @@ export class SapController {
   @Get('summary')
   @RequirePermission('outbox.read')
   async summary(@Req() req: Request) {
-    const { plantId } = actorOf(req);
+    const { plantId } = outboxActorOf(req);
     return {
       ...(await this.outbox.summary(plantId)),
       pengirimanAktif: this.writer.aktif,
@@ -234,14 +240,14 @@ export class SapController {
       docType: filter(docTypeSchema, docType, 'Jenis dokumen'),
       from: day(from),
       toExclusive: day(to, true),
-    }, actorOf(req).plantId);
+    }, outboxActorOf(req).plantId);
   }
 
   /** Mengumpulkan sekarang juga, tanpa menunggu putaran berikutnya. */
   @Post('collect')
   @RequirePermission('outbox.collect')
   async collect(@Req() req: Request) {
-    const { plantId } = actorOf(req);
+    const { plantId } = outboxActorOf(req);
     const hasil = await this.outbox.collect(plantId);
     const lepas = await this.outbox.releaseHeld(plantId);
     await this.queue.add(QUEUES.SAP, JOBS.FLUSH_SAP_OUTBOX, { plantId });
@@ -251,7 +257,7 @@ export class SapController {
   @Post('retry')
   @RequirePermission('outbox.retry')
   async retry(@Body(new ZodValidationPipe(retrySchema)) body: RetryInput, @Req() req: Request) {
-    const actor = actorOf(req);
+    const actor = outboxActorOf(req);
     const hasil = await this.outbox.retry(body.ids, actor.userId, actor.plantId);
     if (hasil.diulang > 0)
       await this.queue.add(QUEUES.SAP, JOBS.FLUSH_SAP_OUTBOX, {
@@ -264,7 +270,7 @@ export class SapController {
   @Post('hold')
   @RequirePermission('outbox.hold')
   hold(@Body(new ZodValidationPipe(retrySchema)) body: RetryInput, @Req() req: Request) {
-    const actor = actorOf(req);
+    const actor = outboxActorOf(req);
     return this.outbox.hold(body.ids, actor.userId, actor.plantId);
   }
 }

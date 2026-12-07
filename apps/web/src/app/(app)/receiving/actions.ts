@@ -117,6 +117,20 @@ export async function closeReceiptAction(
   }
 }
 
+export async function confirmReceiptAction(receiptId: string): Promise<{ confirmedAt: string } | { error: string }> {
+  try {
+    const result = await apiFetch<{ confirmedAt: string; picklistPublicId: string }>(`/receipts/${receiptId}/confirm`, { method: 'POST' });
+    revalidatePath('/receiving');
+    revalidatePath(`/receiving/${receiptId}/ringkasan`);
+    revalidatePath(`/picklist/${result.picklistPublicId}`);
+    revalidatePath('/sap');
+    return { confirmedAt: result.confirmedAt };
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: toMessage(err) };
+  }
+}
+
 /** F-40: batalkan receipt; GR yang sudah keluar akan dibuatkan dokumen pembalik. */
 export async function cancelReceiptAction(
   receiptId: string,

@@ -1,5 +1,6 @@
 import { StagingDbService } from './staging-db.service';
 import { stageSapOrder } from './sap-order.gateway';
+import { stageSapGr, StagingGrValidationError } from './sap-gr.gateway';
 import type { sapOutbox } from '@ares/db';
 import { readStagingConfig } from './staging.config';
 
@@ -28,10 +29,10 @@ export class FakeSapGateway implements SapGateway {
 }
 
 /**
- * Order Sheet ditulis atomik ke TT_PURCHASE_ORDER_H/L; STAGED bukan posting SAP.
+ * Order Sheet dan receipt ditulis atomik ke staging; STAGED bukan posting SAP.
  */
 export class MssqlStagingGateway implements SapGateway {
-  readonly supportedDocTypes = ['ORDER', 'ORDER_CANCEL'] as const;
+  readonly supportedDocTypes = ['ORDER', 'ORDER_CANCEL', 'GR'] as const;
   constructor(private readonly staging: StagingDbService = new StagingDbService()) {}
   readonly mode = 'mssql' as const;
 
@@ -45,6 +46,11 @@ export class MssqlStagingGateway implements SapGateway {
       await stageSapOrder(this.staging, row.payload, row.docType === 'ORDER_CANCEL');
       return { status: 'STAGED' };
     }
-    throw new Error('Pengiriman GR ke staging belum tersedia.');
+    if (row.docType === 'GR') {
+      if (row.sourceTable !== 'TT_RECEIPT_H') throw new StagingGrValidationError('GR harus berasal dari sesi receiving ARES');
+      await stageSapGr(this.staging, row.payload);
+      return { status: 'STAGED' };
+    }
+    throw new Error(`Jenis dokumen ${row.docType} belum didukung gateway staging.`);
   }
 }

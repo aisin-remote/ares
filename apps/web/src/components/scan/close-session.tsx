@@ -69,10 +69,10 @@ export function CloseSession({
       return;
     }
     feedback.success(
-      'Sesi Receiving berhasil ditutup',
+      'Penerimaan berhasil disimpan',
       res.picklistStatus === 'PARTIAL'
-        ? 'Penerimaan tersimpan dengan catatan kekurangan.'
-        : 'Semua barang pada sesi ini sudah diterima.',
+        ? 'Penerimaan tersimpan dengan catatan kekurangan. Periksa ringkasan lalu konfirmasi.'
+        : 'Periksa ringkasan lalu konfirmasi penerimaan.',
     );
     onClosed();
   }
@@ -90,10 +90,10 @@ export function CloseSession({
           id="tutup-sesi-judul"
           className="text-[22px] font-extrabold leading-tight tracking-tight"
         >
-          Tutup penerimaan
+          Simpan penerimaan
         </h2>
         <p className="mt-1.5 text-[14px] text-ink-muted">
-          Periksa hasil scan dan qty manual sebelum menyelesaikan penerimaan.
+          Periksa hasil scan dan qty manual. Setelah disimpan, konfirmasi penerimaan pada halaman ringkasan.
         </p>
 
         <div className="mt-5 grid grid-cols-2 gap-3">
@@ -199,7 +199,7 @@ export function CloseSession({
             className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-50 sm:h-11"
           >
             <DoorClosed className="size-4" strokeWidth={2} aria-hidden />
-            {busy ? 'Menutup…' : totalKurang > 0 ? 'Tutup, ada yang kurang' : 'Tutup sesi'}
+            {busy ? 'Menyimpan…' : totalKurang > 0 ? 'Simpan dengan catatan' : 'Simpan penerimaan'}
           </button>
         </div>
       </div>

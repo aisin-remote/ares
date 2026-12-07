@@ -42,7 +42,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       userId={user.id}
       userName={user.name}
       role={user.role}
-      groups={authorizedGroups(NAV_GROUPS, user.permissions)}
+      groups={authorizedGroups(NAV_GROUPS, user.permissions, user.role)}
     >
       {children}
     </ShellFrame>

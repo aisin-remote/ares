@@ -5,6 +5,7 @@ export interface NavItem {
   /** Fase rilis PRD §12 tempat halaman ini hidup; kosong = fase 1. */
   phase?: 1 | 2 | 3;
   permission?: string;
+  adminOnly?: boolean;
 }
 
 /**
@@ -25,12 +26,12 @@ export function visibleGroups(groups: NavGroup[], phase: number = ARES_PHASE): N
     .filter((g) => g.items.length > 0);
 }
 
-export function authorizedGroups(groups: NavGroup[], permissions: string[]): NavGroup[] {
+export function authorizedGroups(groups: NavGroup[], permissions: string[], role?: string | null): NavGroup[] {
   const allowed = new Set(permissions);
   return groups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => !item.permission || allowed.has(item.permission)),
+      items: group.items.filter((item) => (!item.adminOnly || role === 'admin') && (!item.permission || allowed.has(item.permission))),
     }))
     .filter((group) => group.items.length > 0);
 }
@@ -121,17 +122,6 @@ export const NAV_GROUPS: NavGroup[] = [
       },
     ],
   },
-  // ponytail: grup Integrasi disembunyikan atas permintaan pemilik proyek
-  // (belum dipakai operator). Halaman /sap dan /mes tetap hidup dan bisa
-  // dibuka lewat URL; kembalikan blok ini kalau menunya diperlukan lagi.
-  // {
-  //   title: 'Integrasi',
-  //   collapsible: true,
-  //   items: [
-  //     { href: '/sap', label: 'SAP Outbox', icon: 'Share2', permission: 'outbox.read' },
-  //     { href: '/mes', label: 'Sinkron MES', icon: 'RefreshCw', phase: 2, permission: 'mes.read' },
-  //   ],
-  // },
   {
     title: 'Laporan',
     collapsible: true,
@@ -167,6 +157,7 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: 'CalendarDays',
         permission: 'setting.write',
       },
+      { href: '/sap', label: 'Status Pengiriman SAP', icon: 'Share2', permission: 'outbox.read', adminOnly: true },
     ],
   },
   {

@@ -1,6 +1,7 @@
 import { StagingOrderValidationError } from './sap-order-outbox';
+import { StagingGrValidationError } from './sap-gr.gateway';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, asc, eq, inArray, lt, lte, or, isNull, sapOutbox, type Database } from '@ares/db';
+import { and, asc, eq, inArray, lt, lte, or, isNull, sapOutbox, receiptHeaders, type Database } from '@ares/db';
 import { InjectDb } from '../db/db.module';
 import { SAP_GATEWAY, type SapGateway } from './sap.gateway';
 
@@ -43,7 +44,7 @@ export class SapWriterService {
     ));
 
     const antre = await this.db
-      .select({ id: sapOutbox.id })
+      .select({ id: sapOutbox.id, sourceId: sapOutbox.sourceId, sourceTable: sapOutbox.sourceTable, docType: sapOutbox.docType })
       .from(sapOutbox)
       .where(and(eq(sapOutbox.status, 'PENDING'), lt(sapOutbox.attempts, MAX_ATTEMPTS),
         this.gateway.supportedDocTypes ? inArray(sapOutbox.docType, [...this.gateway.supportedDocTypes]) : undefined,
@@ -65,10 +66,18 @@ export class SapWriterService {
     for (const candidate of antre) {
       /* Klaim cepat di MySQL, lalu tutup transaksi sebelum menyentuh jaringan. */
       const row = await this.db.transaction(async (tx) => {
+        const [receipt] = candidate.docType === 'GR' && candidate.sourceTable === 'TT_RECEIPT_H'
+          ? await tx.select({ status: receiptHeaders.status, confirmedAt: receiptHeaders.confirmedAt }).from(receiptHeaders)
+            .where(eq(receiptHeaders.id, candidate.sourceId)).for('update') : [];
         const [row] = await tx.select().from(sapOutbox)
           .where(eq(sapOutbox.id, candidate.id)).for('update');
         if (!row || row.status !== 'PENDING' || row.attempts >= MAX_ATTEMPTS) return null;
         if (row.nextAttemptAt && row.nextAttemptAt > new Date()) return null;
+        if (row.docType === 'GR' && (!receipt || receipt.status !== 'CLOSED' || !receipt.confirmedAt)) {
+          await tx.update(sapOutbox).set({ status: 'HELD', nextAttemptAt: null,
+            lastError: 'Penerimaan belum dikonfirmasi atau sudah dibatalkan' }).where(eq(sapOutbox.id, row.id));
+          return null;
+        }
         const claimed = { ...row, status: 'PROCESSING' as const, attempts: row.attempts + 1 };
         await tx.update(sapOutbox).set({
           status: 'PROCESSING',
@@ -104,10 +113,11 @@ export class SapWriterService {
         terkirim += 1;
       } catch (err) {
         const pesan = err instanceof Error ? err.message : String(err);
-        const invalid = err instanceof StagingOrderValidationError;
+        const invalid = err instanceof StagingOrderValidationError || err instanceof StagingGrValidationError;
         const final = row.attempts >= MAX_ATTEMPTS;
         await this.db.update(sapOutbox).set({
           status: invalid ? 'HELD' : final ? 'FAILED' : 'PENDING',
+          attempts: invalid ? row.attempts - 1 : row.attempts,
           nextAttemptAt: invalid || final ? null : new Date(Date.now() + retryDelayMs(row.attempts)),
           lastError: pesan.slice(0, 1000),
         }).where(and(eq(sapOutbox.id, row.id), eq(sapOutbox.status, 'PROCESSING')));

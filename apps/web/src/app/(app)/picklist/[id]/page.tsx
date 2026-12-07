@@ -8,9 +8,11 @@ import {
   Layers,
   Loader2,
   Truck,
+  Share2,
 } from 'lucide-react';
 import { canTransition, orderSheetDisplayNo } from '@ares/domain';
-import { getPicklistDetail, getPicklistNeighbors } from '@/lib/queries';
+import { getPicklistDetail, getPicklistNeighbors, getOrderSapDelivery } from '@/lib/queries';
+import { SapDeliveryStatus } from '@/components/sap/delivery-status';
 import { getOrderEmails, getOrderHistory } from '@/lib/order-history';
 import { OrderActivityCard } from '@/components/picklist/order-activity';
 import { OrderEmailStatus } from '@/components/picklist/order-email-status';
@@ -47,9 +49,11 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
   const picklist = await getPicklistDetail(sesi.vendorId ?? null, id, plantId);
   if (!picklist) notFound();
   const neighbors = await getPicklistNeighbors(sesi.vendorId ?? null, picklist.id, plantId);
-  const [activity, emails] = await Promise.all([
+  const [activity, emails, sapDelivery] = await Promise.all([
     getOrderHistory(picklist.publicId, plantId, sesi.vendorId ?? null),
     sesi.vendorId === null ? getOrderEmails(picklist.publicId, plantId) : Promise.resolve([]),
+    picklist.type === 'CLAIM' ? Promise.resolve(null) : getOrderSapDelivery(picklist.id, plantId,
+      picklist.status === 'CANCELLED' ? 'ORDER_CANCEL' : 'ORDER'),
   ]);
 
   const totalKanban = picklist.lines.reduce((n, l) => n + l.kanbanCount, 0);
@@ -138,6 +142,9 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
               {waktu(picklist.createdAt)}
               {picklist.downloadedAt ? ` · diunduh ${waktu(picklist.downloadedAt)}` : ''}
             </InfoRow>
+            {picklist.type !== 'CLAIM' ? <InfoRow icon={Share2} label={picklist.status === 'CANCELLED' ? 'Pengiriman pembatalan ke SAP' : 'Pengiriman Order Sheet ke SAP'}>
+              <SapDeliveryStatus record={sapDelivery} />
+            </InfoRow> : null}
             {picklist.note ? (
               <InfoRow icon={FileText} label="Catatan">
                 {picklist.note}

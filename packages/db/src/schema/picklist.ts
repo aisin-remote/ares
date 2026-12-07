@@ -146,6 +146,8 @@ export const receiptHeaders = mysqlTable(
     deviceId: fk('DEVICE_ID').references(() => devices.id),
     status: mysqlEnum('STATUS', RECEIPT_STATUSES).notNull().default('OPEN'),
     closedAt: timestamp('CLOSED_AT'),
+    confirmedAt: timestamp('CONFIRMED_AT'),
+    confirmedById: fk('CONFIRMED_BY_ID').references(() => users.id),
     /** Yang menutup sesi. */
     userId: fk('USER_ID').references(() => users.id),
     /** Alasan bila ada kanban kurang (F-37); wajib saat PARTIAL. */
@@ -158,6 +160,7 @@ export const receiptHeaders = mysqlTable(
     index('TT_RECEIPT_H_PICKLIST_STATUS_IDX').on(t.picklistId, t.status),
     index('TT_RECEIPT_H_PLANT_STATUS_ID_IDX').on(t.plantId, t.status, t.id),
     index('TT_RECEIPT_H_PLANT_STATUS_CLOSED_IDX').on(t.plantId, t.status, t.closedAt),
+    index('TT_RECEIPT_H_STATUS_CONFIRMED_IDX').on(t.status, t.confirmedAt, t.id),
   ],
 );
 

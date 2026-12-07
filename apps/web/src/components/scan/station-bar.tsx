@@ -102,8 +102,8 @@ export function StationBar({
           className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-50 @[640px]:px-5"
         >
           <DoorClosed className="size-4" strokeWidth={2} aria-hidden />
-          <span className="hidden @[640px]:inline">Tutup sesi</span>
-          <span className="@[640px]:hidden">Tutup</span>
+          <span className="hidden @[640px]:inline">Simpan penerimaan</span>
+          <span className="@[640px]:hidden">Simpan</span>
         </button>
       </div>
     </header>

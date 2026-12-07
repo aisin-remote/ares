@@ -44,10 +44,12 @@ export class SapWorker implements OnModuleInit, OnModuleDestroy {
           return job.data?.month ? this.po.sync(job.data.month, job.data.preview === true) : this.po.runScheduled();
         }
         if (job.name === JOBS.COLLECT_SAP_OUTBOX) {
-          const hasil = await this.outbox.collect();
+          const receiptId = Number.isSafeInteger(job.data?.receiptId) && job.data.receiptId > 0 ? Number(job.data.receiptId) : undefined;
+          const hasil = await this.outbox.collect(undefined, receiptId);
           // Dokumen yang tertahan dicoba lepas tiap putaran: begitu movement
           // type-nya diisi, tunggakannya jalan sendiri tanpa perlu disentuh.
           await this.outbox.releaseHeld();
+          if (receiptId) await this.writer.flush();
           return hasil;
         }
         if (job.name === JOBS.FLUSH_SAP_OUTBOX) {

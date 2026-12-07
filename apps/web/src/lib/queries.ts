@@ -764,6 +764,7 @@ export async function searchGlobalData(opts: {
 
 /** Ringkasan tindakan operasional untuk tombol notifikasi di topbar. */
 export async function getNavNotifications(opts: {
+  role?: string | null;
   plantId: number | undefined;
   vendorId: number | null;
   permissions: string[];
@@ -788,7 +789,7 @@ export async function getNavNotifications(opts: {
           .from(picklistHeaders)
           .where(and(orderScope, eq(picklistHeaders.status, 'DOWNLOADED')))
       : zero,
-    opts.vendorId == null && permissions.has('outbox.read')
+    opts.role === 'admin' && opts.vendorId == null && permissions.has('outbox.read')
       ? db
           .select({ value: count() })
           .from(sapOutbox)
@@ -1069,6 +1070,15 @@ export async function getPicklistDetail(scope: VendorScope, reference: string, p
   };
 }
 
+/** Dipanggil setelah detail order berhasil dibaca dalam scope pengguna internal. */
+export async function getOrderSapDelivery(orderId: number, plantId: number | undefined, docType: 'ORDER' | 'ORDER_CANCEL' = 'ORDER') {
+  const [row] = await getDb().select({ status: sapOutbox.status,
+    sapDocNumber: sapOutbox.sapDocNumber, lastError: sapOutbox.lastError })
+    .from(sapOutbox).where(and(eq(sapOutbox.sourceTable, 'TT_PICKLIST_H'), eq(sapOutbox.sourceId, orderId),
+      eq(sapOutbox.docType, docType), plantId == null ? undefined : eq(sapOutbox.plantId, plantId))).limit(1);
+  return row ?? null;
+}
+
 /** Tetangga mengikuti urutan daftar terbaru → terlama dan tetap dalam scope sesi. */
 export async function getPicklistNeighbors(scope: VendorScope, currentId: number, plantId: number | undefined) {
   const db = getDb();
@@ -1334,6 +1344,8 @@ export async function getReceiptDetail(reference: string, plantId: number | unde
       status: receiptHeaders.status,
       openedAt: receiptHeaders.createdAt,
       closedAt: receiptHeaders.closedAt,
+      confirmedAt: receiptHeaders.confirmedAt,
+      picklistType: picklistHeaders.type,
       note: receiptHeaders.note,
       closedBy: users.name,
       picklistId: picklistHeaders.id,

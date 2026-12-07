@@ -83,7 +83,7 @@ export default async function ReceivingPage({
             <StatCard
               label="Ditutup hari ini"
               value={hitungan.ditutupHariIni}
-              hint="receipt terbentuk, GR ke SAP"
+              hint="penerimaan tersimpan di ARES"
               icon={CheckCircle2}
             />
           </StaggerItem>

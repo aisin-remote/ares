@@ -4,24 +4,42 @@ Ditinjau 2 November 2026. Sumber: `D:/fabian/00_Project/AI Project/MM/VB for GR.
 
 ## 1. Kesimpulan untuk implementasi
 
-Sesuai arahan tim SAP, tujuan GR ARES adalah **`A_DB_STG.dbo.TT_GOODS_MOVEMENT_H` dan `TT_GOODS_MOVEMENT_L`**. PO tetap dibaca dari `TT_PO_HEADER` dan `TT_PO_LINE`.
+Kontrak receiving supplier dikonfirmasi kembali 4 Desember 2026: GR berbasis PO ditulis ke **`dbo.TT_PURCHASE_RECEIPT_H` dan `dbo.TT_PURCHASE_RECEIPT_L`** pada database `STAGING_DATABASE`. Trial saat ini memakai `aisinbisa_sap_stagging`. PO tetap dibaca dari `TT_PO_HEADER` dan `TT_PO_LINE`.
 
 | Tabel | Kolom | Nilai untuk request ARES |
 |---|---|---|
-| `TT_GOODS_MOVEMENT_H` | `CHR_TYPE_TRANS` | `FGDL` |
-| `TT_GOODS_MOVEMENT_H` | `CHR_VALIDATE` | `X` |
-| `TT_GOODS_MOVEMENT_L` | `CHR_UPLOAD` | `0` |
+| `TT_PURCHASE_RECEIPT_H` | `CHR_PDS_NO` | Nomor Order Sheet lengkap, maksimal 12 karakter |
+| `TT_PURCHASE_RECEIPT_H` | `INT_PDS_PROCSEQ` | Proses berikutnya per Order Sheet, dialokasikan dalam transaksi staging |
+| `TT_PURCHASE_RECEIPT_H` | `CHR_REQ_DATE`, `CHR_RECEIPT_DATE`, `CHR_CREATE_DATE` | Tanggal tutup sesi dalam WIB, format yyyyMMdd; VB memakai CREATE_DATE untuk tanggal dokumen SAP |
+| `TT_PURCHASE_RECEIPT_H` | `CHR_PONO_R3`, `CHR_SUPPLIER_ID` | PO dan supplier dari snapshot penerimaan |
+| `TT_PURCHASE_RECEIPT_H` | `CHR_UPLOAD`, `CHR_FLG_INS_R3`, `CHR_FLG_DEL` | `0` untuk request baru |
+| `TT_PURCHASE_RECEIPT_H` | `CHR_REMARKS`, `CHR_NUB_PC` | `ARES-GR:<nomor receipt>` dan `ARES` untuk identitas retry |
+| `TT_PURCHASE_RECEIPT_L` | `CHR_PDS_NO`, `INT_PDS_PROCSEQ` | Sama dengan header |
+| `TT_PURCHASE_RECEIPT_L` | `INT_PDS_LINENO` | Urutan item positif pada snapshot, mulai 1 |
+| `TT_PURCHASE_RECEIPT_L` | `CHR_PART_NO`, `INT_RECQTY` | Material dan qty aktual diterima; angka bulat, termasuk kg manual |
+| `TT_PURCHASE_RECEIPT_L` | `INT_SUM_RECQTY` | Akumulasi qty item PO/material dalam Order Sheet yang sama, termasuk proses ini, mengecualikan receipt berflag hapus |
+| `TT_PURCHASE_RECEIPT_L` | `CHR_PONO_R3`, `CHR_PONO_LINE_R3`, `INT_PO_LINENO` | PO, item PO lima digit, dan bentuk angka item PO |
+| `TT_PURCHASE_RECEIPT_L` | `CHR_RECEIPT_BOX`, `CHR_RECEIPT_PART`, `CHR_BACK_NO` | Box diterima (0 untuk manual), qty aktual dan back number |
+| `TT_PURCHASE_RECEIPT_L` | `CHR_LOCATION` | SLOC pada item PO staging |
 
-Kedua tabel dan ketiga kolom diverifikasi di `A_DB_STG` dengan query baca saja. Kode VB SD menyeleksi request dengan flag tersebut, menghubungkan header dan detail lewat `INT_NUMBER`, lalu mengirim `FGDL` ke `ZZBAPI_AIIECC_SD00001`. Writer Finish Pulling di Avicenna MES bisa menjadi referensi untuk transaksi header/detail dan pencegahan duplikat.
+Penulisan H/L atomik dalam satu transaksi SQL Server dengan application lock. Retry mencocokkan header/detail lama tanpa mereset flag upload, hasil posting, atau qty akumulasi yang sudah tersimpan. PO, supplier, material, satuan dan batas qty diperiksa kembali di staging sebelum request baru ditulis. Qty nol tidak diangkat ke GR. Pengiriman mengikuti `SAP_GATEWAY=mssql` dan `STAGING_PUSH_ENABLED=true`.
 
-VB SD mengirim `CHR_DEL_NO` dan `CHR_DEL_ITEM` sebagai SAP Delivery dan item-nya. Tabel goods movement tidak memiliki kolom PO dan item PO khusus, sedangkan payload ARES saat ini membawa PO dan item PO. Sebelum writer diimplementasikan, perlu contoh satu header dan detail `FGDL` yang berhasil untuk penerimaan supplier. Contoh tersebut perlu menjelaskan referensi yang dipakai (SAP Delivery atau PO), sumber referensinya, movement type, plant/SLOC, dan kolom hasil yang mengonfirmasi GR. Saat ini gateway MSSQL ARES belum mengirim GR ke staging.
+Pemantauan tersedia di **Setting → Status Pengiriman SAP** (URL tetap `/sap`), khusus Admin untuk seluruh pabrik. Akses baca, pemeriksaan, retry, dan hold outbox dibatasi di API, bukan hanya di sidebar. Halaman ini tidak lagi memuat panel tarik master. Tombol SAP Outbox dan keterangan menunggu kirim di receiving dihapus; ringkasan receiving menampilkan langkah konfirmasi. Detail Order Sheet tetap menampilkan status pengiriman. STAGED ditampilkan terpisah dari POSTED, dan nomor dokumen FAKE ditandai sebagai simulasi.
+
+Alur konfirmasi (7 Desember 2026): **Simpan penerimaan → periksa ringkasan → Konfirmasi penerimaan → antrean SAP → staging**. Simpan menutup sesi dan menyimpan hasil lokal; belum mengantrekan GR. `POST /receipts/:id/confirm` memakai permission `receipt.close`, memeriksa status CLOSED dan scope plant, lalu menyimpan `TT_RECEIPT_H.CONFIRMED_AT` dan `CONFIRMED_BY_ID` bersama audit dalam satu transaksi. Pengulangan konfirmasi tidak mengganti waktu/petugas pertama atau menggandakan audit. Jika Redis gagal setelah commit, pengumpul berkala akan mengambilnya.
+
+Pengumpul, validasi retry/HELD, serta writer memeriksa konfirmasi. Outbox GR lama yang masih PENDING tetapi belum dikonfirmasi ditahan sebelum menyentuh staging. Migrasi `0036_receipt_confirmation` wajib dijalankan sebelum API/web baru; receipt lama tidak dikonfirmasi otomatis. Receipt yang sudah STAGED/POSTED tidak dikirim ulang. Penghitungan stok dan waktu pencatatan mutasi lokal tidak diubah oleh fitur konfirmasi ini.
+
+Data belum valid masuk HELD; kegagalan jaringan memakai retry. STAGED hanya menandakan H/L sudah tersimpan, bukan bukti GR diposting di SAP. Pembacaan hasil material document dan writer pembatalan GR MSSQL belum diimplementasikan; reversal tetap tertahan sampai hasil GR tersedia.
+
+**Kompatibilitas program penghubung:** contoh `VB_RECEIPT` masih menyeleksi PDS `D%` dan mengirim plant `600`/SLOC `WH00` secara hardcoded. Nomor ARES tetap memakai 7/8/9 dan referensi PO asli; program SAP yang dipakai server perlu mendukung format nomor ARES serta plant/SLOC item PO. ARES tidak mengganti nomor Order Sheet menjadi D atau menyamarkan PO sebagai SAP Delivery. Tabel Goods Movement tetap dipakai untuk membaca outbound material, bukan tujuan GR receiving supplier ini.
 
 ```text
 Master dan PO MM/SAP → sinkronisasi → master dan PO lokal ARES
 Receiving selesai di ARES → TT_SAP_OUTBOX ARES
-                         → A_DB_STG.dbo.TT_GOODS_MOVEMENT_H/L (FGDL)
+                         → staging.dbo.TT_PURCHASE_RECEIPT_H/L (PO/item PO)
                          → program penghubung → fungsi SAP
-Hasil SAP → pembacaan hasil oleh ARES → status Berhasil / Gagal
+Hasil SAP → kolom hasil staging (rekonsiliasi otomatis ke ARES belum tersedia)
 ```
 
 ## 2. Tabel yang dibaca ARES
@@ -85,9 +103,9 @@ Catatan transformasi:
 - Master sumber memiliki beberapa kandidat jumlah per box (`TM_PARTS`, `TM_KANBAN`). Tetapkan sumber utama agar sinkronisasi tidak menimpa pengaturan supplier/kemasan secara keliru.
 - Sinkron supplier tidak boleh membatasi PPIC memesan berdasarkan plant supplier. Plant order tetap mengikuti plant Aisin yang membuat order.
 
-## 3. Referensi historis VB untuk purchase receipt
+## 3. Referensi VB untuk purchase receipt
 
-Bagian 3–7 mendokumentasikan analisis jalur MM lama dengan `TT_PURCHASE_RECEIPT_H/L`. Gunakan bagian 1 untuk kontrak GR ARES yang sedang disiapkan.
+Bagian 3–7 mendokumentasikan analisis awal jalur MM. Gunakan bagian 1 untuk mapping writer ARES yang sudah diterapkan dan batas integrasinya.
 
 ### Header: `TT_PURCHASE_RECEIPT_H`
 

@@ -246,6 +246,33 @@ export class ReceivingService {
     return hasil;
   }
 
+  async confirm(receiptId: number, actor: Actor) {
+    const scope = plantScope(actor);
+    const result = await this.db.transaction(async tx => {
+      const [receipt] = await tx.select().from(receiptHeaders).where(and(eq(receiptHeaders.id, receiptId),
+        scope == null ? undefined : eq(receiptHeaders.plantId, scope))).for('update');
+      if (!receipt) throw new NotFoundException('Receipt tidak ditemukan');
+      if (receipt.status !== 'CLOSED') throw new ConflictException('Simpan penerimaan terlebih dahulu. Sesi yang dibatalkan tidak dapat dikonfirmasi.');
+      const [order] = await tx.select({ publicId: picklistHeaders.publicId, type: picklistHeaders.type }).from(picklistHeaders)
+        .where(eq(picklistHeaders.id, receipt.picklistId));
+      if (!order || order.type === 'CLAIM') throw new ConflictException('Penerimaan claim tidak dikirim sebagai GR baru');
+      const confirmedAt = receipt.confirmedAt ?? new Date(Math.floor(Date.now() / 1000) * 1000);
+      if (!receipt.confirmedAt) {
+        await tx.update(receiptHeaders).set({ confirmedAt, confirmedById: actor.userId }).where(eq(receiptHeaders.id, receiptId));
+        await writeAudit(tx, 'TT_RECEIPT_H', receiptId, 'CONFIRM', actor.userId,
+          { confirmedAt: null }, { confirmedAt: confirmedAt.toISOString(), receiptNo: receipt.receiptNo });
+      }
+      return { id: receipt.id, publicId: receipt.publicId, picklistPublicId: order.publicId, confirmedAt: confirmedAt.toISOString() };
+    });
+    // Pengumpul berkala tetap mengambil receipt terkonfirmasi bila Redis sedang tidak tersedia.
+    try {
+      await this.queue.add(QUEUES.SAP, JOBS.COLLECT_SAP_OUTBOX, { receiptId });
+    } catch {
+      this.logger.error(`receipt ${receiptId}: konfirmasi tersimpan; job SAP akan dicoba pengumpul berkala`);
+    }
+    return result;
+  }
+
   async saveManual(receiptId: number, input: ManualReceiptInput, actor: Actor) {
     const parsed = manualReceiptSchema.safeParse(input);
     if (!parsed.success) throw new UnprocessableEntityException('Qty diterima harus angka bulat ≥ 0');
@@ -776,6 +803,7 @@ export class ReceivingService {
         status: receiptHeaders.status,
         openedAt: receiptHeaders.createdAt,
         closedAt: receiptHeaders.closedAt,
+        confirmedAt: receiptHeaders.confirmedAt,
         note: receiptHeaders.note,
         picklistId: picklistHeaders.id,
         picklistPublicId: picklistHeaders.publicId,

@@ -4,7 +4,7 @@ import { and, closeDb, eq, getDb, inArray, parts, picklistHeaders, picklistLines
 import { recordSapOrder, sapOrderSchema, StagingOrderValidationError, validateSapOrder } from './sap-order-outbox';
 import { SapWriterService } from './sap-writer.service';
 import { SapOutboxService } from './sap-outbox.service';
-import type { SapGateway } from './sap.gateway';
+import { MssqlStagingGateway, type SapGateway } from './sap.gateway';
 
 const db = getDb();
 const stamp = Date.now().toString().slice(-7);
@@ -120,16 +120,16 @@ describe('snapshot order dan pengiriman staging', () => {
     expect((await entries(id))[0]).toMatchObject({ status: 'STAGED', attempts: 2, sapDocNumber: null });
   });
 
-  it('MSSQL worker leaves unsupported GR untouched while sending orders', async () => {
+  it('MSSQL worker sends orders while leaving unsupported reversals untouched', async () => {
     vi.stubEnv('STAGING_ORDER_KUB_KANSI', '1');
     const id = await create(); const [order] = await entries(id);
-    const gr = (await db.insert(sapOutbox).values({ plantId, sourceTable: 'TT_RECEIPT_H', sourceId: id,
-      docType: 'GR', movementType: '101', idempotencyKey: `TEST:${stamp}:GR`, payload: {}, occurredAt: new Date() }).$returningId())[0]!.id;
+    const reversal = (await db.insert(sapOutbox).values({ plantId, sourceTable: 'TT_RECEIPT_H', sourceId: id,
+      docType: 'GR_REVERSAL', movementType: '102', idempotencyKey: `TEST:${stamp}:REV`, payload: {}, occurredAt: new Date() }).$returningId())[0]!.id;
     const send = vi.fn().mockResolvedValue({ status: 'STAGED' });
-    const writer = new SapWriterService(db, { mode: 'mssql', enabled: true, supportedDocTypes: ['ORDER', 'ORDER_CANCEL'], send });
-    expect(await writer.flush([order!.id, gr])).toMatchObject({ terkirim: 1, gagal: 0 });
+    const writer = new SapWriterService(db, { mode: 'mssql', enabled: true, supportedDocTypes: new MssqlStagingGateway().supportedDocTypes, send });
+    expect(await writer.flush([order!.id, reversal])).toMatchObject({ terkirim: 1, gagal: 0 });
     expect(send).toHaveBeenCalledTimes(1);
-    expect((await db.select().from(sapOutbox).where(eq(sapOutbox.id, gr)))[0]!.status).toBe('PENDING');
+    expect((await db.select().from(sapOutbox).where(eq(sapOutbox.id, reversal)))[0]!.status).toBe('PENDING');
   });
 
   it('business mapping failures become HELD instead of consuming all technical retries', async () => {
@@ -137,6 +137,6 @@ describe('snapshot order dan pengiriman staging', () => {
     const id = await create(); const [outbox] = await entries(id);
     const writer = new SapWriterService(db, { mode: 'mssql', enabled: true, send: async () => { throw new StagingOrderValidationError('PO item tidak cocok'); } });
     await writer.flush([outbox!.id]);
-    expect((await entries(id))[0]).toMatchObject({ status: 'HELD', nextAttemptAt: null, attempts: 1 });
+    expect((await entries(id))[0]).toMatchObject({ status: 'HELD', nextAttemptAt: null, attempts: 0 });
   });
 });

@@ -7,6 +7,7 @@ export async function GET() {
   if (user.role !== 'admin' && user.plantId == null) return Response.json({ notifications: [], total: 0 });
 
   const notifications = await getNavNotifications({
+    role: user.role,
     plantId: userPlantScope(user),
     vendorId: user.vendorId,
     permissions: user.permissions,

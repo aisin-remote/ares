@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { unstable_rethrow } from 'next/navigation';
+import { notFound, unstable_rethrow } from 'next/navigation';
 import { apiFetch, ApiRequestError } from '@/lib/api';
 import type { MasterSyncJob } from '@ares/contracts';
 import { requirePermission } from '@/lib/session';
@@ -34,10 +34,16 @@ function toMessage(err: unknown): string {
   return 'Sistem tidak bisa dihubungi. Periksa jaringan.';
 }
 
+async function requireSapAdmin(permission: string) {
+  const user = await requirePermission(permission);
+  if (user.role !== 'admin') notFound();
+}
+
 /** Mengumpulkan sekarang juga, tanpa menunggu putaran berikutnya. */
 export async function collectNowAction(): Promise<
   { dikumpulkan: number; ditahan: number; dilewati: number; dilepas: number } | { error: string }
 > {
+  await requireSapAdmin('outbox.collect');
   try {
     const res = await apiFetch<{
       dikumpulkan: number;
@@ -56,6 +62,7 @@ export async function collectNowAction(): Promise<
 export async function retryAction(ids: number[]): Promise<
   { diulang: number; tetapDitahan: number; dijadwalkan: boolean } | { error: string }
 > {
+  await requireSapAdmin('outbox.retry');
   try {
     const res = await apiFetch<{ diulang: number; tetapDitahan: number; dijadwalkan: boolean }>('/sap/retry', {
       method: 'POST',
@@ -70,6 +77,7 @@ export async function retryAction(ids: number[]): Promise<
 }
 
 export async function holdAction(ids: number[]): Promise<{ ditahan: number } | { error: string }> {
+  await requireSapAdmin('outbox.hold');
   try {
     const res = await apiFetch<{ ditahan: number }>('/sap/hold', {
       method: 'POST',

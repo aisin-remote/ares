@@ -9,7 +9,6 @@ import {
   FileText,
   Printer,
   ScanLine,
-  Share2,
   UserRound,
 } from 'lucide-react';
 import { getReceiptDetail } from '@/lib/queries';
@@ -22,28 +21,9 @@ import { STATUS_LABEL, STATUS_TONE, jam, tanggal, waktu } from '@/components/pic
 import { cn } from '@/components/ui/cn';
 import { requirePermission, userPlantScope } from '@/lib/session';
 import { orderSheetDisplayNo } from '@ares/domain';
+import { ConfirmReceipt } from '@/components/scan/confirm-receipt';
 
 export const dynamic = 'force-dynamic';
-
-const OUTBOX_LABEL: Record<string, string> = {
-  PENDING: 'Menunggu kirim ke SAP',
-  PROCESSING: 'Sedang dikirim',
-  STAGED: 'Masuk staging SAP',
-  POSTED: 'Berhasil diposting di SAP',
-  FAILED: 'Gagal kirim ke SAP',
-  HELD: 'Ditahan',
-  SKIPPED: 'Tidak dikirim (tidak ada pcs)',
-};
-
-const OUTBOX_TONE: Record<string, string> = {
-  PENDING: 'border-accent/40 bg-accent/10 text-accent',
-  PROCESSING: 'border-live/40 bg-live/10 text-live',
-  STAGED: 'border-accent/40 bg-accent/10 text-accent',
-  POSTED: 'border-ok/40 bg-ok/10 text-ok',
-  FAILED: 'border-ng/40 bg-ng/10 text-ng',
-  HELD: 'border-warn/40 bg-warn/10 text-warn',
-  SKIPPED: 'border-line text-ink-muted',
-};
 
 /** Ringkasan satu receipt (6.5.3): apa yang diterima, apa yang hilang, dan nasib GR-nya. */
 export default async function ReceiptSummaryPage({ params }: { params: Promise<{ id: string }> }) {
@@ -62,6 +42,9 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
   const missingManual = (line: typeof r.lines[number]) => Math.max(0, (line.boxShipped ?? line.boxOrdered) * line.qtyPerBox - line.pcsReceived);
   const missingParts = r.lines.filter((line) => line.usesKanban ? line.boxMissing > 0 : missingManual(line) > 0).length;
   const orderNo = orderSheetDisplayNo(r.picklistNo, r.revision);
+  const confirmation = r.status === 'CLOSED' && r.picklistType !== 'CLAIM' ? <ConfirmReceipt id={r.publicId}
+    confirmedAt={r.confirmedAt?.toISOString() ?? null} canConfirm={user.permissions.includes('receipt.close')}
+    receivedSummary={receivedSummary} /> : null;
 
   if (user.role === 'warehouse') {
     return (
@@ -84,7 +67,8 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
               ? 'Sesi masih terbuka'
               : r.status === 'CANCELLED'
                 ? 'Sesi dibatalkan'
-                : 'Sesi sudah ditutup'}
+                : r.picklistType === 'CLAIM' ? 'Penerimaan claim tersimpan'
+                  : r.confirmedAt ? 'Penerimaan sudah dikonfirmasi' : 'Penerimaan tersimpan, belum dikonfirmasi'}
           </p>
           <p className="text-[12px] text-ink-muted">
             Dibuka {waktu(r.openedAt)}
@@ -145,12 +129,7 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
             </Card>
           ))}
         </section>
-        {r.outbox ? (
-          <p className="rounded-2xl border border-line bg-card p-3 text-[12px] text-ink-muted">
-            {OUTBOX_LABEL[r.outbox.status] ?? r.outbox.status}
-            {r.outbox.sapDocNumber ? ` · ${r.outbox.sapDocNumber}` : ''}
-          </p>
-        ) : null}
+        {confirmation}
         <Link
           href={r.status === 'OPEN' ? `/receiving/${r.publicId}` : '/receiving'}
           className="flex min-h-12 items-center justify-center gap-2 rounded-full bg-accent px-4 text-[14px] font-semibold text-white hover:bg-accent-soft"
@@ -200,18 +179,12 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
                 <ClipboardList className="size-[18px]" strokeWidth={2} aria-hidden />
                 Order Sheet<span className="hidden sm:inline"> {orderNo}</span>
               </Link>
-              <Link
-                href="/sap"
-                className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft"
-              >
-                <Share2 className="size-[18px]" strokeWidth={2.2} aria-hidden />
-                SAP outbox
-              </Link>
             </>
           )
         }
       />
 
+      <div className="mb-5">{confirmation}</div>
       <Reveal>
         <Card>
           <CardHeader
@@ -227,18 +200,6 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
                 >
                   Order Sheet {STATUS_LABEL[r.picklistStatus] ?? r.picklistStatus}
                 </span>
-                {r.status === 'CLOSED' ? (
-                  <span
-                    className={cn(
-                      'inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] font-semibold',
-                      r.outbox ? OUTBOX_TONE[r.outbox.status] : 'border-line text-ink-muted',
-                    )}
-                  >
-                    {r.outbox
-                      ? `${OUTBOX_LABEL[r.outbox.status] ?? r.outbox.status}${r.outbox.sapDocNumber ? ` · ${r.outbox.sapDocNumber}` : ''}`
-                      : 'GR menunggu diproses'}
-                  </span>
-                ) : null}
               </span>
             }
           />
@@ -263,14 +224,6 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
               <CardDivider />
               <InfoRow icon={AlertTriangle} label="Alasan box kurang">
                 {r.note}
-              </InfoRow>
-            </>
-          ) : null}
-          {r.outbox?.status === 'FAILED' && r.outbox.lastError ? (
-            <>
-              <CardDivider />
-              <InfoRow icon={Share2} label="Pesan SAP">
-                <span className="text-ng">{r.outbox.lastError}</span>
               </InfoRow>
             </>
           ) : null}
