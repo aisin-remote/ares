@@ -260,6 +260,13 @@
       "when": 1796606788731,
       "tag": "0036_receipt_confirmation",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "5",
+      "when": 1797309288409,
+      "tag": "0037_stock_snapshot_last_at_utc",
+      "breakpoints": true
     }
   ]
 }

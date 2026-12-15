@@ -45,7 +45,7 @@ import {
 } from '@ares/db';
 import type { PicklistStatus, PicklistType, ReceiptStatus, SupplierOrderStandard, LivePoOverview } from '@ares/contracts';
 import { getEntityDef, type MasterEntity } from '@ares/contracts';
-import { deliveryForCutoff, nextCutoff, suggestManualDelivery, orderSheetDisplayNo, pickPoItem } from '@ares/domain';
+import { deliveryForCutoff, nextCutoff, suggestManualDelivery, orderSheetDisplayNo, pickPoItem, missingBoxes } from '@ares/domain';
 import type { GlobalSearchResult, NavNotification } from './shell-types';
 import { apiFetch } from './api';
 
@@ -1383,7 +1383,6 @@ export async function getReceiptDetail(reference: string, plantId: number | unde
         boxReceived: picklistLines.boxReceived,
         status: picklistLines.status,
         boxScanned: boxScannedExpr(r.id),
-        boxMissing: sql<number>`(select count(*) from TM_KANBAN k where k.PICKLIST_LINE_ID = TT_PICKLIST_L.ID and k.STATUS = 'MISSING')`,
         pcsReceived: sql<number>`(select coalesce(sum(rl.PCS_RECEIVED),0) from TT_RECEIPT_L rl where rl.PICKLIST_LINE_ID = TT_PICKLIST_L.ID and rl.RECEIPT_ID = ${r.id})`,
       })
       .from(picklistLines)
@@ -1415,7 +1414,7 @@ export async function getReceiptDetail(reference: string, plantId: number | unde
     lines: lines.map((l) => ({
       ...l,
       boxScanned: Number(l.boxScanned),
-      boxMissing: Number(l.boxMissing),
+      boxMissing: r.status === 'CLOSED' ? missingBoxes(l) : 0,
       pcsReceived: Number(l.pcsReceived),
     })),
     outbox: outboxRows[0] ?? null,
@@ -1785,7 +1784,8 @@ export async function listStock(opts: {
       partId: stockMutations.partId,
       pcs: sql<number>`sum(${stockMutations.deltaPcs})`,
       mutations: count(),
-      lastAt: sql<Date | null>`max(${stockMutations.occurredAt})`,
+      // mapWith: tanpa ini driver memberi teks UTC yang terbaca sebagai jam lokal (mundur 7 jam).
+      lastAt: sql<Date | null>`max(${stockMutations.occurredAt})`.mapWith(stockMutations.occurredAt),
     })
     .from(stockMutations)
     .where(
@@ -1801,7 +1801,7 @@ export async function listStock(opts: {
       partId: entries.partId,
       pcs: sql<number>`sum(${entries.pcs})`.as('STOCK_PCS'),
       mutations: sql<number>`sum(${entries.mutations})`.as('STOCK_MUTATIONS'),
-      lastAt: sql<Date | null>`max(${entries.lastAt})`.as('STOCK_LAST_AT'),
+      lastAt: sql<Date | null>`max(${entries.lastAt})`.mapWith(stockMutations.occurredAt).as('STOCK_LAST_AT'),
     })
     .from(entries)
     .groupBy(entries.partId)

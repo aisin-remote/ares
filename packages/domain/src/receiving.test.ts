@@ -8,6 +8,7 @@ import {
   dateKey,
   validateKanbanScan,
   closeScanSession,
+  missingBoxes,
   picklistStatusPathOnClose,
   ReasonRequiredError,
   type KanbanForScan,
@@ -378,5 +379,20 @@ describe('receiving tanpa kanban', () => {
     for (const qty of [1.5, -1, 1001, NaN]) {
       expect(() => closeScanSession([line(qty)], 1, 'selisih')).toThrow();
     }
+  });
+});
+
+describe('missingBoxes (6.5.3)', () => {
+  const line = { usesKanban: true, boxOrdered: 3, boxShipped: 3, boxReceived: 2 };
+  it('kurang satu box tetap terhitung walau kartunya sudah pindah ke recovery', () => {
+    expect(missingBoxes(line)).toBe(1);
+    expect(missingBoxes({ ...line, boxReceived: 3 })).toBe(0);
+  });
+  it('memakai jumlah kirim supplier; tanpa konfirmasi memakai jumlah order', () => {
+    expect(missingBoxes({ ...line, boxShipped: 2 })).toBe(0);
+    expect(missingBoxes({ ...line, boxShipped: null })).toBe(1);
+  });
+  it('part tanpa kanban tidak dihitung sebagai box', () => {
+    expect(missingBoxes({ usesKanban: false, boxOrdered: 1000, boxShipped: 1000, boxReceived: 0 })).toBe(0);
   });
 });

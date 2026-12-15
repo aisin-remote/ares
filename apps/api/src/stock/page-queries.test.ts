@@ -1,6 +1,8 @@
+import 'reflect-metadata';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { and, closeDb, eq, getDb, inArray, kanbans, parts, picklistHeaders, picklistLines, plants, receiptHeaders, receiptLines, stockMutations, stockSnapshots, vendorParts, vendors } from '@ares/db';
+import { StockSnapshotService } from './stock-snapshot.service';
 
 vi.mock('../../../web/node_modules/server-only/index.js', () => ({}));
 
@@ -133,8 +135,8 @@ describe('query halaman master, stok, receiving, dan dashboard', () => {
     ]);
     const first = result.data[0]!;
     expect(first).toMatchObject({ qtyPerBox: 10, boxes: 11.5 });
-    const lastAt = first.lastAt instanceof Date ? first.lastAt : new Date(`${String(first.lastAt).replace(' ', 'T')}Z`);
-    expect(lastAt.toISOString()).toBe('2026-10-02T05:00:00.000Z');
+    // Harus Date, bukan teks: teks UTC terbaca sebagai jam lokal di halaman (mundur 7 jam).
+    expect(first.lastAt).toEqual(new Date('2026-10-02T05:00:00Z'));
     expect(result.data[2]?.lastAt).toBeNull();
   });
 
@@ -160,6 +162,13 @@ describe('query halaman master, stok, receiving, dan dashboard', () => {
     const empty = await stock({ plantId: plantIds[2]! });
     expect(empty.data).toEqual([]);
     expect(empty.meta).toMatchObject({ asOf: null, total: 0, pcs: 0, negatif: 0 });
+  });
+
+  it('job snapshot menyimpan jam mutasi terakhir apa adanya', async () => {
+    const service = new StockSnapshotService(db) as unknown as { freeze(plantId: number, dari: string | null, asOf: string): Promise<number> };
+    expect(await service.freeze(plantIds[1]!, null, '2026-10-03')).toBe(1);
+    const [row] = await db.select({ lastAt: stockSnapshots.lastAt }).from(stockSnapshots).where(eq(stockSnapshots.plantId, plantIds[1]!));
+    expect(row?.lastAt).toEqual(new Date('2026-10-02T03:00:00Z'));
   });
 
   it('receiving tetap mengurutkan OPEN dulu, lalu ID terbaru, dengan progres dan pagination yang tepat', async () => {

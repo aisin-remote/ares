@@ -267,7 +267,7 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
           Kembali ke daftar order
         </Link>
         {sudahKirim
-          ? ' · Bila jumlah kirim perlu diubah setelah konfirmasi, hubungi PPIC (6.3.4).'
+          ? ' · Bila jumlah kirim perlu diubah setelah konfirmasi, hubungi PPIC.'
           : ''}
       </p>
     </>

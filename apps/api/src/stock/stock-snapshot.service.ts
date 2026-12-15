@@ -78,13 +78,13 @@ export class StockSnapshotService {
       .orderBy(desc(stockSnapshots.asOf))
       .limit(1);
     const [pertama] = await this.db
-      .select({ at: sql<string | null>`min(${stockMutations.occurredAt})` })
+      .select({ at: sql<Date | null>`min(${stockMutations.occurredAt})`.mapWith(stockMutations.occurredAt) })
       .from(stockMutations)
       .where(eq(stockMutations.plantId, plantId));
 
     const dates = pendingSnapshotDates({
       lastAsOf: terakhir?.asOf ?? null,
-      earliest: pertama?.at ? jakartaDate(new Date(pertama.at)) : null,
+      earliest: pertama?.at ? jakartaDate(pertama.at) : null,
       today,
     });
 
@@ -127,7 +127,7 @@ export class StockSnapshotService {
           partId: stockMutations.partId,
           deltaPcs: sql<number>`sum(${stockMutations.deltaPcs})`,
           mutationCount: count(),
-          lastAt: sql<string>`max(${stockMutations.occurredAt})`,
+          lastAt: sql<Date>`max(${stockMutations.occurredAt})`.mapWith(stockMutations.occurredAt),
         })
         .from(stockMutations)
         .where(
@@ -153,11 +153,10 @@ export class StockSnapshotService {
     }
     for (const row of perubahan) {
       const lama = gabungan.get(row.partId);
-      const lastAt = row.lastAt ? new Date(row.lastAt) : null;
       gabungan.set(row.partId, {
         balancePcs: (lama?.balancePcs ?? 0) + Number(row.deltaPcs),
         mutationCount: (lama?.mutationCount ?? 0) + Number(row.mutationCount),
-        lastAt: lastAt ?? lama?.lastAt ?? null,
+        lastAt: row.lastAt,
       });
     }
     if (gabungan.size === 0) return 0;

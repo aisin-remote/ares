@@ -294,3 +294,19 @@ export function summarizeReceiptSheet(lines: readonly ReceiptSheetLineInput[]) {
     poNumbers: [...new Set(lines.map((line) => line.sapPoNo.trim()).filter(Boolean))],
   };
 }
+
+/**
+ * Box kurang di ringkasan receipt yang sudah ditutup (6.5.3).
+ *
+ * Dihitung dari jumlah, bukan dari kanban berstatus MISSING: kartu yang kurang
+ * langsung dipindah ke Order Sheet recovery, jadi line asal tidak memilikinya lagi.
+ */
+export function missingBoxes(line: {
+  usesKanban: boolean;
+  boxOrdered: number;
+  boxShipped: number | null;
+  boxReceived: number;
+}): number {
+  if (!line.usesKanban) return 0;
+  return Math.max(0, (line.boxShipped ?? line.boxOrdered) - line.boxReceived);
+}
