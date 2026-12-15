@@ -5,6 +5,11 @@
   "description": "ARES - e-Kanban Supplier (order dari konsumsi, Order Sheet & kanban, portal supplier, receiving scan, GR ke SAP)",
   "packageManager": "pnpm@9.15.9",
   "engines": { "node": ">=20.9.0" },
+  "pnpm": {
+    "overrides": {
+      "express>body-parser": "2.4.0"
+    }
+  },
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
