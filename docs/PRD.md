@@ -212,7 +212,7 @@ Prioritas: **M** = wajib di v1, **S** = sebaiknya v1, **L** = setelah v1.
 | F-37 | Tutup sesi: ringkasan cocok/kurang/lebih; kurang wajib alasan; hasil sesuai kebijakan short shipment | M |
 | F-38 | Scan dobel tidak menggandakan data (kunci idempoten per kanban per sesi) | M |
 | F-39 | Sesi yang terputus (perangkat mati) bisa dilanjutkan dari kanban terakhir | S |
-| F-40 | Pembatalan receipt oleh PPIC sebelum GR terkirim; setelah terkirim, buat GR pembalik | S |
+| F-40 | Pembatalan receipt oleh PPIC sebelum GR terkirim; setelah terkirim, buat GR pembalik. Selama SAP belum memberi nomor dokumen GR (status Masuk staging), pembatalan dikunci | S |
 
 ### 5.7 Stok WH
 

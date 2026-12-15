@@ -116,7 +116,7 @@ export class ReceivingController {
     return this.receiving.receiveClaim(Number(picklistId), body, actor);
   }
 
-  /** F-40: PPIC membatalkan receipt; GR yang sudah keluar menghasilkan reversal 102. */
+  /** F-40: PPIC membatalkan receipt sebelum GR terkirim; GR yang sudah POSTED menghasilkan reversal 102. */
   @Post(':id/cancel')
   @RequirePermission('receipt.cancel')
   async cancel(

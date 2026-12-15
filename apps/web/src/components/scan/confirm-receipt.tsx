@@ -35,7 +35,7 @@ export function ConfirmReceipt({ id, confirmedAt, canConfirm, receivedSummary }:
     </div> : <div className="flex flex-wrap items-center justify-between gap-4">
       <div className="min-w-0 flex-1 basis-64"><h2 className="font-bold">Periksa dan konfirmasi penerimaan</h2>
         <p className="mt-1 text-[14px] text-ink-muted">Penerimaan {receivedSummary || '0'} sudah disimpan. Pastikan jumlahnya benar sebelum dikonfirmasi.</p>
-        <p className="mt-1 text-[13px] text-ink-muted">Setelah dikonfirmasi, data penerimaan akan diteruskan ke SAP.</p>
+        <p className="mt-1 text-[13px] text-ink-muted">Setelah dikonfirmasi, data diteruskan ke SAP dan tidak bisa dibatalkan.</p>
       </div>
       {canConfirm ? <button type="button" onClick={confirm} disabled={pending}
         className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft disabled:cursor-wait disabled:opacity-50">

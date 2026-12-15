@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { kanbanStatusAfterReceiptCancel, picklistStatusAfterReceiptCancel } from './receipt-cancel';
+import { kanbanStatusAfterReceiptCancel, picklistStatusAfterReceiptCancel, receiptCancelMode } from './receipt-cancel';
 
 describe('pembatalan receipt (F-40)', () => {
+  it('bebas selama GR belum keluar, terkunci di staging, dan reversal setelah SAP memberi nomor', () => {
+    for (const status of [null, undefined, 'PENDING', 'HELD', 'FAILED', 'SKIPPED']) expect(receiptCancelMode(status)).toBe('FREE');
+    for (const status of ['PROCESSING', 'STAGED']) expect(receiptCancelMode(status)).toBe('LOCKED');
+    expect(receiptCancelMode('POSTED')).toBe('REVERSAL');
+  });
+
   it('mengembalikan picklist ke status sebelum penerimaan', () => {
     expect(picklistStatusAfterReceiptCancel({ shippedAt: null, downloadedAt: null })).toBe('ISSUED');
     expect(picklistStatusAfterReceiptCancel({ shippedAt: null, downloadedAt: new Date() })).toBe('DOWNLOADED');

@@ -131,7 +131,7 @@ export async function confirmReceiptAction(receiptId: string): Promise<{ confirm
   }
 }
 
-/** F-40: batalkan receipt; GR yang sudah keluar akan dibuatkan dokumen pembalik. */
+/** F-40: batalkan receipt sebelum GR terkirim; GR yang sudah POSTED dibuatkan dokumen pembalik. */
 export async function cancelReceiptAction(
   receiptId: string,
   reason: string,

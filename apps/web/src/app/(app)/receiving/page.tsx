@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { orderSheetDisplayNo } from '@ares/domain';
+import { orderSheetDisplayNo, receiptCancelMode } from '@ares/domain';
 import { notFound } from 'next/navigation';
 import { Boxes, CheckCircle2, ScanLine, Truck } from 'lucide-react';
 import { RECEIPT_STATUSES, type ReceiptStatus } from '@ares/contracts';
@@ -196,16 +196,18 @@ export default async function ReceivingPage({
                         </span>
                       </Td>
                       <Td>
-                        {r.status !== 'CANCELLED' &&
-                        (user?.role === 'admin' || user?.role === 'ppic') ? (
+                        {r.status === 'CANCELLED' ||
+                        (user?.role !== 'admin' && user?.role !== 'ppic') ? (
+                          '—'
+                        ) : receiptCancelMode(r.grStatus) === 'LOCKED' ? (
+                          <span className="whitespace-nowrap text-[12px] text-ink-muted">
+                            Sudah dikirim ke SAP
+                          </span>
+                        ) : (
                           <CancelReceipt
                             id={r.publicId}
-                            reversal={Boolean(
-                              r.grStatus && ['PROCESSING', 'STAGED', 'POSTED'].includes(r.grStatus),
-                            )}
+                            reversal={receiptCancelMode(r.grStatus) === 'REVERSAL'}
                           />
-                        ) : (
-                          '—'
                         )}
                       </Td>
                     </Tr>

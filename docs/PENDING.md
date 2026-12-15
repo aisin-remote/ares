@@ -127,6 +127,12 @@ outbox PENDING (GR 101, key RCP-260921-0010) dalam 15 detik.)
       tidak bisa dicetak. Isi QR = nomor receipt; "repeated no." = urutan receipt
       untuk DO yang sama, termasuk yang batal — konfirmasi definisi ini ke PPIC.
       Empat kotak tanda tangan di kanan bawah dibiarkan tanpa label seperti template.
+- [ ] **Receipt yang GR-nya sudah masuk staging tidak bisa dibatalkan (F-40).**
+      Minta tim SAP memastikan: apakah `CHR_FLG_DEL='1'` cukup untuk membatalkan,
+      siapa yang mengisi nomor dan tahun dokumen (`CHR_RPTNO_R3`, `CHR_RPTNO_R3_Y`),
+      dan bagaimana GR yang belum diproses SAP dibatalkan. Setelah jelas: baca
+      nomornya kembali ke outbox (`POSTED`), lalu tulis `GR_REVERSAL` di
+      `MssqlStagingGateway`; kuncinya ada di `receiptCancelMode`.
 - [ ] **Pengiriman GR dan pembacaan hasil SAP belum diimplementasikan.**
       Tim SAP menetapkan `A_DB_STG.dbo.TT_GOODS_MOVEMENT_H/L`, dengan
       `H.CHR_TYPE_TRANS='FGDL'`, `H.CHR_VALIDATE='X'`, dan `L.CHR_UPLOAD='0'`.

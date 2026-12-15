@@ -593,6 +593,28 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
     expect(stillOne).toHaveLength(1);
   });
 
+  it.each(['PROCESSING', 'STAGED'] as const)('GR %s tidak bisa dibatalkan dan tidak ada data yang berubah', async (status) => {
+    const S = await issue([{ vendorPartId: vpB, boxes: 1 }]);
+    const sesi = await receiving.open(picklistCode(S.picklistNo), actor);
+    await receiving.scan(sesi.id, kanbanCode(S.lines[0]!.kanbanIds[0]!), actor);
+    await closeAndConfirm(sesi.id, undefined, actor);
+    await outbox.collect();
+    const gr = and(eq(sapOutbox.sourceTable, 'TT_RECEIPT_H'), eq(sapOutbox.sourceId, sesi.id));
+    await db.update(sapOutbox).set({ status }).where(gr);
+    const snapshot = async () => ({
+      outbox: await db.select({ docType: sapOutbox.docType, status: sapOutbox.status }).from(sapOutbox).where(gr),
+      receipt: await db.select({ status: receiptHeaders.status }).from(receiptHeaders).where(eq(receiptHeaders.id, sesi.id)),
+      order: await db.select({ status: picklistHeaders.status }).from(picklistHeaders).where(eq(picklistHeaders.id, S.id)),
+      kanban: await db.select({ status: kanbans.status }).from(kanbans).where(eq(kanbans.id, S.lines[0]!.kanbanIds[0]!)),
+      mutations: (await db.select({ id: stockMutations.id }).from(stockMutations).where(eq(stockMutations.partId, partB))).length,
+    });
+    const before = await snapshot();
+    expect(before).toMatchObject({ outbox: [{ docType: 'GR', status }], receipt: [{ status: 'CLOSED' }], kanban: [{ status: 'RECEIVED' }] });
+
+    await expect(receiving.cancel(sesi.id, 'Salah scan', actor)).rejects.toThrow('tidak bisa dibatalkan');
+    expect(await snapshot()).toEqual(before);
+  });
+
   it('GR POSTED dibatalkan menjadi reversal 102, stok dibalik, kanban SHIPPED, lalu Fake SAP mempostingnya', async () => {
     const F = await issue([{ vendorPartId: vpB, boxes: 1 }]);
     const sesi = await receiving.open(picklistCode(F.picklistNo), actor);

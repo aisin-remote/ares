@@ -168,6 +168,8 @@ Tidak ada literal movement type `102` pada pemanggilan cancel ini. ARES memiliki
 
 Join cancel hanya memakai PDS dan PO, tidak memasukkan `INT_PDS_PROCSEQ`, lalu memanggil SAP per hasil join detail. Pada beberapa baris/recovery ada risiko pemanggilan berulang atau baris tercampur; ini perlu diperbaiki/ditangani oleh penghubung sebelum dipakai ARES. Jangan menganggap fungsi SAP sudah idempoten tanpa melihat implementasinya.
 
+Sampai kontrak cancel disepakati, ARES mengunci pembatalan receipt yang GR-nya sudah masuk staging (`receiptCancelMode` di `packages/domain`). Tanpa kunci itu GR lama tetap tertinggal dan barang yang diterima ulang menjadi GR kedua.
+
 ## 6. Tabel lain dalam analisis VB MM
 
 | Tabel | Hasil pemeriksaan |

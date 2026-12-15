@@ -43,6 +43,7 @@ import {
   type KanbanForScan,
   type CloseLineInput,
   picklistStatusAfterReceiptCancel,
+  receiptCancelMode,
   kanbanStatusAfterReceiptCancel,
   receiveClaim as receiveClaimLines,
   ClaimError,
@@ -661,9 +662,10 @@ export class ReceivingService {
       const [outbox] = await tx.select().from(sapOutbox)
         .where(and(eq(sapOutbox.sourceTable, 'TT_RECEIPT_H'),
           eq(sapOutbox.sourceId, receiptId), eq(sapOutbox.docType, 'GR'))).for('update');
-      const grSudahTerkirim = outbox
-        ? ['PROCESSING', 'STAGED', 'POSTED'].includes(outbox.status)
-        : false;
+      const mode = receiptCancelMode(outbox?.status);
+      if (mode === 'LOCKED')
+        throw new ConflictException('GR penerimaan ini sudah dikirim ke SAP, jadi tidak bisa dibatalkan.');
+      const grSudahTerkirim = mode === 'REVERSAL';
       if (outbox && !grSudahTerkirim && outbox.status !== 'SKIPPED') {
         await tx.update(sapOutbox).set({ status: 'SKIPPED', lastError: `Receipt dibatalkan: ${reason}`.slice(0, 1000) })
           .where(eq(sapOutbox.id, outbox.id));
@@ -674,7 +676,6 @@ export class ReceivingService {
         const payload = outbox.payload && typeof outbox.payload === 'object'
           ? outbox.payload as Record<string, unknown>
           : {};
-        const reversalReady = outbox.status === 'POSTED' && Boolean(outbox.sapDocNumber);
         reversalOutboxId = (await tx.insert(sapOutbox).values({
           plantId: receipt.plantId,
           sourceTable: 'TT_RECEIPT_H',
@@ -690,8 +691,7 @@ export class ReceivingService {
             reversalOf: outbox.sapDocNumber,
             reason,
           },
-          status: reversalReady ? 'PENDING' : 'HELD',
-          lastError: reversalReady ? null : 'Menunggu nomor dokumen GR asli dari SAP',
+          status: 'PENDING',
           occurredAt: new Date(),
         }).$returningId())[0]!.id;
       }
