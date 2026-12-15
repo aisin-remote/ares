@@ -23,6 +23,7 @@ import type {
 } from '@ares/contracts';
 import { PASSWORD_MAX_AGE_DAYS, passwordExpired } from '@ares/domain';
 import { verifyRecaptcha } from './captcha';
+import { LoginAttemptLimit } from './login-attempt-limit';
 import { InjectDb } from '../db/db.module';
 import { QueueService } from '../queue/queue.service';
 import { JOBS, QUEUES } from '../queue/queue.constants';
@@ -55,6 +56,7 @@ export class AuthService {
     @InjectDb() private readonly db: Database,
     private readonly jwt: JwtService,
     private readonly queue: QueueService,
+    private readonly loginAttempts: LoginAttemptLimit,
   ) {}
 
   async login(input: LoginInput, requestIp?: string): Promise<LoginAttemptResponse> {
@@ -84,6 +86,9 @@ export class AuthService {
       .limit(1);
 
     const user = rows[0];
+    const loginId = input.npk.trim().toLowerCase();
+    const attemptIdentity = user?.id ?? loginId;
+    await this.loginAttempts.enforce(attemptIdentity, 'check');
 
     // Tetap jalankan bcrypt walau user tidak ada, supaya waktu respons tidak
     // membocorkan NPK mana yang terdaftar.
@@ -91,12 +96,25 @@ export class AuthService {
     const passwordOk = await bcrypt.compare(input.password, hash);
 
     if (!user || !user.passwordHash || !passwordOk || !user.isActive) {
+      await this.loginAttempts.enforce(attemptIdentity, 'fail');
       throw new UnauthorizedException({
         statusCode: 401,
         error: 'Unauthorized',
         message: 'NPK/email atau password salah',
       });
     }
+
+    const supplierEmail = user.roleName === 'supplier' ? user.email?.trim().toLowerCase() : null;
+    if (user.roleName === 'supplier' && (!supplierEmail || !user.vendorId || loginId !== supplierEmail)) {
+      await this.loginAttempts.enforce(attemptIdentity, 'fail');
+      throw new UnauthorizedException({
+        statusCode: 401,
+        error: 'Unauthorized',
+        message: 'Supplier harus masuk memakai email yang didaftarkan PPIC atau Admin',
+      });
+    }
+
+    await this.loginAttempts.enforce(attemptIdentity, 'reset');
 
     const rounds = Number(process.env.BCRYPT_ROUNDS ?? 12);
     if (bcrypt.getRounds(user.passwordHash) < rounds) {
@@ -106,16 +124,9 @@ export class AuthService {
         .where(eq(users.id, user.id));
     }
 
-    if (user.roleName === 'supplier') {
-      const email = user.email?.trim().toLowerCase();
-      if (!email || !user.vendorId || input.npk.trim().toLowerCase() !== email) {
-        throw new UnauthorizedException({
-          statusCode: 401,
-          error: 'Unauthorized',
-          message: 'Supplier harus masuk memakai email yang didaftarkan PPIC atau Admin',
-        });
-      }
-
+    if (supplierEmail && user.vendorId) {
+      const email = supplierEmail;
+      const vendorId = user.vendorId;
       if (user.otpEnabled === false) return this.issueLoginToken(user);
 
       const challengeId = randomUUID();
@@ -125,7 +136,7 @@ export class AuthService {
         await tx.delete(authChallenges).where(eq(authChallenges.email, email));
         await tx.insert(authChallenges).values({
           id: challengeId,
-          vendorId: user.vendorId!,
+          vendorId,
           purpose: 'LOGIN_EMAIL_OTP',
           name: user.name,
           email,

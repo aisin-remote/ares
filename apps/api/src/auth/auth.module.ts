@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import type { JwtSignOptions } from '@nestjs/jwt';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
+import { LoginAttemptLimit } from './login-attempt-limit';
 
 @Module({
   imports: [
@@ -27,7 +28,7 @@ import { AuthController } from './auth.controller';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService],
+  providers: [AuthService, LoginAttemptLimit],
   exports: [AuthService],
 })
 export class AuthModule {}

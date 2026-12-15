@@ -21,6 +21,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       const body = exception.getResponse();
+      if (status === HttpStatus.TOO_MANY_REQUESTS && typeof body === 'object' &&
+          'retryAfterSeconds' in body && typeof body.retryAfterSeconds === 'number' &&
+          Number.isInteger(body.retryAfterSeconds) && body.retryAfterSeconds > 0) {
+        res.setHeader('Retry-After', String(body.retryAfterSeconds));
+      }
       res.status(status).json(
         typeof body === 'object'
           ? body

@@ -13,6 +13,7 @@ import {
   vendors,
 } from '@ares/db';
 import { AuthService } from './auth.service';
+import type { LoginAttemptLimit } from './login-attempt-limit';
 vi.mock('./captcha', () => ({ verifyRecaptcha: vi.fn().mockResolvedValue(undefined) }));
 import { verifyRecaptcha } from './captcha';
 import type { QueueService } from '../queue/queue.service';
@@ -49,7 +50,10 @@ const jwt = {
     return mfaPayload;
   },
 };
-const service = new AuthService(db, jwt as never, queue);
+const enforceLoginAttempts = vi.fn().mockResolvedValue(undefined);
+const service = new AuthService(db, jwt as never, queue, {
+  enforce: enforceLoginAttempts,
+} as unknown as LoginAttemptLimit);
 
 let vendorId: number;
 let userId: number;
@@ -118,6 +122,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   queued.length = 0;
+  enforceLoginAttempts.mockClear();
   await db.update(users).set({ otpEnabled: true }).where(eq(users.id, userId));
   await db.delete(authChallenges).where(eq(authChallenges.email, email));
   await db.delete(authChallenges).where(eq(authChallenges.email, peerEmail));
@@ -129,6 +134,7 @@ describe('login supplier dengan OTP email', () => {
     const before = queued.length;
     const result = await service.login({ npk: email, password, ...captchaLogin() });
     expect(result).toMatchObject({ accessToken: 'test-access-token', user: { vendorId } });
+    expect(enforceLoginAttempts.mock.calls).toEqual([[userId, 'check'], [userId, 'reset']]);
     expect(queued.length).toBe(before);
     expect(await db.select().from(authChallenges).where(eq(authChallenges.email, email))).toHaveLength(0);
   });
@@ -153,6 +159,11 @@ describe('login supplier dengan OTP email', () => {
       await db.update(users).set({ isActive: false }).where(eq(users.id, userId));
       await expect(service.login({ npk: email, password, ...captchaLogin() })).rejects.toBeInstanceOf(UnauthorizedException);
       expect(queued.length).toBe(before);
+      expect(enforceLoginAttempts.mock.calls).toEqual([
+        [userId, 'check'], [userId, 'fail'],
+        [userId, 'check'], [userId, 'fail'],
+        [userId, 'check'], [userId, 'fail'],
+      ]);
     } finally {
       await db.update(users).set({ isActive: true }).where(eq(users.id, userId));
     }

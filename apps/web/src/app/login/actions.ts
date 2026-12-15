@@ -20,6 +20,7 @@ export interface LoginState {
   changeToken?: string;
   maxAgeDays?: number;
   error?: string;
+  retryAfterSeconds?: number;
 }
 
 /**
@@ -95,6 +96,14 @@ export async function loginAction(prev: LoginState, formData: FormData): Promise
     });
     next = await consume(res);
   } catch (err) {
+    if (err instanceof ApiRequestError && err.status === 429) {
+      const body = err.body;
+      if (body && typeof body === 'object' && 'retryAfterSeconds' in body &&
+          typeof body.retryAfterSeconds === 'number' && Number.isInteger(body.retryAfterSeconds) &&
+          body.retryAfterSeconds > 0) {
+        return { error: err.message, retryAfterSeconds: body.retryAfterSeconds };
+      }
+    }
     return { error: loginError(err) };
   }
   if (next) return next;

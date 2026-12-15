@@ -24,7 +24,7 @@ export class AuthController {
 
   @Public()
   @Post('login')
-  @LimitRequests({ limit: 5, ipLimit: 30, windowSeconds: 60, identityField: 'npk' })
+  @LimitRequests({ limit: 30, windowSeconds: 60 })
   @UsePipes(new ZodValidationPipe(loginSchema))
   login(@Body() body: LoginInput, @Req() req: Request) {
     return this.auth.login(body, req.ip);

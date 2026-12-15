@@ -30,9 +30,22 @@ export default function LoginPage() {
   }, initial);
   const [showPassword, setShowPassword] = useState(false);
   const [otpCode, setOtpCode] = useState('');
+  const [retrySeconds, setRetrySeconds] = useState(0);
   useEffect(() => {
     if (state.demoOtpCode) setOtpCode(state.demoOtpCode);
   }, [state.demoOtpCode]);
+  useEffect(() => {
+    if (!state.retryAfterSeconds) return;
+
+    const deadline = Date.now() + state.retryAfterSeconds * 1000;
+    setRetrySeconds(state.retryAfterSeconds);
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setRetrySeconds(remaining);
+      if (remaining === 0) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [state]);
 
   return (
     <main className="relative grid min-h-screen place-items-center overflow-hidden p-5">
@@ -194,9 +207,13 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              <ErrorMessage message={state.error} />
+              <ErrorMessage message={state.retryAfterSeconds && !retrySeconds ? undefined : state.error} />
               {!process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY && <p role="alert" className="text-[13px] text-ng">Login belum tersedia karena verifikasi keamanan belum dikonfigurasi. Hubungi Admin ARES.</p>}
-              <SubmitButton pending={pending} label="Masuk" />
+              <SubmitButton
+                pending={pending}
+                disabled={retrySeconds > 0}
+                label={retrySeconds > 0 ? `Coba lagi dalam ${retrySeconds} detik` : 'Masuk'}
+              />
             </form>
             <p className="mt-6 text-center text-[13px] leading-5 text-ink-muted">
               Belum punya akun? Hubungi PIC ARES.
