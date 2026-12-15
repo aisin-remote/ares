@@ -10,7 +10,7 @@ export interface SapOutboundRow {
 }
 
 export function normalizeOutbound(row: SapOutboundRow) {
-  const material = row.material.trim();
+  const material = row.material?.trim() ?? '';
   const fromSloc = row.fromSloc.trim();
   const toSloc = row.toSloc.trim();
   const document = Number(row.document);
@@ -35,21 +35,13 @@ export function normalizeOutbound(row: SapOutboundRow) {
     plant: row.plant.trim(), supplierCode: row.supplierCode.trim(), occurredAt };
 }
 
-@Injectable()
-export class SapOutboundGateway {
-  constructor(private readonly staging: StagingDbService) {}
-
-  async read(after: number, from: string, limit: number): Promise<SapOutboundRow[]> {
-    const pool = await this.staging.connect();
-    const result = await pool.request().input('after', SqlBigInt, after).input('from', VarChar(8), from.replace(/-/g, ''))
-      .input('limit', Int, limit).query<SapOutboundRow>(`
-      SELECT TOP (@limit) H.INT_NUMBER AS document, L.INT_NUMBER_ITEM AS item,
+const COLUMNS = `H.INT_NUMBER AS document, L.INT_NUMBER_ITEM AS item,
         RTRIM(L.CHR_PART_NO) AS material, L.INT_TOTAL_QTY AS quantity, L.CHR_UOM AS uom,
         H.CHR_PLANT AS plant, L.CHR_SLOC_FROM AS fromSloc, L.CHR_SLOC_TO AS toSloc,
         H.CHR_DATE AS date, H.CHR_TIME_ENTRY AS time, H.CHR_TYPE_TRANS AS [transaction],
         H.CHR_MVMT_TYPE AS movement, L.CHR_MVMT_TYPE_L AS lineMovement,
-        V.supplierCode, V.supplierCount
-      FROM dbo.TT_GOODS_MOVEMENT_H H
+        V.supplierCode, V.supplierCount`;
+const SOURCE = `FROM dbo.TT_GOODS_MOVEMENT_H H
       INNER JOIN dbo.TT_GOODS_MOVEMENT_L L ON L.INT_NUMBER = H.INT_NUMBER
       OUTER APPLY (
         SELECT MIN(RTRIM(VP.CHR_SUPPLIER_ID)) AS supplierCode, COUNT(DISTINCT VP.CHR_SUPPLIER_ID) AS supplierCount
@@ -59,10 +51,34 @@ export class SapOutboundGateway {
         WHERE VP.CHR_PART_NO = L.CHR_PART_NO AND ISNULL(RTRIM(V.CHR_DEL_FLAG), '') IN ('', '0')
           AND ISNULL(RTRIM(P.CHR_FLAG_DELETE), '') IN ('', '0')
       ) V
-      WHERE L.INT_NUMBER_ITEM > @after
+      WHERE H.CHR_TYPE_TRANS = 'STRM' AND H.CHR_MVMT_TYPE = '311'
+        AND L.CHR_SLOC_FROM LIKE 'WH__' AND L.CHR_SLOC_TO LIKE 'WP__'`;
+
+@Injectable()
+export class SapOutboundGateway {
+  constructor(private readonly staging: StagingDbService) {}
+
+  async read(after: number, from: string, limit: number): Promise<SapOutboundRow[]> {
+    const pool = await this.staging.connect();
+    const result = await pool.request().input('after', SqlBigInt, after).input('from', VarChar(8), from.replace(/-/g, ''))
+      .input('limit', Int, limit).query<SapOutboundRow>(`
+      SELECT TOP (@limit) ${COLUMNS}
+      ${SOURCE}
+        AND L.INT_NUMBER_ITEM > @after
         AND (H.CHR_DATE >= @from OR H.CHR_DATE_ENTRY >= @from OR L.CHR_DATE_ENTRY >= @from)
-        AND H.CHR_TYPE_TRANS = 'STRM' AND H.CHR_MVMT_TYPE = '311'
-        AND L.CHR_SLOC_FROM LIKE 'WH__' AND L.CHR_SLOC_TO LIKE 'WP__'
+      ORDER BY L.INT_NUMBER_ITEM`);
+    return result.recordset;
+  }
+
+  /** Baca ulang baris tertentu: dipakai mencoba lagi baris yang sebelumnya gagal. */
+  async readItems(items: number[]): Promise<SapOutboundRow[]> {
+    if (!items.length) return [];
+    const request = (await this.staging.connect()).request();
+    items.forEach((item, index) => request.input(`item${index}`, SqlBigInt, item));
+    const result = await request.query<SapOutboundRow>(`
+      SELECT ${COLUMNS}
+      ${SOURCE}
+        AND L.INT_NUMBER_ITEM IN (${items.map((_, index) => `@item${index}`).join(',')})
       ORDER BY L.INT_NUMBER_ITEM`);
     return result.recordset;
   }

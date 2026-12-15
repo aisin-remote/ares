@@ -1,10 +1,12 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import {
+  asc,
   count,
   eq,
   mesCursors,
   mesFailures,
   mesFakeRecords,
+  sql,
   type Database,
 } from '@ares/db';
 import type { FakeProductionResultInput } from '@ares/contracts';
@@ -42,12 +44,23 @@ export class MesSyncService {
     if (this.staging) return this.outbound.sync(limit);
     const [cursorRow] = await this.db.select().from(mesCursors)
       .where(eq(mesCursors.source, SOURCE)).limit(1);
+    // Record gagal tidak menahan cursor; isinya lengkap di TT_MES_FAILURE, jadi dicoba
+    // lagi dari sana, bergilir dari yang paling lama. SOURCE_KEY unik mencegah qty ganda.
+    const pending = await this.db.select().from(mesFailures)
+      .where(sql`${mesFailures.sourceKey} like 'MES:%'`)
+      .orderBy(asc(mesFailures.updatedAt), asc(mesFailures.id)).limit(limit);
     const page = await this.gateway.fetchProductionResults(cursorRow?.cursor ?? null, limit);
+    const items = [
+      ...pending.map((row) => ({
+        id: row.recordId, partNo: row.partNo, qty: row.qty, line: row.line, producedAt: row.occurredAt.toISOString(),
+      })),
+      ...page.items,
+    ];
     let created = 0;
     let duplicates = 0;
     const failures: Array<{ id: string; error: string }> = [];
 
-    for (const item of page.items) {
+    for (const item of items) {
       const outcome = await this.consumption.ingest(item);
       if (outcome.status === 'CREATED') created++;
       else if (outcome.status === 'DUPLICATE') duplicates++;
@@ -62,16 +75,12 @@ export class MesSyncService {
       }
     }
 
-    // Cursor maju hanya bila satu halaman tuntas. Record yang sudah berhasil
-    // aman diputar ulang karena SOURCE_KEY unik.
-    if (failures.length === 0) {
-      await this.db.insert(mesCursors).values({
-        source: SOURCE,
-        cursor: page.nextCursor,
-        syncedAt: new Date(),
-      }).onDuplicateKeyUpdate({ set: { cursor: page.nextCursor, syncedAt: new Date(), updatedAt: new Date() } });
-    }
-    return { fetched: page.items.length, created, duplicates, failures, cursorAdvanced: failures.length === 0 };
+    await this.db.insert(mesCursors).values({
+      source: SOURCE,
+      cursor: page.nextCursor,
+      syncedAt: new Date(),
+    }).onDuplicateKeyUpdate({ set: { cursor: page.nextCursor, syncedAt: new Date(), updatedAt: new Date() } });
+    return { fetched: items.length, created, duplicates, failures };
   }
 
   async addFake(input: FakeProductionResultInput) {

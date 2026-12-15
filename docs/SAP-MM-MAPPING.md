@@ -59,7 +59,7 @@ Pabrik dan kalender cutoff tetap memakai pengaturan operasional supplier di ARES
 Set `STAGING_OUTBOUND_FROM=2026-12-03` untuk mulai dari transaksi trial hari ini.
 Jika tidak diisi, tanggal pertama sync digunakan dan disimpan bersama cursor. Riwayat sebelum tanggal awal tidak dibaca.
 Polling menggunakan interval `MES_SYNC_INTERVAL_SEC` (default 120 detik) dan aktif mengikuti `STAGING_PULL_ENABLED`.
-Cursor dibedakan per host/database. Satu halaman yang gagal tidak memajukan cursor; record sukses aman diputar ulang.
+Cursor dibedakan per host/database. Cursor selalu maju setelah satu halaman diproses. Baris yang gagal disimpan di `TT_MES_FAILURE` dan dicoba lagi tiap putaran, bergilir dari yang paling lama, sehingga satu part tanpa master tidak menahan konsumsi part lain.
 Kunci asal host/database + `INT_NUMBER` + `INT_NUMBER_ITEM` mencegah satu transaksi dihitung dua kali.
 
 Hasil lokal: satu event `TT_CONSUMPTION`, akumulasi `TT_ORDER_QUEUE` berstatus `OPEN`, serta pengurangan stok di SLOC asal pada `TT_STOCK_MUTATION`.

@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import {
   and,
@@ -9,6 +9,7 @@ import {
   eq,
   getDb,
   inArray,
+  mesCursors,
   mesFailures,
   orderQueues,
   queueAdjustments,
@@ -24,6 +25,10 @@ import {
 } from '@ares/db';
 import { ConsumptionService } from './consumption.service';
 import { QueueControlService } from './queue-control.service';
+import { MesSyncService } from './mes-sync.service';
+import type { MesGateway } from './mes.gateway';
+import type { QueueService } from '../queue/queue.service';
+import type { StagingOutboundService } from './staging-outbound.service';
 
 const db = getDb();
 const service = new ConsumptionService(db);
@@ -276,5 +281,35 @@ describe('ConsumptionService.ingest (F-10–F-12)', () => {
     expect(adjusted.pcs).toBe(950);
     const [saved] = await db.select().from(orderQueues).where(eq(orderQueues.id, added.id));
     expect(saved?.pcs).toBe(950);
+  });
+
+  it('jalur MES: record gagal tidak menahan record berikutnya dan dicoba ulang dari catatan gagalnya', async () => {
+    const [before] = await db.select().from(mesCursors).where(eq(mesCursors.source, 'production-results'));
+    const partNo = `BELUM-ADA-${stamp}`;
+    const item = { qty: 1, line: 'L-UJI', producedAt: '2026-10-05T03:00:00.000Z' };
+    const pages = [
+      { items: [{ ...item, id: `GAGAL-${stamp}`, partNo }], nextCursor: 'A' },
+      { items: [{ ...item, id: `SEHAT-${stamp}`, partNo: `PARENT-${stamp}` }], nextCursor: 'B' },
+      { items: [], nextCursor: 'B' },
+    ];
+    const asked: Array<string | null> = [];
+    const gateway = { mode: 'http', fetchProductionResults: async (cursor: string | null) => {
+      asked.push(cursor); return pages.shift()!;
+    } } as MesGateway;
+    vi.stubEnv('MES_GATEWAY', 'http');
+    const mes = new MesSyncService(db, gateway, service, {} as QueueService, {} as StagingOutboundService);
+    try {
+      expect(await mes.sync()).toMatchObject({ created: 0, failures: [{ id: `GAGAL-${stamp}` }] });
+      expect(await mes.sync()).toMatchObject({ created: 1, failures: [{ id: `GAGAL-${stamp}` }] });
+      expect(asked[1]).toBe('A');
+      await db.update(parts).set({ partNo }).where(eq(parts.id, parentId));
+      expect(await mes.sync()).toMatchObject({ created: 1, failures: [] });
+      expect(await db.select().from(mesFailures).where(eq(mesFailures.partNo, partNo))).toHaveLength(0);
+    } finally {
+      vi.unstubAllEnvs();
+      await db.delete(mesFailures).where(eq(mesFailures.partNo, partNo));
+      await db.delete(mesCursors).where(eq(mesCursors.source, 'production-results'));
+      if (before) await db.insert(mesCursors).values(before);
+    }
   });
 });

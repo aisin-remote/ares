@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { and, auditLogs, closeDb, consumptions, eq, getDb, inArray, mesCursors, mesFailures,
-  orderQueues, parts, plants, queueAdjustments, stockMutations, users, vendorCutoffs, vendorParts, vendors } from '@ares/db';
+  orderQueues, parts, plants, queueAdjustments, sql, stockMutations, users, vendorCutoffs, vendorParts, vendors } from '@ares/db';
 import { SapOutboundGateway, normalizeOutbound, type SapOutboundRow } from '../sap/sap-outbound.gateway';
 import type { StagingDbService } from '../sap/staging-db.service';
 import type { StagingMasterService } from '../sap/staging-master.service';
@@ -32,6 +32,15 @@ describe('kontrak outbound staging', () => {
     expect(sql).toContain("H.CHR_TYPE_TRANS = 'STRM'");
     expect(sql).toContain("L.CHR_SLOC_FROM LIKE 'WH__'");
     expect(sql).not.toMatch(/CHR_STATUS|CHR_UPLOAD|CHR_MATDOC|UPDATE|INSERT|DELETE FROM/i);
+
+    for (const key of Object.keys(params)) delete params[key];
+    expect(await gateway.readItems([101, 137])).toEqual([row]);
+    expect(params).toEqual({ item0: 101, item1: 137 });
+    expect(sql).toContain('L.INT_NUMBER_ITEM IN (@item0,@item1)');
+    expect(sql).toContain("H.CHR_TYPE_TRANS = 'STRM'");
+    sql = '';
+    expect(await gateway.readItems([])).toEqual([]);
+    expect(sql).toBe('');
   });
   it.each([
     { transaction: 'FGDL' }, { movement: '601' }, { lineMovement: '101' }, { fromSloc: 'FG70' }, { toSloc: 'WH70' },
@@ -44,10 +53,11 @@ const db = getDb();
 let vendorId: number, partId: number, pairId: number, actor: { userId: number; plantId: number };
 const prepare = vi.fn();
 const read = vi.fn();
-const service = new StagingOutboundService(db, { read } as unknown as SapOutboundGateway,
+const readItems = vi.fn();
+const service = new StagingOutboundService(db, { read, readItems } as unknown as SapOutboundGateway,
   { prepareOutboundReferences: prepare } as unknown as StagingMasterService);
 let source: string;
-const rows = [{ ...row, item: 100 }, { ...row, item: 101, quantity: 25, uom: 'WRONG' }];
+const rows: SapOutboundRow[] = [{ ...row, item: 100 }, { ...row, item: 101, quantity: 25, uom: 'WRONG' }];
 
 beforeAll(async () => {
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(process.env.DATABASE_URL!).hostname)) throw new Error('Fixture hanya untuk DB lokal.');
@@ -62,7 +72,9 @@ beforeAll(async () => {
   pairId = (await db.insert(vendorParts).values({ vendorId, partId, source: 'SAP', qtyPerBox: 50, backNo: 'OUT' }).$returningId())[0]!.id;
   await db.insert(vendorCutoffs).values({ vendorId, workdays: '1,2,3,4,5', leadDays: 0, arrivalTime: '16:00:00' });
   prepare.mockResolvedValue(pairId);
-  read.mockImplementation(async (after: number) => structuredClone(rows.filter(r => r.item > after)));
+  read.mockImplementation(async (after: number, _from: string, limit: number) =>
+    structuredClone(rows.filter(r => Number(r.item) > after).slice(0, limit)));
+  readItems.mockImplementation(async (items: number[]) => structuredClone(rows.filter(r => items.includes(Number(r.item)))));
 });
 
 afterAll(async () => {
@@ -73,7 +85,7 @@ afterAll(async () => {
   if (queues.length) await db.delete(queueAdjustments).where(inArray(queueAdjustments.queueId, queues.map(r => r.id)));
   await db.delete(consumptions).where(eq(consumptions.componentPartId, partId));
   await db.delete(orderQueues).where(eq(orderQueues.vendorPartId, pairId));
-  await db.delete(mesFailures).where(and(eq(mesFailures.partNo, material)));
+  await db.delete(mesFailures).where(sql`${mesFailures.sourceKey} like ${`${source}:%`}`);
   await db.delete(mesCursors).where(eq(mesCursors.source, source));
   await db.delete(vendorParts).where(eq(vendorParts.id, pairId));
   await db.delete(vendors).where(eq(vendors.id, vendorId));
@@ -82,12 +94,12 @@ afterAll(async () => {
 });
 
 describe('antrean dari outbound material staging', () => {
-  it('50 PC membentuk satu antrean tanpa BOM; kegagalan menahan cursor dan retry tidak menggandakan qty', async () => {
-    expect(await service.sync()).toMatchObject({ fetched: 2, created: 1, duplicates: 0, cursorAdvanced: false, failures: [{ id: '135/101' }] });
+  it('50 PC membentuk satu antrean tanpa BOM; baris gagal dicoba ulang setelah master benar tanpa menggandakan qty', async () => {
+    expect(await service.sync()).toMatchObject({ fetched: 2, created: 1, duplicates: 0, failures: [{ id: '135/101' }] });
+    expect(await service.status()).toMatchObject({ failures: 1, cursor: '101' });
     expect((await db.select().from(orderQueues).where(eq(orderQueues.vendorPartId, pairId)))[0]!.pcs).toBe(50);
-    expect((await service.status()).failures).toBe(1);
     rows[1]!.uom = 'PCS';
-    expect(await service.sync()).toMatchObject({ created: 1, duplicates: 1, failures: [], cursorAdvanced: true });
+    expect(await service.sync()).toMatchObject({ fetched: 1, created: 1, duplicates: 0, failures: [] });
     expect(await service.status()).toMatchObject({ failures: 0, processed: 2, cursor: '101' });
     expect(await service.sync()).toMatchObject({ fetched: 0, created: 0 });
     expect((await db.select().from(orderQueues).where(eq(orderQueues.vendorPartId, pairId)))[0]).toMatchObject({ pcs: 75, cutoffAt: new Date('2026-12-02T17:00:00Z') });
@@ -118,5 +130,37 @@ describe('antrean dari outbound material staging', () => {
     await expect(mes.addFake({ id: 'fake', partNo: material, qty: 1, line: 'X', producedAt: new Date().toISOString() })).rejects.toThrow('Input uji');
     vi.stubEnv('STAGING_PULL_ENABLED', 'false');
     await expect(service.sync()).rejects.toThrow('dinonaktifkan');
+    vi.stubEnv('STAGING_PULL_ENABLED', 'true');
+  });
+  it('baris gagal tidak menahan baris sehat di belakangnya, termasuk yang datanya rusak', async () => {
+    rows.push(
+      { ...row, item: 201, supplierCode: null, supplierCount: 0 },
+      { ...row, item: 202, material: null as unknown as string },
+      { ...row, item: 203, date: '99991231' },
+      { ...row, item: 204, quantity: 7 },
+    );
+    for (let i = 0; i < 4; i++) await service.sync(1);
+    expect(await service.status()).toMatchObject({ failures: 3, cursor: '204' });
+    const [healthy] = await db.select().from(consumptions).where(eq(consumptions.sourceKey, `${source}:135:204`));
+    expect(healthy?.qty).toBe(7);
+  });
+  it('baris gagal dicoba bergilir dari yang paling lama, sehingga antrean gagal yang panjang tetap kebagian', async () => {
+    const failed = () => db.select({ key: mesFailures.sourceKey, error: mesFailures.error }).from(mesFailures)
+      .where(sql`${mesFailures.sourceKey} like ${`${source}:%`}`);
+    for (const [index, item] of [201, 202, 203].entries())
+      await db.update(mesFailures).set({ updatedAt: new Date(Date.UTC(2026, 0, 1, index)) }).where(eq(mesFailures.sourceKey, `${source}:135:${item}`));
+    readItems.mockClear();
+    for (let i = 0; i < 3; i++) await service.sync(1);
+    expect(readItems.mock.calls.map(call => call[0])).toEqual([[201], [202], [203]]);
+
+    // Master supplier dilengkapi: baris 201 masuk sekali, sisanya tetap tercatat gagal.
+    Object.assign(rows.find(r => r.item === 201)!, { supplierCode: row.supplierCode, supplierCount: 1 });
+    expect(await service.sync()).toMatchObject({ fetched: 3, created: 1 });
+    expect((await failed()).map(f => f.key).sort()).toEqual([`${source}:135:202`, `${source}:135:203`]);
+
+    // Baris yang hilang dari staging tetap terlihat; konsumsinya belum tercatat.
+    rows.splice(rows.findIndex(r => r.item === 202), 1);
+    await service.sync();
+    expect((await failed()).find(f => f.key.endsWith(':202'))?.error).toContain('tidak ada lagi di staging');
   });
 });

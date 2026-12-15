@@ -1508,7 +1508,7 @@ export async function listConsumptionFailures(opts: {
           : undefined,
       ),
     )
-    .orderBy(desc(mesFailures.updatedAt))
+    .orderBy(desc(mesFailures.id))
     .limit(200);
 }
 

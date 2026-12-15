@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { and, count, consumptions, eq, holidays, mesCursors, mesFailures, orderQueues,
+import { and, asc, count, consumptions, eq, holidays, inArray, mesCursors, mesFailures, orderQueues,
   parts, sql, stockMutations, vendorCutoffs, vendorParts, vendors, type Database } from '@ares/db';
 import { assignCutoff, samePoUnit } from '@ares/domain';
 import { InjectDb } from '../db/db.module';
@@ -29,6 +29,11 @@ export class StagingOutboundService {
       failures: Number(failures?.n ?? 0), processed: Number(processed?.n ?? 0) };
   }
 
+  /**
+   * Cursor selalu maju setelah satu halaman diproses. Baris yang gagal sudah tersimpan di
+   * TT_MES_FAILURE dan dicoba lagi tiap putaran, bergilir dari yang paling lama, jadi satu
+   * part tanpa master tidak menahan konsumsi part lain. SOURCE_KEY unik mencegah qty ganda.
+   */
   async sync(limit = 100) {
     if (!readStagingConfig().STAGING_PULL_ENABLED) throw new ConflictException('Penarikan outbound staging dinonaktifkan.');
     const from = process.env.STAGING_OUTBOUND_FROM || new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
@@ -38,7 +43,13 @@ export class StagingOutboundService {
     const cursor = JSON.parse(saved!.cursor!) as { from: string; after: number };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(cursor.from) || !Number.isSafeInteger(cursor.after) || cursor.after < 0)
       throw new Error('Cursor outbound staging tidak valid.');
-    const rows = await this.gateway.read(cursor.after, cursor.from, Math.min(Math.max(limit, 1), 500));
+    const size = Math.min(Math.max(limit, 1), 500);
+    const pending = await this.db.select({ key: mesFailures.sourceKey, recordId: mesFailures.recordId }).from(mesFailures)
+      .where(sql`${mesFailures.sourceKey} like ${`${this.source}:%`}`)
+      .orderBy(asc(mesFailures.updatedAt), asc(mesFailures.id)).limit(size);
+    const retried = await this.gateway.readItems(pending.map(row => Number(row.recordId.split('/')[1])));
+    const page = await this.gateway.read(cursor.after, cursor.from, size);
+    const rows = [...retried, ...page];
     let created = 0;
     let duplicates = 0;
     const failures: Array<{ id: string; error: string }> = [];
@@ -52,18 +63,25 @@ export class StagingOutboundService {
         const message = error instanceof Error ? error.message : 'Outbound staging gagal diproses.';
         failures.push({ id: `${row.document}/${row.item}`, error: message });
         const date = /^\d{8}$/.test(row.date?.trim() ?? '') ? `${row.date.trim().slice(0, 4)}-${row.date.trim().slice(4, 6)}-${row.date.trim().slice(6, 8)}T00:00:00+07:00` : '';
-        const occurredAt = new Date(date);
+        const time = new Date(date).getTime();
+        // Di luar rentang TIMESTAMP MySQL (mis. 99991231) catatan gagalnya sendiri ikut ditolak.
+        const occurredAt = time > 0 && time < 2 ** 31 * 1000 ? new Date(time) : new Date();
         await this.db.insert(mesFailures).values({ sourceKey: key, recordId: `${row.document}/${row.item}`,
-          partNo: row.material.trim().slice(0, 64), qty: Number.isSafeInteger(row.quantity) && row.quantity <= 2_147_483_647 ? row.quantity : 0,
+          partNo: (row.material ?? '').trim().slice(0, 64), qty: Number.isSafeInteger(row.quantity) && row.quantity <= 2_147_483_647 ? row.quantity : 0,
           line: `${row.fromSloc?.trim()}>${row.toSloc?.trim()}`.slice(0, 32),
-          occurredAt: Number.isFinite(occurredAt.getTime()) ? occurredAt : new Date(), error: message.slice(0, 1000) })
+          occurredAt, error: message.slice(0, 1000) })
           .onDuplicateKeyUpdate({ set: { error: message.slice(0, 1000), updatedAt: new Date() } });
       }
     }
-    if (!failures.length) await this.db.update(mesCursors).set({
-      cursor: JSON.stringify({ from: cursor.from, after: Number(rows.at(-1)?.item ?? cursor.after) }), syncedAt: new Date(), updatedAt: new Date(),
+    const found = new Set(retried.map(row => `${this.source}:${row.document}:${row.item}`));
+    const missing = pending.filter(row => !found.has(row.key)).map(row => row.key);
+    if (missing.length) await this.db.update(mesFailures).set({
+      error: 'Baris ini tidak ada lagi di staging SAP. Konsumsinya belum tercatat di ARES.', updatedAt: new Date(),
+    }).where(inArray(mesFailures.sourceKey, missing));
+    await this.db.update(mesCursors).set({
+      cursor: JSON.stringify({ from: cursor.from, after: Number(page.at(-1)?.item ?? cursor.after) }), syncedAt: new Date(), updatedAt: new Date(),
     }).where(eq(mesCursors.source, this.source));
-    return { fetched: rows.length, created, duplicates, failures, cursorAdvanced: !failures.length };
+    return { fetched: rows.length, created, duplicates, failures };
   }
 
   async ingest(raw: SapOutboundRow, key = `${this.source}:${raw.document}:${raw.item}`) {
