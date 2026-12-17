@@ -434,6 +434,46 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
     );
   });
 
+  it('order asal selesai lewat recovery, dan kembali sebagian bila penerimaan recovery dibatalkan', async () => {
+    const order = await issue([{ vendorPartId: vpA, boxes: 3 }]);
+    const cards = order.lines[0]!.kanbanIds;
+    const statusOf = async () => Object.fromEntries((await db
+      .select({ revision: picklistHeaders.revision, status: picklistHeaders.status }).from(picklistHeaders)
+      .where(eq(picklistHeaders.picklistNo, order.picklistNo))).map((row) => [row.revision, row.status]));
+    const receive = async (revision: number, ids: string[], reason?: string) => {
+      const session = await receiving.open(formatScanCode({ kind: 'DELIVERY', no: order.picklistNo, revision }), actor);
+      for (const id of ids) await receiving.scan(session.id, kanbanCode(id), actor);
+      return receiving.close(session.id, reason, actor);
+    };
+    const ship = async (id: number) => {
+      const detail = await picklists.get(id, null);
+      await picklists.markDownloaded(id, vendorId, actor.plantId);
+      await picklists.confirmShipment(id,
+        { lines: detail.lines.map((l) => ({ picklistLineId: l.id, boxShipped: l.boxOrdered })) },
+        { vendorId, userId: actor.userId, plantId: actor.plantId });
+    };
+
+    const first = await receive(0, [cards[0]!], 'Dua box belum datang');
+    expect(await statusOf()).toEqual({ 0: 'PARTIAL', 1: 'ISSUED' });
+    await ship(first.recovery!.id);
+    const second = await receive(1, [cards[1]!], 'Satu box masih kurang');
+    expect(await statusOf()).toEqual({ 0: 'PARTIAL', 1: 'PARTIAL', 2: 'ISSUED' });
+    await ship(second.recovery!.id);
+    expect(await statusOf()).toEqual({ 0: 'PARTIAL', 1: 'PARTIAL', 2: 'SHIPPED' });
+    const last = await receive(2, [cards[2]!]);
+    expect(await statusOf()).toEqual({ 0: 'RECOVERED', 1: 'RECOVERED', 2: 'COMPLETE' });
+    await expect(receive(0, [])).rejects.toThrow('tidak bisa diterima');
+
+    await receiving.cancel(last.id, 'Salah scan', actor);
+    expect(await statusOf()).toEqual({ 0: 'PARTIAL', 1: 'PARTIAL', 2: 'SHIPPED' });
+    await receive(2, [cards[2]!]);
+    expect(await statusOf()).toEqual({ 0: 'RECOVERED', 1: 'RECOVERED', 2: 'COMPLETE' });
+    const audit = await db.select({ action: auditLogs.action }).from(auditLogs)
+      .where(and(eq(auditLogs.entity, 'TT_PICKLIST_H'), eq(auditLogs.entityId, String(order.id)),
+        inArray(auditLogs.action, ['RECOVERED', 'RECOVERY_REOPENED']))).orderBy(asc(auditLogs.id));
+    expect(audit.map((row) => row.action)).toEqual(['RECOVERED', 'RECOVERY_REOPENED', 'RECOVERED']);
+  });
+
   it('barang rusak setelah diterima → order claim, stok turun lalu naik, tanpa GR', async () => {
     // Order asal diterima penuh dulu; claim baru boleh dibuat setelah itu.
     const asal = await issue([{ vendorPartId: vpA, boxes: 2 }]);

@@ -26,6 +26,11 @@ const SESI_LABEL: Record<ReceiptStatus, string> = {
   CANCELLED: 'Dibatalkan',
 };
 
+/** Filter daftar: status sesi ditambah receipt tertutup yang menunggu konfirmasi. */
+const FILTERS = [...RECEIPT_STATUSES, 'UNCONFIRMED'] as const;
+type ReceiptFilter = (typeof FILTERS)[number];
+const BELUM_DIKONFIRMASI = 'Belum dikonfirmasi';
+
 const SESI_TONE: Record<ReceiptStatus, string> = {
   OPEN: 'border-live/40 bg-live/10 text-live',
   CLOSED: 'border-ok/40 bg-ok/10 text-ok',
@@ -44,17 +49,17 @@ export default async function ReceivingPage({
 
   const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
   const status = sp.status ?? 'ALL';
-  const saring = (RECEIPT_STATUSES as readonly string[]).includes(status)
-    ? (status as ReceiptStatus)
+  const filter = (FILTERS as readonly string[]).includes(status)
+    ? (status as ReceiptFilter)
     : undefined;
 
   const [hitungan, { data, meta }] = await Promise.all([
     getReceiptCounts(plantId),
-    listReceipts({ page, perPage: PER_PAGE, plantId: plantId, status: saring }),
+    listReceipts({ page, perPage: PER_PAGE, plantId: plantId, status: filter }),
   ]);
 
   const tautanHalaman = (p: number) =>
-    `/receiving?status=${saring ?? 'ALL'}&page=${p}`;
+    `/receiving?status=${filter ?? 'ALL'}&page=${p}`;
 
   return (
     <>
@@ -112,25 +117,23 @@ export default async function ReceivingPage({
               icon={Truck}
               title="Sesi scan"
               subtitle={`${meta.total} sesi`}
-              actions={
-                <div className="flex flex-wrap gap-1.5">
-                  {['ALL', ...RECEIPT_STATUSES].map((s) => (
-                    <Link
-                      key={s}
-                      href={`/receiving?status=${s}`}
-                      className={cn(
-                        'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
-                        status === s
-                          ? 'border-ink bg-surface text-ink'
-                          : 'border-line text-ink-muted hover:border-ink hover:text-ink',
-                      )}
-                    >
-                      {s === 'ALL' ? 'Semua' : SESI_LABEL[s as ReceiptStatus]}
-                    </Link>
-                  ))}
-                </div>
-              }
             />
+            <div className="flex flex-wrap gap-1.5 px-6 pb-5">
+              {(['ALL', ...FILTERS] as const).map((s) => (
+                <Link
+                  key={s}
+                  href={`/receiving?status=${s}`}
+                  className={cn(
+                    'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
+                    status === s
+                      ? 'border-ink bg-surface text-ink'
+                      : 'border-line text-ink-muted hover:border-ink hover:text-ink',
+                  )}
+                >
+                  {s === 'ALL' ? 'Semua' : s === 'UNCONFIRMED' ? BELUM_DIKONFIRMASI : SESI_LABEL[s]}
+                </Link>
+              ))}
+            </div>
             <Table>
               <thead>
                 <tr>
@@ -147,7 +150,7 @@ export default async function ReceivingPage({
               <tbody>
                 {data.length === 0 ? (
                   <EmptyState colSpan={8}>
-                    Belum ada sesi scan pada saringan ini. Scan barcode Delivery Sheet di atas untuk
+                    Belum ada sesi scan pada filter ini. Scan barcode Delivery Sheet di atas untuk
                     membuka sesi pertama.
                   </EmptyState>
                 ) : (
@@ -179,10 +182,10 @@ export default async function ReceivingPage({
                         <span
                           className={cn(
                             'inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] font-semibold',
-                            SESI_TONE[r.status],
+                            r.unconfirmed ? 'border-warn/40 bg-warn/10 text-warn' : SESI_TONE[r.status],
                           )}
                         >
-                          {SESI_LABEL[r.status]}
+                          {r.unconfirmed ? BELUM_DIKONFIRMASI : SESI_LABEL[r.status]}
                         </span>
                       </Td>
                       <Td>

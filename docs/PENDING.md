@@ -28,7 +28,7 @@ Terakhir diperbarui: 2026-10-18 (akun supplier internal dengan OTP email).
       `/stock` → klik part → sesuaikan dengan alasan → baris ADJUST muncul di
       buku mutasi, lalu jalankan `POST /stock/snapshot` dan pastikan saldo di
       `/stock` tidak berubah.
-      (2026-09-26: daftar `/stock` sendiri sudah dilihat — saldo, saringan
+      (2026-09-26: daftar `/stock` sendiri sudah dilihat — saldo, filter
       supplier, pencarian part, dan buku mutasi `/stock/1` benar.)
 
 - [ ] **Job snapshot stok belum diuji pada volume sungguhan.** `snapshot-stock`
@@ -105,9 +105,6 @@ outbox PENDING (GR 101, key RCP-260921-0010) dalam 15 detik.)
 - [ ] **Tanggal kirim revisi = tanggal asal + 1 hari kalender** (bukan hari kerja
       berikutnya, 6.2). Ikut diperbaiki bersama kalender cutoff fase 2; sampai
       itu PPIC mengecek tanggal revisi yang jatuh di akhir pekan/libur.
-- [ ] **Order Sheet PARTIAL tidak bisa dibuka sesi baru** sampai revisi (F-25, fase 2) ada.
-      Kanban MISSING dari sesi pertama baru bisa diterima lewat Order Sheet recovery;
-      recovery setelah receipt PARTIAL belum dibuat otomatis.
 - [ ] **Barang tanpa konfirmasi supplier tidak bisa diterima lagi** (2026-11-02).
       Sesi scan hanya dibuka dengan Delivery Sheet (`ARES:D:<DO#>`) yang terbit
       setelah konfirmasi kirim, jadi Order Sheet ISSUED/DOWNLOADED ditolak di gudang.

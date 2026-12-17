@@ -31,6 +31,7 @@ import {
   picklistHeaders,
   picklistLines,
   receiptHeaders,
+  receiptLines,
   kanbans,
   kanbanEvents,
   stockMutations,
@@ -49,6 +50,7 @@ import {
   pickRecoveryPoItem,
   checkPoOpenQty,
   assertTransition,
+  settleRecoveredOrders,
   confirmShipment,
   overrideShippedBoxes,
   InvalidTransitionError,
@@ -1008,7 +1010,7 @@ export class PicklistService {
       } catch (e) {
         if (e instanceof InvalidTransitionError) {
           throw new ConflictException(
-            ['SHIPPED', 'PARTIAL', 'COMPLETE'].includes(pl.status)
+            ['SHIPPED', 'PARTIAL', 'COMPLETE', 'RECOVERED'].includes(pl.status)
               ? 'Pengiriman sudah dikonfirmasi; perubahan lewat PPIC (6.3.4)'
               : e.message,
           );
@@ -1336,7 +1338,7 @@ export class PicklistService {
       if (source.type === 'CLAIM') {
         throw new ConflictException('Order claim tidak bisa diklaim lagi');
       }
-      if (!['PARTIAL', 'COMPLETE'].includes(source.status)) {
+      if (!['PARTIAL', 'COMPLETE', 'RECOVERED'].includes(source.status)) {
         throw new ConflictException('Claim hanya untuk order yang barangnya sudah diterima');
       }
 
@@ -1590,6 +1592,48 @@ export class PicklistService {
     return { id, publicId, revision, lineCount: items.length };
   }
 
+  /**
+   * §3: sesuaikan order asal setelah penerimaan salah satu revisinya ditutup
+   * atau dibatalkan. Dibaca dengan kunci supaya dua recovery yang ditutup
+   * bersamaan saling melihat hasilnya, bukan snapshot lama transaksinya.
+   */
+  async settleRecovered(tx: Transaction, picklistNo: string, actorUserId: number): Promise<void> {
+    const orders = await tx
+      .select({ id: picklistHeaders.id, revision: picklistHeaders.revision, status: picklistHeaders.status })
+      .from(picklistHeaders)
+      .where(eq(picklistHeaders.picklistNo, picklistNo))
+      .orderBy(asc(picklistHeaders.revision))
+      .for('update');
+    if (orders.length < 2) return;
+    const rows = await tx
+      .select({
+        picklistId: picklistLines.picklistId,
+        vendorPartId: picklistLines.vendorPartId,
+        orderedPcs: picklistLines.pcs,
+        receivedPcs: receiptLines.pcsReceived,
+        receiptStatus: receiptHeaders.status,
+      })
+      .from(picklistLines)
+      .leftJoin(receiptLines, eq(receiptLines.picklistLineId, picklistLines.id))
+      .leftJoin(receiptHeaders, eq(receiptHeaders.id, receiptLines.receiptId))
+      .where(inArray(picklistLines.picklistId, orders.map((order) => order.id)))
+      .for('share');
+    const changes = settleRecoveredOrders(orders.map((order) => ({
+      ...order,
+      lines: rows.filter((row) => row.picklistId === order.id).map((row) => ({
+        vendorPartId: row.vendorPartId,
+        orderedPcs: row.orderedPcs,
+        receivedPcs: row.receiptStatus === 'CLOSED' ? (row.receivedPcs ?? 0) : 0,
+      })),
+    })));
+    for (const change of changes) {
+      await tx.update(picklistHeaders).set({ status: change.to }).where(eq(picklistHeaders.id, change.id));
+      await writeAudit(tx, 'TT_PICKLIST_H', change.id,
+        change.to === 'RECOVERED' ? 'RECOVERED' : 'RECOVERY_REOPENED', actorUserId,
+        { status: change.from }, { status: change.to });
+    }
+  }
+
   /** PO dikunci dan kapasitas diperiksa sebelum recovery diterbitkan, dalam transaksi asal. */
   private async resolveRecoveryPos(tx: Transaction, vendorId: number, deliveryDate: string,
     lines: Array<{ id: number; vendorPartId: number; qtyPerBox: number; boxes: number; sapPoNo: string; sapPoItem: string }>,
@@ -1676,7 +1720,7 @@ export class PicklistService {
 
   async list(q: PicklistListQuery, scope: VendorScope, plantId?: number) {
     // Scope dari token menang atas apa pun yang dikirim klien: bagi akun
-    // supplier, saringan vendor di query string hanya boleh mempersempit
+    // supplier, filter vendor di query string hanya boleh mempersempit
     // pilihannya sendiri, tidak pernah melebarkannya.
     const vendorId = scope ?? q.vendorId;
     const where = and(

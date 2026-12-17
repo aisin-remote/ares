@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { HttpException } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
@@ -66,5 +68,25 @@ describe('pagar keamanan', () => {
     });
     expect(env.NODE_ENV).toBe('production');
     expect(env.WEB_ORIGIN).toBe('https://ares.example.com');
+  });
+
+  // Layout dirender paralel dengan halaman, jadi redirect di layout tidak menahan data halaman.
+  it('setiap halaman internal memeriksa izin sendiri dan menahan akun supplier', () => {
+    const root = resolve(__dirname, '../../../..');
+    const seed = readFileSync(join(root, 'packages/db/src/seed.ts'), 'utf8');
+    const supplierActions = [...seed.matchAll(/roleId\('supplier'\), action: '([^']+)'/g)].map((m) => m[1]!);
+    expect(supplierActions).toContain('picklist.read');
+    const leaks = ['(app)', '(station)'].flatMap((group) => {
+      const dir = join(root, 'apps/web/src/app', group);
+      return readdirSync(dir, { recursive: true, encoding: 'utf8' })
+        .filter((file) => file.endsWith('page.tsx'))
+        .filter((file) => {
+          const source = readFileSync(join(dir, file), 'utf8');
+          if (!source.includes('requirePermission(')) return true;
+          return supplierActions.some((action) => source.includes(`requirePermission('${action}')`))
+            && !source.includes('vendorId');
+        });
+    });
+    expect(leaks).toEqual([]);
   });
 });

@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic';
 const PER_PAGE = 25;
 
 /** Order yang sudah tidak ditunggu lagi. PARTIAL sengaja tidak di sini — sisanya masih dinanti. */
-const SELESAI = ['COMPLETE', 'CANCELLED'] as const;
+const SELESAI = ['COMPLETE', 'RECOVERED', 'CANCELLED'] as const;
 
 /** Riwayat order supplier (F-28 bagian riwayat). */
 export default async function RiwayatPage({

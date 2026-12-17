@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronRight,
+  ClipboardCheck,
   ClipboardList,
   Clock3,
   Download,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { PICKLIST_STATUSES, type PicklistStatus } from '@ares/contracts';
 import {
+  countUnconfirmedReceipts,
   getDashboardSummary,
   getDeliveryDateRange,
   getMasterOptions,
@@ -38,13 +40,17 @@ export default async function DashboardPage({
   searchParams: Promise<{ start_date?: string; end_date?: string; plant?: string }>;
 }) {
   const user = await requirePermission('picklist.read');
+  // Supplier juga punya picklist.read. Redirect di layout tidak cukup: halaman dirender
+  // paralel, jadi data semua supplier sudah ikut terkirim di isi respons.
+  if (user.vendorId != null) redirect('/portal');
   if (user.role === 'warehouse') redirect('/receiving');
   const params = await searchParams;
   const { startDate, endDate } = getDeliveryDateRange(params);
   const now = new Date();
-  const [plantOptions, cutoffPreviews] = await Promise.all([
+  const [plantOptions, cutoffPreviews, penerimaanBelum] = await Promise.all([
     getMasterOptions('plants'),
     getNextCutoffPreviews(now, userPlantScope(user)),
+    countUnconfirmedReceipts(userPlantScope(user)),
   ]);
   const selectedPlant =
     params.plant && params.plant !== 'ALL'
@@ -80,6 +86,15 @@ export default async function DashboardPage({
       icon: Truck,
       tone: 'warn' as const,
       count: belumKonfirmasi,
+    },
+    {
+      key: 'receipt',
+      title: `${penerimaanBelum} penerimaan belum dikonfirmasi`,
+      detail: 'Data penerimaan belum diteruskan ke SAP.',
+      href: '/receiving?status=UNCONFIRMED',
+      icon: ClipboardCheck,
+      tone: 'warn' as const,
+      count: penerimaanBelum,
     },
     {
       key: 'blocked',

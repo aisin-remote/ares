@@ -28,7 +28,7 @@ export interface SelectOption {
  *
  * ponytail: pencocokan pakai `includes` biasa, cukup sampai ribuan opsi
  * (kapasitas PRD §9 = 3.000 vendor part). Kalau daftarnya tumbuh jauh di atas
- * itu, saring di server lewat parameter `q` alih-alih mengirim semuanya.
+ * itu, filter di server lewat parameter `q` alih-alih mengirim semuanya.
  */
 export function SelectSearch({
   id,

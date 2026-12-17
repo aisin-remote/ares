@@ -43,7 +43,7 @@ export default async function ConsumptionPage({ searchParams }: {
         <input name="line" defaultValue={sp.line ?? ''} placeholder="Line" className="h-10 w-24 rounded-full border border-line bg-card px-3 text-sm outline-none focus:border-line-strong" />
         <input type="date" name="from" defaultValue={sp.from ?? ''} aria-label="Dari tanggal" className="h-10 rounded-full border border-line bg-card px-3 text-sm" />
         <input type="date" name="to" defaultValue={sp.to ?? ''} aria-label="Sampai tanggal" className="h-10 rounded-full border border-line bg-card px-3 text-sm" />
-        <button className="h-10 rounded-full bg-accent px-4 text-sm font-semibold text-white">Saring</button>
+        <button className="h-10 rounded-full bg-accent px-4 text-sm font-semibold text-white">Filter</button>
       </form>}
     />
 
@@ -60,7 +60,7 @@ export default async function ConsumptionPage({ searchParams }: {
     <Reveal><Card>
       <CardHeader icon={Factory} title="Riwayat konsumsi" subtitle="Maksimal 200 baris terbaru; satu hasil produksi dapat menjadi beberapa komponen BOM." />
       <Table><thead><tr><Th>Sumber</Th><Th>Part jadi</Th><Th>Komponen</Th><Th>Supplier</Th><Th align="right">Qty (pcs)</Th><Th align="right">Kanban</Th><Th>Line</Th><Th>Produksi</Th><Th>Status</Th><Th>Aksi</Th></tr></thead>
-        <tbody>{rows.length === 0 ? <EmptyState colSpan={10}>Belum ada konsumsi pada saringan ini. Tarik data dari layar Sinkron MES.</EmptyState> : rows.map((row) => <Tr key={row.id}>
+        <tbody>{rows.length === 0 ? <EmptyState colSpan={10}>Belum ada konsumsi pada filter ini. Tarik data dari layar Sinkron MES.</EmptyState> : rows.map((row) => <Tr key={row.id}>
           <Td className="tabular">{sumber(row.sourceKey)}</Td><Td>{row.parentPartNo}</Td><Td strong>{row.componentPartNo}<span className="ml-2 font-normal text-ink-muted">{row.componentName}</span></Td>
           <Td>{row.vendorName}</Td><Td align="right" className="tabular font-semibold">{row.qty.toLocaleString('id-ID')}</Td>
           {/* Ekuivalen kanban memakai qty/box part supplier antreannya; konsumsi jarang pas satu box. */}

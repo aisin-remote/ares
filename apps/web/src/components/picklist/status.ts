@@ -9,6 +9,7 @@ export const STATUS_LABEL: Record<string, string> = {
   SHIPPED: 'Dikirim',
   PARTIAL: 'Diterima sebagian',
   COMPLETE: 'Selesai',
+  RECOVERED: 'Selesai (recovery)',
   CANCELLED: 'Dibatalkan',
 };
 
@@ -18,6 +19,8 @@ export const STATUS_TONE: Record<string, string> = {
   SHIPPED: 'border-warn/40 bg-warn/10 text-warn',
   PARTIAL: 'border-warn/40 bg-warn/10 text-warn',
   COMPLETE: 'border-ok/40 bg-ok/10 text-ok',
+  // Tanpa isian: selesai juga, tetapi sempat diterima sebagian.
+  RECOVERED: 'border-ok/40 text-ok',
   CANCELLED: 'border-line text-ink-muted',
 };
 
@@ -89,7 +92,7 @@ export function penandaKedatangan(
   status: string,
   now = new Date(),
 ): { label: string; tone: 'danger' | 'warn' } | null {
-  if (status === 'COMPLETE' || status === 'CANCELLED') return null;
+  if (['COMPLETE', 'RECOVERED', 'CANCELLED'].includes(status)) return null;
   const target = new Date(`${deliveryDate}T${arrivalTime.slice(0, 8)}+07:00`);
   const relatif = waktuRelatif(target, now);
   if (relatif.lewat) {

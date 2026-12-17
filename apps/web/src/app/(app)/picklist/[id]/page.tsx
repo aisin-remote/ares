@@ -164,7 +164,7 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
 
       {/* Claim hanya untuk order reguler yang barangnya sudah diterima. */}
       {picklist.type !== 'CLAIM' &&
-      ['PARTIAL', 'COMPLETE'].includes(picklist.status) &&
+      ['PARTIAL', 'COMPLETE', 'RECOVERED'].includes(picklist.status) &&
       sesi.vendorId === null &&
       sesi.permissions.includes('picklist.claim') ? (
         <Reveal>

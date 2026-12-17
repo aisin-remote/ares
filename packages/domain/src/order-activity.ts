@@ -25,6 +25,8 @@ export function describeOrderActivity(entity: string, action: string, before: un
     ].filter(Boolean).join(' · ') || null };
     case 'OVERRIDE_SHIPMENT': return { title: 'Jumlah pengiriman dikoreksi PPIC', detail: text(next.reason) };
     case 'CANCEL': return { title: 'Order Sheet dibatalkan', detail: text(next.reason) ?? text(next.note) };
+    case 'RECOVERED': return { title: 'Order selesai lewat recovery', detail: 'Kekurangannya sudah diterima' };
+    case 'RECOVERY_REOPENED': return { title: 'Order kembali diterima sebagian', detail: 'Penerimaan recovery dibatalkan' };
     case 'RESEND_EMAIL': return { title: 'Pemberitahuan email diminta ulang', detail: 'Permintaan kirim ke akun supplier aktif' };
     default:
       if (next.eta !== undefined && next.eta !== old.eta)

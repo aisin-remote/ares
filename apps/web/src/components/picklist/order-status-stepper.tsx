@@ -10,6 +10,7 @@ const CURRENT_STEP: Record<PicklistStatus, number> = {
   SHIPPED: 2,
   PARTIAL: 3,
   COMPLETE: 4,
+  RECOVERED: 4,
   CANCELLED: -1,
 };
 
@@ -17,8 +18,9 @@ const EXPLANATION: Record<PicklistStatus, string> = {
   ISSUED: 'Menunggu supplier mengunduh dokumen order.',
   DOWNLOADED: 'Dokumen sudah diunduh. Menunggu supplier mengonfirmasi pengiriman.',
   SHIPPED: 'Barang sedang dikirim dan menunggu proses Receiving.',
-  PARTIAL: 'Sebagian barang sudah diterima. Kekurangan akan masuk ke order berikutnya.',
+  PARTIAL: 'Sebagian barang sudah diterima. Kekurangannya masuk ke order recovery.',
   COMPLETE: 'Seluruh barang pada order ini sudah diterima.',
+  RECOVERED: 'Sempat diterima sebagian. Kekurangannya sudah diterima lewat recovery.',
   CANCELLED: 'Order dibatalkan dan tidak diproses lebih lanjut.',
 };
 

@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { and, closeDb, eq, getDb, inArray, kanbans, parts, picklistHeaders, picklistLines, plants, receiptHeaders, receiptLines, stockMutations, stockSnapshots, vendorParts, vendors } from '@ares/db';
+import { and, closeDb, eq, getDb, inArray, kanbans, parts, picklistHeaders, picklistLines, plants, receiptHeaders, receiptLines, sapOutbox, stockMutations, stockSnapshots, vendorParts, vendors } from '@ares/db';
 import { StockSnapshotService } from './stock-snapshot.service';
 
 vi.mock('../../../web/node_modules/server-only/index.js', () => ({}));
@@ -13,11 +13,13 @@ type StockResult = {
 let queries: {
   listStock(opts: { plantId: number; page: number; perPage: number; vendorId?: number; q?: string }): Promise<StockResult>;
   getMasterOptions(entity: string, includeInactive: boolean, ids: readonly number[]): Promise<Array<{ value: number; inactive?: boolean }>>;
-  listReceipts(opts: { plantId: number; page: number; perPage: number; status?: 'OPEN' | 'CLOSED' | 'CANCELLED' }): Promise<{
-    data: Array<{ id: number; status: string; boxOrdered: number; boxScanned: number; grStatus: string | null }>;
+  listReceipts(opts: { plantId: number; page: number; perPage: number; status?: 'OPEN' | 'CLOSED' | 'CANCELLED' | 'UNCONFIRMED' }): Promise<{
+    data: Array<{ id: number; status: string; boxOrdered: number; boxScanned: number; grStatus: string | null; unconfirmed: boolean }>;
     meta: { total: number; totalPages: number };
   }>;
   getReceiptCounts(plantId: number): Promise<{ terbuka: number; ditutupHariIni: number; boxHariIni: number }>;
+  countUnconfirmedReceipts(plantId: number | undefined): Promise<number>;
+  getNavNotifications(opts: { role: string; plantId: number; vendorId: number | null; permissions: string[] }): Promise<Array<{ id: string; count: number }>>;
   getDeliveryDateRange(params: { start_date?: string; end_date?: string }): { startDate: string; endDate: string };
   getDashboardSummary(opts: { startDate: string; endDate: string; plantId: number }): Promise<{ deliveryWindow: { start: Date; end: Date } }>;
 };
@@ -185,6 +187,38 @@ describe('query halaman master, stok, receiving, dan dashboard', () => {
     expect((await page({ plantId: plantIds[1] })).data.map(row => row.id)).toEqual([receiptIds[6]]);
     expect((await page({ page: 99 })).data).toEqual([]);
     expect(await queries.getReceiptCounts(plantIds[0]!)).toEqual({ terbuka: 2, ditutupHariIni: 1, boxHariIni: 2 });
+  });
+
+  it('receipt tertutup yang belum dikonfirmasi ditandai sampai dikonfirmasi atau GR-nya keluar; claim tidak ikut', async () => {
+    const plantId = plantIds[0]!;
+    const [first, last] = [receiptIds[0]!, receiptIds[4]!];
+    const flagged = async () => (await queries.listReceipts({ plantId, page: 1, perPage: 25, status: 'UNCONFIRMED' })).data.map(row => row.id);
+    const bell = async (role: string, vendorId: number | null = null) =>
+      (await queries.getNavNotifications({ role, plantId, vendorId, permissions: ['receipt.close'] })).find(n => n.id === 'receipt-not-confirmed')?.count;
+    const all = await queries.listReceipts({ plantId, page: 1, perPage: 25 });
+    expect(all.data.filter(row => row.unconfirmed).map(row => row.id)).toEqual([last, first]);
+    expect(await flagged()).toEqual([last, first]);
+    expect(await queries.countUnconfirmedReceipts(plantId)).toBe(2);
+    expect(await queries.countUnconfirmedReceipts(plantIds[1]!)).toBe(0);
+    expect(await bell('ppic')).toBe(2);
+    expect(await bell('warehouse')).toBeUndefined();
+    expect(await bell('supplier', vendorIds[0]!)).toBeUndefined();
+    try {
+      await db.insert(sapOutbox).values({ plantId, sourceTable: 'TT_RECEIPT_H', sourceId: last, docType: 'GR', movementType: '101',
+        idempotencyKey: `QG${stamp}`, status: 'HELD', payload: {}, occurredAt: new Date() });
+      expect(await flagged()).toEqual([last, first]);
+      await db.update(sapOutbox).set({ status: 'STAGED' }).where(eq(sapOutbox.idempotencyKey, `QG${stamp}`));
+      expect(await flagged()).toEqual([first]);
+      await db.update(receiptHeaders).set({ confirmedAt: new Date() }).where(eq(receiptHeaders.id, first));
+      expect(await queries.countUnconfirmedReceipts(plantId)).toBe(0);
+      await db.update(receiptHeaders).set({ confirmedAt: null }).where(eq(receiptHeaders.id, first));
+      await db.update(picklistHeaders).set({ type: 'CLAIM' }).where(eq(picklistHeaders.id, picklistIds[0]!));
+      expect(await flagged()).toEqual([]);
+    } finally {
+      await db.delete(sapOutbox).where(eq(sapOutbox.idempotencyKey, `QG${stamp}`));
+      await db.update(receiptHeaders).set({ confirmedAt: null }).where(eq(receiptHeaders.id, first));
+      await db.update(picklistHeaders).set({ type: 'MANUAL' }).where(eq(picklistHeaders.id, picklistIds[0]!));
+    }
   });
 
   it('rentang dashboard maksimal 31 hari inklusif, termasuk lintas bulan dan tahun kabisat', () => {

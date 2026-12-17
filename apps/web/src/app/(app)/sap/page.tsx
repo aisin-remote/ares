@@ -218,7 +218,7 @@ export default async function SapPage({
             <tbody>
               {data.length === 0 ? (
                 <EmptyState colSpan={7}>
-                  Belum ada dokumen pada saringan ini. Perpindahan barang dikumpulkan otomatis tiap
+                  Belum ada dokumen pada filter ini. Perpindahan barang dikumpulkan otomatis tiap
                   menit.
                 </EmptyState>
               ) : (

@@ -7,6 +7,7 @@ import { SapWriterService } from './sap-writer.service';
 import { MssqlStagingGateway } from './sap.gateway';
 import { sapGrSchema, StagingGrValidationError } from './sap-gr.gateway';
 import { ReceivingService } from '../receiving/receiving.service';
+import { PicklistService } from '../picklist/picklist.service';
 import { JOBS, QUEUES } from '../queue/queue.constants';
 
 const db = getDb();
@@ -20,7 +21,8 @@ const queue = { add: async (queue: string, job: string, data: unknown) => {
   if (queueFails) throw new Error('Redis sedang offline');
   jobs.push({ queue, job, data });
 } };
-const receiving = new ReceivingService(db, {} as never, queue as never, {} as never);
+const receiving = new ReceivingService(db, {} as never, queue as never,
+  new PicklistService(db, {} as never, queue as never, {} as never));
 
 beforeAll(async () => {
   plantId = (await db.insert(plants).values({ code: `G${stamp}`, name: 'Uji receiving ke staging' }).$returningId())[0]!.id;

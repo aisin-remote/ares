@@ -4,7 +4,7 @@
  * bergeser diam-diam. Rujukan: PRD §3 (siklus hidup), §7 (kolom).
  */
 
-export const PICKLIST_STATUSES = ['ISSUED', 'DOWNLOADED', 'SHIPPED', 'PARTIAL', 'COMPLETE', 'CANCELLED'] as const;
+export const PICKLIST_STATUSES = ['ISSUED', 'DOWNLOADED', 'SHIPPED', 'PARTIAL', 'COMPLETE', 'RECOVERED', 'CANCELLED'] as const;
 export type PicklistStatus = (typeof PICKLIST_STATUSES)[number];
 
 /** CLAIM = order ganti barang rusak; tidak discan dan tidak diangkat ke SAP. */

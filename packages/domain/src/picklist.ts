@@ -102,10 +102,59 @@ export const PICKLIST_TRANSITIONS: Record<PicklistStatus, readonly PicklistStatu
   ISSUED: ['DOWNLOADED', 'CANCELLED'],
   DOWNLOADED: ['SHIPPED', 'CANCELLED'],
   SHIPPED: ['PARTIAL', 'COMPLETE'],
-  PARTIAL: ['COMPLETE'],
+  PARTIAL: ['COMPLETE', 'RECOVERED'],
   COMPLETE: [],
+  // Kembali bila penerimaan recovery-nya dibatalkan (F-40).
+  RECOVERED: ['PARTIAL'],
   CANCELLED: [],
 };
+
+export interface OrderRevision {
+  id: number;
+  revision: number;
+  status: PicklistStatus;
+  /** Pcs per vendor part: yang dipesan revisi ini dan yang diterima dari receipt CLOSED-nya. */
+  lines: ReadonlyArray<{ vendorPartId: number; orderedPcs: number; receivedPcs: number }>;
+}
+
+export interface RecoverySettlement {
+  id: number;
+  from: PicklistStatus;
+  to: 'PARTIAL' | 'RECOVERED';
+}
+
+/**
+ * §3: order PARTIAL menjadi RECOVERED (selesai lewat recovery) setelah semua
+ * revisi sesudahnya selesai dan pcs-nya cukup; kembali PARTIAL bila tidak lagi.
+ * Pcs tetap dihitung karena recovery bisa gagal terbit (PO belum ada), dan saat
+ * itu "semua recovery selesai" belum berarti barangnya lengkap.
+ *
+ * ponytail: revisi tidak menyimpan order induknya, jadi semua revisi sesudahnya
+ * dianggap recovery order ini. Simpan ID induk kalau rantai bercabang sering terjadi.
+ */
+export function settleRecoveredOrders(revisions: readonly OrderRevision[]): RecoverySettlement[] {
+  const changes: RecoverySettlement[] = [];
+  const received = new Map<number, number>();
+  let laterDone = true;
+  // Dari revisi terakhir, supaya 01 sudah pasti sebelum 00 dinilai.
+  for (const [index, order] of [...revisions].sort((a, b) => b.revision - a.revision).entries()) {
+    for (const line of order.lines) {
+      received.set(line.vendorPartId, (received.get(line.vendorPartId) ?? 0) + line.receivedPcs);
+    }
+    let status = order.status;
+    if (status === 'PARTIAL' || status === 'RECOVERED') {
+      const enough = order.lines.every((line) => received.get(line.vendorPartId)! >= line.orderedPcs);
+      const to: RecoverySettlement['to'] = index > 0 && laterDone && enough ? 'RECOVERED' : 'PARTIAL';
+      if (to !== status) {
+        assertTransition('picklist', status, to);
+        changes.push({ id: order.id, from: status, to });
+      }
+      status = to;
+    }
+    laterDone &&= status === 'COMPLETE' || status === 'RECOVERED';
+  }
+  return changes;
+}
 
 export const KANBAN_TRANSITIONS: Record<KanbanStatus, readonly KanbanStatus[]> = {
   PRINTED: ['SHIPPED', 'RECEIVED', 'MISSING', 'CANCELLED'],

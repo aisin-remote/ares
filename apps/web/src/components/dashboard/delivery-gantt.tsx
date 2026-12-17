@@ -55,7 +55,7 @@ const LAYOUT = {
   bottom: 30,
 } as const;
 
-const tone = (status: PicklistStatus) => status === 'COMPLETE'
+const tone = (status: PicklistStatus) => status === 'COMPLETE' || status === 'RECOVERED'
   ? 'fill-ok/20 stroke-ok'
   : status === 'PARTIAL'
     ? 'fill-warn/20 stroke-warn'

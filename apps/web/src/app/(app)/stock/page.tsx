@@ -73,7 +73,7 @@ export default async function StockPage({
             <SelectSearch
               name="vendor"
               defaultValue={sp.vendor ?? ''}
-              ariaLabel="Saring supplier"
+              ariaLabel="Filter supplier"
               placeholder="Semua supplier"
               options={vendorOptions}
               pill
@@ -97,7 +97,7 @@ export default async function StockPage({
               type="submit"
               className="h-11 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft"
             >
-              Saring
+              Filter
             </button>
           </form>
         }
@@ -145,7 +145,7 @@ export default async function StockPage({
             <tbody>
               {rows.length === 0 ? (
                 <EmptyState colSpan={6}>
-                  Belum ada mutasi stok pada saringan ini. Stok bertambah saat sesi scan ditutup
+                  Belum ada mutasi stok pada filter ini. Stok bertambah saat sesi scan ditutup
                   (receipt) dan berkurang saat konsumsi produksi masuk.
                 </EmptyState>
               ) : (

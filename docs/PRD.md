@@ -80,7 +80,8 @@ stateDiagram-v2
     DOWNLOADED --> SHIPPED: supplier konfirmasi kirim
     SHIPPED --> PARTIAL: sesi scan ditutup, ada kurang
     SHIPPED --> COMPLETE: semua box diterima
-    PARTIAL --> COMPLETE: revisi diterima
+    PARTIAL --> RECOVERED: semua recovery diterima lengkap
+    RECOVERED --> PARTIAL: penerimaan recovery dibatalkan
     ISSUED --> CANCELLED: PPIC batalkan
     DOWNLOADED --> CANCELLED: PPIC batalkan
 ```
@@ -236,7 +237,7 @@ Prioritas: **M** = wajib di v1, **S** = sebaiknya v1, **L** = setelah v1.
 
 | ID | Kebutuhan | Prio |
 | --- | --- | --- |
-| F-49 | Dashboard PPIC: Order Sheet hari ini per status, supplier belum unduh/konfirmasi, order blocked, cutoff supplier yang sudah siap dijalankan, dan GR gagal | M |
+| F-49 | Dashboard PPIC: Order Sheet hari ini per status, supplier belum unduh/konfirmasi, order blocked, cutoff supplier yang sudah siap dijalankan, penerimaan yang sudah ditutup tetapi belum dikonfirmasi, dan GR gagal | M |
 | F-50 | Laporan kedatangan: per supplier per periode, tepat/terlambat, box kurang/lebih | M |
 | F-51 | Laporan konsumsi & order: pcs konsumsi vs box diorder per part per periode | S |
 | F-52 | Ekspor Excel di semua laporan | S |
@@ -308,6 +309,7 @@ Kanban `PRINTED` (supplier belum konfirmasi kirim) tetap boleh diterima; sistem 
 5. Part tanpa kanban seperti ingot memakai pengaturan `Menggunakan kanban` nonaktif pada Master Vendor Part. Satuan part diatur ke `KG`, jumlah order dalam kg bulat, dan jumlah per box internal memakai 1. Metode penerimaan disalin ke line saat order terbit. Order tersebut memakai input qty manual dan dapat digabung dengan part yang memakai scan.
 6. PPIC atau Admin membuka penerimaan dengan kode Delivery Sheet, mengisi qty aktual setiap part tanpa kanban, lalu menyimpannya. Qty tersimpan sebagai draft dan tercatat di audit. Penerimaan hanya dapat ditutup setelah seluruh qty manual diisi, termasuk angka 0 jika barang belum datang. Qty melebihi pengiriman ditolak.
 7. Penutupan membuat receipt, menambah stok sesuai qty aktual, dan menyiapkan GR di SAP Outbox. Kekurangan manual wajib beralasan dan mengikuti recovery dengan RR berikutnya. Receipt Sheet dan ringkasan menampilkan satuan part. Pembatalan receipt membalik stok sebesar qty aktual yang sebelumnya diterima.
+8. Order Sheet `PARTIAL` menjadi `RECOVERED` (tampil "Selesai (recovery)", dibedakan dari `COMPLETE`) setelah semua revisi sesudahnya selesai dan pcs yang diterima mencukupi. Bila penerimaan recovery dibatalkan, kembali `PARTIAL`. Bila recovery-nya dibatalkan atau gagal terbit, tetap `PARTIAL`.
 
 **6.6 Order Sheet dan PO**
 

@@ -27,9 +27,9 @@ export default async function PicklistPage({
 }) {
   const sp = await searchParams;
   const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
-  // Saringan datang dari URL, jadi tidak boleh dipercaya begitu saja.
+  // Filter datang dari URL, jadi tidak boleh dipercaya begitu saja.
   const status = sp.status ?? 'ALL';
-  const saring = (PICKLIST_STATUSES as readonly string[]).includes(status)
+  const filter = (PICKLIST_STATUSES as readonly string[]).includes(status)
     ? (status as PicklistStatus)
     : undefined;
   // Order claim bercampur di daftar yang sama; satu chip memisahkannya.
@@ -50,7 +50,7 @@ export default async function PicklistPage({
       page,
       perPage: PER_PAGE,
       plantId: plantId,
-      status: saring,
+      status: filter,
       type: hanyaClaim ? 'CLAIM' : undefined,
     }),
   ]);
@@ -58,7 +58,7 @@ export default async function PicklistPage({
 
   const tautanHalaman = (p: number) => {
     const q = new URLSearchParams({ page: String(p) });
-    if (saring) q.set('status', saring);
+    if (filter) q.set('status', filter);
     if (hanyaClaim) q.set('type', 'CLAIM');
     return `/picklist?${q}`;
   };
@@ -116,36 +116,34 @@ export default async function PicklistPage({
             icon={ClipboardList}
             title="Daftar Order Sheet"
             subtitle={`${meta.total} dokumen`}
-            actions={
-              <div className="flex flex-wrap gap-1.5">
-                {['ALL', ...PICKLIST_STATUSES].map((s) => (
-                  <Link
-                    key={s}
-                    href={s === 'ALL' ? '/picklist' : `/picklist?status=${s}`}
-                    className={cn(
-                      'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
-                      !hanyaClaim && status === s
-                        ? 'border-ink bg-surface text-ink'
-                        : 'border-line text-ink-muted hover:border-ink hover:text-ink',
-                    )}
-                  >
-                    {s === 'ALL' ? 'Semua' : (STATUS_LABEL[s] ?? s)}
-                  </Link>
-                ))}
-                <Link
-                  href="/picklist?type=CLAIM"
-                  className={cn(
-                    'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
-                    hanyaClaim
-                      ? 'border-ink bg-surface text-ink'
-                      : 'border-line text-ink-muted hover:border-ink hover:text-ink',
-                  )}
-                >
-                  Claim
-                </Link>
-              </div>
-            }
           />
+          <div className="flex flex-wrap gap-1.5 px-6 pb-5">
+            {['ALL', ...PICKLIST_STATUSES].map((s) => (
+              <Link
+                key={s}
+                href={s === 'ALL' ? '/picklist' : `/picklist?status=${s}`}
+                className={cn(
+                  'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
+                  !hanyaClaim && status === s
+                    ? 'border-ink bg-surface text-ink'
+                    : 'border-line text-ink-muted hover:border-ink hover:text-ink',
+                )}
+              >
+                {s === 'ALL' ? 'Semua' : (STATUS_LABEL[s] ?? s)}
+              </Link>
+            ))}
+            <Link
+              href="/picklist?type=CLAIM"
+              className={cn(
+                'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
+                hanyaClaim
+                  ? 'border-ink bg-surface text-ink'
+                  : 'border-line text-ink-muted hover:border-ink hover:text-ink',
+              )}
+            >
+              Claim
+            </Link>
+          </div>
           <Table scroll>
             <thead>
               <tr>
@@ -161,7 +159,7 @@ export default async function PicklistPage({
             <tbody>
               {data.length === 0 ? (
                 <EmptyState colSpan={7}>
-                  Belum ada Order Sheet pada saringan ini. Mulai dengan{' '}
+                  Belum ada Order Sheet pada filter ini. Mulai dengan{' '}
                   <Link href="/picklist/baru" className="font-semibold text-ink underline">
                     order manual
                   </Link>

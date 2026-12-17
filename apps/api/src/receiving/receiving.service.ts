@@ -480,6 +480,7 @@ export class ReceivingService {
           note: reason?.trim() || null,
         })
         .where(eq(receiptHeaders.id, s.id));
+      await this.picklist.settleRecovered(tx, pl.picklistNo, actor.userId);
 
       await writeAudit(tx, 'TT_RECEIPT_H', s.id, 'CLOSE', actor.userId,
         { status: 'OPEN', picklistStatus: pl.status, receiptNo: s.receiptNo },
@@ -762,6 +763,7 @@ export class ReceivingService {
       const note = `${receipt.note ? `${receipt.note} | ` : ''}Dibatalkan: ${reason}`.slice(0, 255);
       await tx.update(receiptHeaders).set({ status: 'CANCELLED', note, userId: actor.userId })
         .where(eq(receiptHeaders.id, receiptId));
+      await this.picklist.settleRecovered(tx, pl.picklistNo, actor.userId);
       await writeAudit(tx, 'TT_RECEIPT_H', receiptId, 'CANCEL', actor.userId,
         { ...receipt, picklistStatus: pl.status, outboxStatus: outbox?.status ?? null },
         { ...receipt, status: 'CANCELLED', note,

@@ -412,6 +412,7 @@ export async function getDashboardSummary(schedule?: {
             'SHIPPED',
             'PARTIAL',
             'COMPLETE',
+            'RECOVERED',
           ]),
           deliveryPlantId ? eq(picklistHeaders.plantId, deliveryPlantId) : undefined,
           gte(picklistHeaders.deliveryDate, startDate),
@@ -776,7 +777,7 @@ export async function getNavNotifications(opts: {
     opts.vendorId == null ? undefined : eq(picklistHeaders.vendorId, opts.vendorId),
   );
   const zero = Promise.resolve([{ value: 0 }]);
-  const [issued, downloaded, failedSap, readyQueue, blockedQueue] = await Promise.all([
+  const [issued, downloaded, failedSap, readyQueue, blockedQueue, unconfirmed] = await Promise.all([
     permissions.has('picklist.read')
       ? db
           .select({ value: count() })
@@ -823,6 +824,10 @@ export async function getNavNotifications(opts: {
             ),
           )
       : zero,
+    // Halaman Penerimaan milik warehouse hanya berisi form scan, tanpa daftar untuk dituju.
+    opts.vendorId == null && opts.role !== 'warehouse' && permissions.has('receipt.close')
+      ? countUnconfirmedReceipts(opts.plantId)
+      : 0,
   ]);
 
   const portal = opts.vendorId != null;
@@ -846,6 +851,14 @@ export async function getNavNotifications(opts: {
       href: portal ? '/portal' : '/picklist?status=DOWNLOADED',
       tone: 'warn',
       count: Number(downloaded[0]?.value ?? 0),
+    },
+    {
+      id: 'receipt-not-confirmed',
+      title: 'Penerimaan belum dikonfirmasi',
+      detail: 'Data penerimaan belum diteruskan ke SAP.',
+      href: '/receiving?status=UNCONFIRMED',
+      tone: 'warn',
+      count: unconfirmed,
     },
     {
       id: 'sap-failed',
@@ -908,7 +921,7 @@ export async function getPicklistCounts(scope: VendorScope, plantId: number | un
     // Sedang berjalan di jalan atau baru diterima sebagian — sama-sama "belum
     // beres", jadi dijadikan satu angka.
     jalan: per('SHIPPED') + per('PARTIAL'),
-    selesai: per('COMPLETE'),
+    selesai: per('COMPLETE') + per('RECOVERED'),
     dibatalkan: per('CANCELLED'),
     terlambat: terlambatRows[0]?.value ?? 0,
   };
@@ -935,7 +948,7 @@ export async function listPicklists(
     status?: PicklistStatus;
     /** Beberapa status sekaligus, mis. daftar order aktif di portal. */
     statuses?: PicklistStatus[];
-    /** Saring per jenis order, mis. hanya order claim. */
+    /** Filter per jenis order, mis. hanya order claim. */
     type?: PicklistType;
   },
 ) {
@@ -1268,16 +1281,33 @@ export async function getReceiptCounts(plantId: number | undefined) {
   };
 }
 
+/**
+ * Receipt yang sudah ditutup tetapi belum dikonfirmasi, jadi GR-nya belum keluar ke SAP.
+ * Claim tidak dikonfirmasi; receipt lama yang GR-nya sudah keluar sebelum ada tombol
+ * konfirmasi juga tidak dihitung.
+ */
+const RECEIPT_UNCONFIRMED = sql`(TT_RECEIPT_H.STATUS = 'CLOSED' and TT_RECEIPT_H.CONFIRMED_AT is null
+  and not exists (select 1 from TT_PICKLIST_H p where p.ID = TT_RECEIPT_H.PICKLIST_ID and p.TYPE = 'CLAIM')
+  and not exists (select 1 from TT_SAP_OUTBOX so where so.SOURCE_TABLE = 'TT_RECEIPT_H' and so.SOURCE_ID = TT_RECEIPT_H.ID
+    and so.DOC_TYPE = 'GR' and so.STATUS in ('PROCESSING', 'STAGED', 'POSTED')))`;
+
+export async function countUnconfirmedReceipts(plantId: number | undefined): Promise<number> {
+  const [row] = await getDb().select({ value: count() }).from(receiptHeaders)
+    .where(and(RECEIPT_UNCONFIRMED, plantId == null ? undefined : eq(receiptHeaders.plantId, plantId)));
+  return row?.value ?? 0;
+}
+
 export async function listReceipts(opts: {
   page: number;
   perPage: number;
   plantId: number | undefined;
-  status?: ReceiptStatus;
+  status?: ReceiptStatus | 'UNCONFIRMED';
 }) {
   const db = getDb();
   const where = and(
     (opts.plantId == null ? undefined : eq(receiptHeaders.plantId, opts.plantId)),
-    opts.status ? eq(receiptHeaders.status, opts.status) : undefined,
+    opts.status === 'UNCONFIRMED' ? RECEIPT_UNCONFIRMED
+      : opts.status ? eq(receiptHeaders.status, opts.status) : undefined,
   );
   const order = opts.status ? [desc(receiptHeaders.id)] : [desc(eq(receiptHeaders.status, 'OPEN')), desc(receiptHeaders.id)];
   // Batasi sesi sebelum membaca progres kanban dan outbox untuk setiap baris.
@@ -1304,6 +1334,7 @@ export async function listReceipts(opts: {
         >`(select so.STATUS from TT_SAP_OUTBOX so where so.SOURCE_TABLE = 'TT_RECEIPT_H' and so.SOURCE_ID = TT_RECEIPT_H.ID and so.DOC_TYPE = 'GR' limit 1)`,
         boxOrdered: sql<number>`(select coalesce(sum(case when l.USES_KANBAN then l.BOX_ORDERED else 0 end),0) from TT_PICKLIST_L l where l.PICKLIST_ID = TT_PICKLIST_H.ID)`,
         boxScanned: sql<number>`(select count(*) from TM_KANBAN k where k.RECEIPT_ID = TT_RECEIPT_H.ID and k.STATUS = 'RECEIVED')`,
+        unconfirmed: sql<number>`${RECEIPT_UNCONFIRMED}`,
       })
       .from(page)
       .innerJoin(receiptHeaders, eq(page.id, receiptHeaders.id))
@@ -1318,6 +1349,7 @@ export async function listReceipts(opts: {
       ...r,
       boxOrdered: Number(r.boxOrdered),
       boxScanned: Number(r.boxScanned),
+      unconfirmed: Boolean(Number(r.unconfirmed)),
     })),
     meta: {
       page: opts.page,
@@ -1841,7 +1873,7 @@ export async function listStock(opts: {
       .orderBy(asc(parts.partNo))
       .limit(opts.perPage)
       .offset((opts.page - 1) * opts.perPage),
-    // Kartu ringkasan menyebut SELURUH saringan, bukan halaman yang tampil.
+    // Kartu ringkasan menyebut SELURUH hasil filter, bukan halaman yang tampil.
     db
       .select({
         total: count(),
@@ -1882,7 +1914,7 @@ export async function listStock(opts: {
 /**
  * Arus stok harian (F-41) untuk grafik: pcs masuk dan keluar per hari Jakarta,
  * lalu saldo akhir hari dihitung mundur dari saldo sekarang (`saldoSekarang`,
- * dari listStock dengan saringan yang sama). Masuk/keluar dibedakan dari tanda
+ * dari listStock dengan filter yang sama). Masuk/keluar dibedakan dari tanda
  * DELTA_PCS, jadi penyesuaian (ADJUST) ikut di sisi yang sesuai.
  */
 export async function getStockTrend(opts: {

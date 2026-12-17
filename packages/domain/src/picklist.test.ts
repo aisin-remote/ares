@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import type { PicklistStatus } from '@ares/contracts';
 import {
   pickPoItem,
   pickRecoveryPoItem,
@@ -6,6 +7,7 @@ import {
   checkPoOpenQty,
   canTransition,
   assertTransition,
+  settleRecoveredOrders,
   type PoCandidate,
 } from './picklist';
 
@@ -128,6 +130,44 @@ describe('transisi status picklist & kanban (PRD §3)', () => {
     expect(canTransition('picklist', 'SHIPPED', 'COMPLETE')).toBe(true);
     expect(canTransition('picklist', 'PARTIAL', 'COMPLETE')).toBe(true);
     expect(canTransition('picklist', 'ISSUED', 'SHIPPED')).toBe(false);
+  });
+
+  describe('order asal selesai lewat recovery', () => {
+    const rev = (revision: number, status: PicklistStatus, ordered: number, got: number, vendorPartId = 1) =>
+      ({ id: revision + 1, revision, status, lines: [{ vendorPartId, orderedPcs: ordered, receivedPcs: got }] });
+
+    it('recovery diterima lengkap → RECOVERED; masih berjalan atau dibatalkan → tetap PARTIAL', () => {
+      expect(settleRecoveredOrders([rev(0, 'PARTIAL', 3, 2), rev(1, 'COMPLETE', 1, 1)]))
+        .toEqual([{ id: 1, from: 'PARTIAL', to: 'RECOVERED' }]);
+      for (const status of ['ISSUED', 'DOWNLOADED', 'SHIPPED', 'CANCELLED'] as const) {
+        expect(settleRecoveredOrders([rev(0, 'PARTIAL', 3, 2), rev(1, status, 1, 0)])).toEqual([]);
+      }
+    });
+
+    it('recovery berantai: 00 dan 01 ikut selesai bersama 02', () => {
+      const chain = (last: PicklistStatus, got: number) =>
+        [rev(0, 'PARTIAL', 5, 2), rev(1, 'PARTIAL', 3, 2), rev(2, last, 1, got)];
+      expect(settleRecoveredOrders(chain('SHIPPED', 0))).toEqual([]);
+      expect(settleRecoveredOrders(chain('COMPLETE', 1)).map((c) => [c.id, c.to]))
+        .toEqual([[2, 'RECOVERED'], [1, 'RECOVERED']]);
+    });
+
+    it('dua recovery sejajar (kirim kurang lalu terima kurang) ditunggu keduanya', () => {
+      expect(settleRecoveredOrders([rev(0, 'PARTIAL', 3, 1), rev(1, 'COMPLETE', 1, 1), rev(2, 'ISSUED', 1, 0)])).toEqual([]);
+    });
+
+    it('kekurangan yang tidak pernah dibuatkan recovery tidak dianggap lengkap', () => {
+      expect(settleRecoveredOrders([rev(0, 'PARTIAL', 3, 2)])).toEqual([]);
+      expect(settleRecoveredOrders([rev(0, 'PARTIAL', 3, 1), rev(1, 'COMPLETE', 1, 1)])).toEqual([]);
+      // Kelebihan satu part tidak menutup kekurangan part lain.
+      expect(settleRecoveredOrders([rev(0, 'PARTIAL', 3, 2), rev(1, 'COMPLETE', 1, 1, 2)])).toEqual([]);
+    });
+
+    it('penerimaan recovery dibatalkan → kembali PARTIAL; order COMPLETE biasa tidak disentuh', () => {
+      expect(settleRecoveredOrders([rev(0, 'RECOVERED', 3, 2), rev(1, 'SHIPPED', 1, 0)]))
+        .toEqual([{ id: 1, from: 'RECOVERED', to: 'PARTIAL' }]);
+      expect(settleRecoveredOrders([rev(0, 'COMPLETE', 3, 2), rev(1, 'COMPLETE', 1, 1)])).toEqual([]);
+    });
   });
 
   it('kanban: sekali pakai, RECEIVED adalah akhir', () => {

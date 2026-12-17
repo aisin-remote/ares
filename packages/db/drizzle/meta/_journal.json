@@ -267,6 +267,13 @@
       "when": 1797309288409,
       "tag": "0037_stock_snapshot_last_at_utc",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "5",
+      "when": 1797477448571,
+      "tag": "0038_order_recovered_status",
+      "breakpoints": true
     }
   ]
 }
