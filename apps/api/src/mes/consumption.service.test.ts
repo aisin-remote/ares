@@ -150,7 +150,7 @@ describe('ConsumptionService.ingest (F-10–F-12)', () => {
     expect(Number(totals[0]?.pcs)).toBe(15);
   });
 
-  it('koreksi/hold tercatat dan pembatalan membalik satu record lengkap', async () => {
+  it('koreksi tercatat dan pembatalan membalik satu record lengkap', async () => {
     const queues = await db.select().from(orderQueues)
       .where(inArray(orderQueues.vendorPartId, vendorPartIds));
     const target = queues.sort((a, b) => a.pcs - b.pcs)[0]!;
@@ -159,12 +159,9 @@ describe('ConsumptionService.ingest (F-10–F-12)', () => {
     const wrongPlant = { ...actor, plantId: other.id, role: 'ppic' };
     const admin = { ...wrongPlant, role: 'admin' };
     await expect(controls.adjust(target.id, { kanban: 1, reason: 'Uji plant lain' }, wrongPlant)).rejects.toBeInstanceOf(NotFoundException);
-    await expect(controls.setHold(target.id, { hold: true, reason: 'Uji plant lain' }, wrongPlant)).rejects.toBeInstanceOf(NotFoundException);
     await controls.adjust(target.id, { kanban: 1, reason: 'Koreksi hasil produksi' }, admin);
-    await controls.setHold(target.id, { hold: true, reason: 'Tunggu konfirmasi line' }, admin);
-    await controls.setHold(target.id, { hold: false, reason: 'Line sudah terkonfirmasi' }, admin);
     const [adjusted] = await db.select().from(orderQueues).where(eq(orderQueues.id, target.id));
-    expect(adjusted).toMatchObject({ pcs: 10, hold: false });
+    expect(adjusted).toMatchObject({ pcs: 10 });
 
     const [origin] = await db.select().from(consumptions)
       .where(and(eq(consumptions.parentPartId, parentId), eq(consumptions.sourceKey, `MES:${sourceId}`)));
@@ -187,10 +184,10 @@ describe('ConsumptionService.ingest (F-10–F-12)', () => {
     expect(mutations.every(row => row.plantId === actor.plantId)).toBe(true);
     expect(mutations.reduce((sum, row) => sum + row.deltaPcs, 0)).toBe(0);
     expect(await db.select().from(queueAdjustments)
-      .where(inArray(queueAdjustments.queueId, afterQueues.map((row) => row.id)))).toHaveLength(5);
+      .where(inArray(queueAdjustments.queueId, afterQueues.map((row) => row.id)))).toHaveLength(3);
     const queueAudit = await db.select({ action: auditLogs.action }).from(auditLogs)
       .where(and(eq(auditLogs.entity, 'TT_ORDER_QUEUE'), eq(auditLogs.entityId, String(target.id))));
-    expect(queueAudit.map((row) => row.action)).toEqual(['ADJUST', 'HOLD', 'RELEASE']);
+    expect(queueAudit.map((row) => row.action)).toEqual(['ADJUST']);
     const reversalAudit = await db.select({ action: auditLogs.action }).from(auditLogs)
       .where(and(eq(auditLogs.entity, 'TT_CONSUMPTION'), eq(auditLogs.entityId, String(origin!.id))));
     expect(reversalAudit.map((row) => row.action)).toEqual(['REVERSE']);

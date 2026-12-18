@@ -1583,7 +1583,6 @@ export async function listOpenOrderQueueVendors(opts: {
         cutoffCount: sql<number>`count(distinct ${orderQueues.cutoffAt})`,
         totalPcs: sql<number>`coalesce(sum(${orderQueues.pcs} + ${orderQueues.carryOverPcs}), 0)`,
         boxes: sql<number>`coalesce(sum(case when ${vendorParts.usesKanban} then (${orderQueues.pcs} + ${orderQueues.carryOverPcs}) / nullif(${vendorParts.qtyPerBox}, 0) else 0 end), 0)`,
-        holdCount: sql<number>`sum(case when ${orderQueues.hold} = true then 1 else 0 end)`,
         blockedCount: sql<number>`sum(case when ${orderQueues.blockedReason} is not null or ${vendorParts.qtyPerBox} < 1 then 1 else 0 end)`,
         nextCutoffAt: nextCutoff,
       })
@@ -1617,7 +1616,6 @@ export async function listOpenOrderQueueVendors(opts: {
       cutoffCount: Number(row.cutoffCount),
       totalPcs: Number(row.totalPcs),
       boxes: Math.round(Number(row.boxes) * 100) / 100,
-      holdCount: Number(row.holdCount),
       blockedCount: Number(row.blockedCount),
       nextCutoffAt: new Date(row.nextCutoffAt),
     })),
@@ -1657,7 +1655,6 @@ export async function getOpenOrderQueueVendorDetail(vendorId: number, plantId: n
         standardKanban: orderStandards.standardKanban,
         pcs: orderQueues.pcs,
         carryOverPcs: orderQueues.carryOverPcs,
-        hold: orderQueues.hold,
         blockedReason: orderQueues.blockedReason,
         blockedAt: orderQueues.blockedAt,
         cutoffAt: orderQueues.cutoffAt,

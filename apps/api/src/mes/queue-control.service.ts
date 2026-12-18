@@ -14,7 +14,7 @@ import {
   type Database,
   type Transaction,
 } from '@ares/db';
-import type { QueueAddPartInput, QueueAdjustmentInput, QueueHoldInput } from '@ares/contracts';
+import type { QueueAddPartInput, QueueAdjustmentInput } from '@ares/contracts';
 import {
   applyQueueAdjustment,
   planConsumptionReversal,
@@ -76,13 +76,12 @@ export class QueueControlService {
         userId: actor.userId,
       }).$returningId())[0]!.id;
       await writeAudit(tx, 'TT_ORDER_QUEUE', id, 'ADJUST', actor.userId,
-        { pcs: queue.pcs, carryOverPcs: queue.carryOverPcs, hold: queue.hold, status: queue.status },
+        { pcs: queue.pcs, carryOverPcs: queue.carryOverPcs, status: queue.status },
         {
           pcs: plan.pcs,
           carryOverPcs: plan.carryOverPcs,
           kanban: plan.kanban,
           qtyPerKanban: vendorPart.qtyPerBox,
-          hold: queue.hold,
           status: queue.status,
           deltaPcs: plan.deltaPcs,
           reason: input.reason,
@@ -171,29 +170,6 @@ export class QueueControlService {
         adjustmentId,
       });
       return { id, ...plan, adjustmentId };
-    });
-  }
-
-  async setHold(id: number, input: QueueHoldInput, actor: QueueActor) {
-    return this.db.transaction(async (tx) => {
-      const [queue] = await tx.select().from(orderQueues)
-        .where(eq(orderQueues.id, id)).for('update');
-      if (!queue) throw new NotFoundException('Antrean tidak ditemukan');
-      await this.checkPlant(tx, queue.vendorPartId, actor);
-      if (queue.status !== 'OPEN') throw new ConflictException('Antrean sudah dicutoff');
-      if (queue.hold === input.hold) throw new ConflictException(input.hold ? 'Antrean sudah ditahan' : 'Antrean sudah dilepas');
-      await tx.update(orderQueues).set({ hold: input.hold }).where(eq(orderQueues.id, id));
-      const adjustmentId = (await tx.insert(queueAdjustments).values({
-        queueId: id,
-        deltaPcs: 0,
-        reason: `${input.hold ? 'HOLD' : 'RELEASE'}: ${input.reason}`,
-        userId: actor.userId,
-      }).$returningId())[0]!.id;
-      const action = input.hold ? 'HOLD' : 'RELEASE';
-      await writeAudit(tx, 'TT_ORDER_QUEUE', id, action, actor.userId,
-        { pcs: queue.pcs, hold: queue.hold, status: queue.status },
-        { pcs: queue.pcs, hold: input.hold, status: queue.status, reason: input.reason, adjustmentId });
-      return { id, hold: input.hold, adjustmentId };
     });
   }
 

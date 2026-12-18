@@ -670,7 +670,6 @@ async function seedFlowContoh(plantId: number): Promise<void> {
           cutoffAt: row.cutoffAt,
           pcs: row.pcs,
           carryOverPcs: 0,
-          hold: false,
           status: 'OPEN',
           blockedReason: null,
           blockedAt: null,

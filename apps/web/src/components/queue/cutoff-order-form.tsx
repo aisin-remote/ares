@@ -8,7 +8,6 @@ import {
   addQueuePartAction,
   getCutoffResultAction,
   runCutoffAction,
-  setQueueHoldAction,
   setQueueKanbanAction,
 } from '@/app/(app)/queue/actions';
 import { Button } from '@/components/ui/button';
@@ -31,11 +30,10 @@ type QueueRow = {
   remainingKanban: number;
   equivalentKanban: number;
   standardKanban: number | null;
-  hold: boolean;
   blockedReason: string | null;
   po: CutoffPo;
 };
-type Draft = { kanban: string; hold: boolean };
+type Draft = { kanban: string };
 /** Part supplier yang belum ada di antrean cutoff ini (F-13). */
 type ExtraPart = {
   vendorPartId: number;
@@ -68,7 +66,7 @@ export function CutoffOrderForm({
 }) {
   const [savedRows, setSavedRows] = useState(rows);
   const [drafts, setDrafts] = useState<Record<number, Draft>>(() =>
-    Object.fromEntries(rows.map((row) => [row.id, { kanban: String(row.plannedKanban), hold: row.hold }])),
+    Object.fromEntries(rows.map((row) => [row.id, { kanban: String(row.plannedKanban) }])),
   );
   // Part tambahan baru masuk antrean saat disimpan/diterbitkan.
   const [added, setAdded] = useState<Array<ExtraPart & { kanban: string }>>([]);
@@ -88,26 +86,18 @@ export function CutoffOrderForm({
   const router = useRouter();
   const feedback = useFeedback();
   const backHref = `/queue/${vendorId}`;
-  const changed = savedRows.filter((row) =>
-    Number(drafts[row.id]!.kanban) !== row.plannedKanban || drafts[row.id]!.hold !== row.hold,
-  );
-  const totalKanban = savedRows.reduce((sum, row) =>
-    sum + (drafts[row.id]!.hold ? 0 : Number(drafts[row.id]!.kanban) || 0), 0,
-  );
-  const itemCount = savedRows.filter((row) =>
-    !drafts[row.id]!.hold && Number(drafts[row.id]!.kanban) > 0,
-  ).length;
+  const changed = savedRows.filter((row) => Number(drafts[row.id]!.kanban) !== row.plannedKanban);
+  const totalKanban = savedRows.reduce((sum, row) => sum + (Number(drafts[row.id]!.kanban) || 0), 0);
+  const itemCount = savedRows.filter((row) => Number(drafts[row.id]!.kanban) > 0).length;
   const anomalies = savedRows.filter((row) =>
-    !drafts[row.id]!.hold && row.standardKanban != null
-      && Number(drafts[row.id]!.kanban) !== row.standardKanban,
+    row.standardKanban != null && Number(drafts[row.id]!.kanban) !== row.standardKanban,
   );
-  const heldCount = savedRows.filter((row) => drafts[row.id]!.hold).length;
   const addedKanban = added.reduce((sum, part) => sum + (Number(part.kanban) || 0), 0);
   const addedAnomalies = added.filter((part) => part.standardKanban != null
     && Number(part.kanban) !== part.standardKanban).length;
   const pickable = extraParts.filter((part) => !added.some((a) => a.vendorPartId === part.vendorPartId));
   const requiresReason = changed.length > 0 || added.length > 0 || anomalies.length + addedAnomalies > 0;
-  const poCapacityInvalid = Boolean(selectedPoNo) && (savedRows.some(row => !drafts[row.id]!.hold && Number(drafts[row.id]!.kanban) * row.qtyPerKanban > (poForPart(row.vendorPartId)?.remainingPcs ?? 0))
+  const poCapacityInvalid = Boolean(selectedPoNo) && (savedRows.some(row => Number(drafts[row.id]!.kanban) * row.qtyPerKanban > (poForPart(row.vendorPartId)?.remainingPcs ?? 0))
     || added.some(part => Number(part.kanban) * part.qtyPerKanban > (poForPart(part.vendorPartId)?.remainingPcs ?? 0)));
   const packagingInvalid = savedRows.some(row => row.qtyPerKanban < 1) || added.some(part => part.qtyPerKanban < 1);
 
@@ -193,19 +183,12 @@ export function CutoffOrderForm({
     try {
       // Setiap hasil tersimpan langsung dicatat agar retry hanya mengirim perubahan yang belum berhasil.
       for (const row of changed) {
-        const draft = drafts[row.id]!;
-        if (Number(draft.kanban) !== row.plannedKanban) {
-          const result = await setQueueKanbanAction(row.id, { kanban: Number(draft.kanban), reason: cleanReason });
-          if ('error' in result) throw new Error(`${row.partNo}: ${result.error}`);
-          setSavedRows((old) => old.map((item) => item.id === row.id
-            ? { ...item, plannedKanban: Number(draft.kanban), equivalentKanban: Number(draft.kanban), remainingKanban: 0 }
-            : item));
-        }
-        if (draft.hold !== row.hold) {
-          const result = await setQueueHoldAction(row.id, { hold: draft.hold, reason: cleanReason });
-          if ('error' in result) throw new Error(`${row.partNo}: ${result.error}`);
-          setSavedRows((old) => old.map((item) => item.id === row.id ? { ...item, hold: draft.hold } : item));
-        }
+        const kanban = Number(drafts[row.id]!.kanban);
+        const result = await setQueueKanbanAction(row.id, { kanban, reason: cleanReason });
+        if ('error' in result) throw new Error(`${row.partNo}: ${result.error}`);
+        setSavedRows((old) => old.map((item) => item.id === row.id
+          ? { ...item, plannedKanban: kanban, equivalentKanban: kanban, remainingKanban: 0 }
+          : item));
       }
       // Part tambahan masuk antrean satu per satu; yang berhasil pindah ke daftar tersimpan.
       for (const part of added) {
@@ -215,13 +198,13 @@ export function CutoffOrderForm({
         setSavedRows((old) => [...old, {
           id: result.id, vendorPartId: part.vendorPartId, partNo: part.partNo, partName: part.partName, backNo: part.backNo,
           qtyPerKanban: part.qtyPerKanban, usesKanban: part.usesKanban, uom: part.uom, plannedKanban: kanban, remainingKanban: 0,
-          equivalentKanban: kanban, standardKanban: part.standardKanban, hold: false, blockedReason: null, po: part.po,
+          equivalentKanban: kanban, standardKanban: part.standardKanban, blockedReason: null, po: part.po,
         }]);
-        setDrafts((old) => ({ ...old, [result.id]: { kanban: String(kanban), hold: false } }));
+        setDrafts((old) => ({ ...old, [result.id]: { kanban: String(kanban) } }));
         setAdded((old) => old.filter((item) => item.vendorPartId !== part.vendorPartId));
       }
       if (!issue) {
-        feedback.success('Perubahan antrean tersimpan', `${changed.length + added.length} item diperbarui.`);
+        feedback.success('Draft tersimpan', `${changed.length + added.length} item diperbarui.`);
         setBusy(false);
         submitting.current = false;
         return;
@@ -281,11 +264,11 @@ export function CutoffOrderForm({
           <div>
             <h3 className="text-[14px] font-bold">Part dan qty order</h3>
             <p className="mt-1 text-[13px] text-ink-muted">
-              Isi kanban untuk part berkartu, atau qty sesuai satuan untuk part tanpa kanban. Aktifkan Tahan untuk melanjutkan part ke cutoff berikutnya.
+              Isi kanban untuk part berkartu, atau qty sesuai satuan untuk part tanpa kanban. Isi 0 kalau part tidak diorder.
             </p>
           </div>
           <span className="rounded-full border border-line bg-surface px-3 py-1.5 text-[12px] font-semibold">
-            {itemCount + added.length} part · {heldCount} ditahan
+            {itemCount + added.length} part
           </span>
         </div>
         <div className="scroll-slim overflow-x-auto rounded-2xl border border-line">
@@ -298,8 +281,10 @@ export function CutoffOrderForm({
                 <th scope="col" className="px-4 py-3 text-right">Standar</th>
                 <th scope="col" className="px-4 py-3">Perbandingan</th>
                 <th scope="col" className="px-4 py-3">PO / sisa</th>
-                <th scope="col" className="px-4 py-3 text-right">Qty order</th>
-                <th scope="col" className="px-5 py-3 text-center">Tahan</th>
+                <th scope="col" className="px-4 py-3 text-right">
+                  Qty order ({[...savedRows, ...added].every((row) => row.usesKanban) ? 'kanban' : 'kanban/satuan'})
+                </th>
+                <th scope="col" className="px-5 py-3"><span className="sr-only">Aksi</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -308,7 +293,7 @@ export function CutoffOrderForm({
                 const quantity = Number(draft.kanban);
                 const difference = row.standardKanban == null ? null : quantity - row.standardKanban;
                 return (
-                  <tr id={`part-${row.id}`} key={row.id} className={cn('scroll-mt-6', draft.hold && 'bg-surface')}>
+                  <tr id={`part-${row.id}`} key={row.id} className="scroll-mt-6">
                     <td className="px-5 py-4">
                       <p className="font-semibold">{row.partNo}</p>
                       <p className="mt-0.5 text-[12px] text-ink-muted">{row.partName}</p>
@@ -323,34 +308,26 @@ export function CutoffOrderForm({
                       {row.standardKanban == null ? '—' : `${row.standardKanban} ${row.usesKanban ? 'kanban' : row.uom}`}
                     </td>
                     <td className="px-4 py-4">
-                      <span className={cn('text-[12px] font-semibold',
-                        draft.hold ? 'text-ink-muted' : difference === 0 ? 'text-ok' : 'text-warn')}>
-                        {draft.hold ? 'Ditahan' : difference == null ? 'Standar belum diatur'
+                      <span className={cn('text-[12px] font-semibold', difference === 0 ? 'text-ok' : 'text-warn')}>
+                        {difference == null ? 'Standar belum diatur'
                           : difference === 0 ? 'Sesuai standar'
                             : `${difference > 0 ? '+' : ''}${numberLabel(difference)} ${row.usesKanban ? 'kanban' : row.uom}`}
                       </span>
                     </td>
-                    <td className="px-4 py-4"><PoCell selected={Boolean(selectedPoNo)} uom={row.uom} po={poForPart(row.vendorPartId)} needPcs={draft.hold ? 0 : quantity * row.qtyPerKanban} /></td>
+                    <td className="px-4 py-4"><PoCell selected={Boolean(selectedPoNo)} uom={row.uom} po={poForPart(row.vendorPartId)} needPcs={quantity * row.qtyPerKanban} /></td>
                     <td className="px-4 py-4 text-right">
                       <input
                         aria-label={`Qty order ${row.partNo} (${row.usesKanban ? 'kanban' : row.uom})`}
                         type="number" inputMode="numeric" min={0} step={1} required
                         value={draft.kanban}
-                        disabled={draft.hold || row.qtyPerKanban < 1}
+                        disabled={row.qtyPerKanban < 1}
                         onFocus={(event) => event.currentTarget.select()}
                         onChange={(event) => updateDraft(row.id, { kanban: event.target.value })}
                         className="h-10 w-28 rounded-xl border border-line bg-surface px-3 text-right text-[15px] font-semibold tabular-nums outline-none focus:border-accent disabled:opacity-50"
                       />
                       <p className="mt-1 text-[11px] text-ink-muted">{row.usesKanban ? `${row.qtyPerKanban} ${row.uom}/kanban` : row.uom}</p>
                     </td>
-                    <td className="px-5 py-4 text-center">
-                      <input
-                        type="checkbox" checked={draft.hold}
-                        aria-label={`Tahan antrean ${row.partNo}`}
-                        onChange={(event) => updateDraft(row.id, { hold: event.target.checked })}
-                        className="size-5 cursor-pointer accent-accent"
-                      />
-                    </td>
+                    <td />
                   </tr>
                 );
               })}
@@ -462,7 +439,7 @@ export function CutoffOrderForm({
             className="w-full rounded-2xl border border-line bg-surface px-4 py-3 text-[14px] outline-none focus:border-line-strong"
           />
           <p className="mt-1.5 text-[12px] text-ink-muted">
-            Wajib untuk perubahan jumlah, tahan/lepas antrean, part tambahan, atau selisih terhadap standar.
+            Wajib untuk perubahan jumlah, part tambahan, atau selisih terhadap standar.
           </p>
         </div>
       </fieldset>
@@ -482,7 +459,7 @@ export function CutoffOrderForm({
           {busy ? 'Sedang memproses…' : totalKanban + addedKanban > 0 ? 'Terbitkan Order Sheet' : 'Proses cutoff'}
         </Button>
         <Button variant="outline" icon={Save} onClick={() => void submit(false)} disabled={busy || finished || changed.length + added.length === 0}>
-          Simpan perubahan
+          Simpan draft
         </Button>
         {!busy ? <Link href={backHref} className="px-3 py-2 text-[14px] font-semibold text-ink-soft hover:text-ink">Kembali</Link> : null}
       </div>

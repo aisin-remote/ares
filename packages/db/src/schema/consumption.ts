@@ -1,5 +1,4 @@
 import {
-  boolean,
   index,
   int,
   mysqlEnum,
@@ -23,7 +22,6 @@ export const orderQueues = mysqlTable(
     cutoffAt: timestamp('CUTOFF_AT').notNull(),
     pcs: int('PCS').notNull().default(0),
     carryOverPcs: int('CARRY_OVER_PCS').notNull().default(0),
-    hold: boolean('HOLD').notNull().default(false),
     status: mysqlEnum('STATUS', ORDER_QUEUE_STATUSES).notNull().default('OPEN'),
     /** F-18: alasan cutoff belum dapat menerbitkan picklist, mis. PO item tidak aktif. */
     blockedReason: varchar('BLOCKED_REASON', { length: 1000 }),

@@ -36,12 +36,12 @@ describe('planPicklist (6.1)', () => {
   const items: QueueInput[] = [
     { vendorPartId: 1, queuePcs: 230, carryOverPcs: 20, qtyPerBox: 100 }, // 250 → 2 box, sisa 50
     { vendorPartId: 2, queuePcs: 40, carryOverPcs: 10, qtyPerBox: 100 }, // 50 → 0 box
-    { vendorPartId: 3, queuePcs: 500, carryOverPcs: 0, qtyPerBox: 50, hold: true },
+    { vendorPartId: 3, queuePcs: 0, carryOverPcs: 0, qtyPerBox: 50 }, // PPIC isi 0 → tidak diorder
   ];
 
   it('total = antrean + carry-over (6.1.1)', () => {
     const [a] = planPicklist(items);
-    expect(a).toEqual({ vendorPartId: 1, boxes: 2, pcs: 200, carryOverPcs: 50, held: false });
+    expect(a).toEqual({ vendorPartId: 1, boxes: 2, pcs: 200, carryOverPcs: 50 });
   });
 
   it('box 0 tidak masuk picklist tapi carry-over tetap tersimpan (6.1.3)', () => {
@@ -51,16 +51,15 @@ describe('planPicklist (6.1)', () => {
     expect(planPicklist(items).filter((r) => r.boxes > 0).map((r) => r.vendorPartId)).toEqual([1]);
   });
 
-  it('hold dilewati, antreannya tidak disentuh (6.1.4)', () => {
-    const c = planPicklist(items)[2]!;
-    expect(c).toEqual({ vendorPartId: 3, boxes: 0, pcs: 0, carryOverPcs: 0, held: true });
+  it('antrean yang dikoreksi ke 0 tidak diorder dan tidak menyisakan carry-over (F-13)', () => {
+    expect(planPicklist(items)[2]).toEqual({ vendorPartId: 3, boxes: 0, pcs: 0, carryOverPcs: 0 });
   });
 
   it('pembulatan berlaku untuk seluruh supplier (F-07)', () => {
     const out = planPicklist(items, 'CEIL');
     expect(out[0]).toMatchObject({ boxes: 3, pcs: 300, carryOverPcs: 0 });
     expect(out[1]).toMatchObject({ boxes: 1, pcs: 100, carryOverPcs: 0 });
-    expect(out[2]!.held).toBe(true);
+    expect(out[2]).toMatchObject({ boxes: 0, carryOverPcs: 0 });
   });
 
   it('satu supplier satu cutoff → satu daftar, urutan input dipertahankan (6.1.5)', () => {

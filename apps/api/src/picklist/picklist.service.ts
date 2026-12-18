@@ -398,7 +398,6 @@ export class PicklistService {
           queueId: orderQueues.id,
           queuePcs: orderQueues.pcs,
           carryOverPcs: orderQueues.carryOverPcs,
-          hold: orderQueues.hold,
           blockedReason: orderQueues.blockedReason,
           vendorPartId: vendorParts.id,
           vendorPartActive: vendorParts.isActive,
@@ -504,14 +503,13 @@ export class PicklistService {
           queuePcs: row.queuePcs,
           carryOverPcs: row.carryOverPcs,
           qtyPerBox: row.qtyPerBox,
-          hold: row.hold,
         })),
         cutoff.rounding,
       );
       const planByVendorPart = new Map(plans.map((plan) => [plan.vendorPartId, plan]));
       const anomalies = rows.filter((row) => {
         const plan = planByVendorPart.get(row.vendorPartId);
-        return plan != null && !plan.held && row.standardKanban != null
+        return plan != null && row.standardKanban != null
           && plan.boxes !== row.standardKanban;
       });
       const cleanReason = anomalyReason?.trim();
@@ -522,12 +520,7 @@ export class PicklistService {
       }
       const plannedRows = rows.filter((row) => (planByVendorPart.get(row.vendorPartId)?.boxes ?? 0) > 0);
 
-      const needsNextQueue = rows.some((row) => {
-        const plan = planByVendorPart.get(row.vendorPartId)!;
-        return plan.held
-          ? row.queuePcs !== 0 || row.carryOverPcs !== 0
-          : plan.carryOverPcs !== 0;
-      });
+      const needsNextQueue = rows.some((row) => planByVendorPart.get(row.vendorPartId)!.carryOverPcs !== 0);
       const next = needsNextQueue
         ? assignCutoff(
             cutoffAt,
@@ -693,23 +686,18 @@ export class PicklistService {
 
       for (const row of rows) {
         const plan = planByVendorPart.get(row.vendorPartId)!;
-        const movePcs = plan.held ? row.queuePcs : 0;
-        const moveCarry = plan.held ? row.carryOverPcs : plan.carryOverPcs;
-        if (next && (movePcs !== 0 || moveCarry !== 0)) {
+        const moveCarry = plan.carryOverPcs;
+        if (next && moveCarry !== 0) {
           await tx
             .insert(orderQueues)
             .values({
               vendorPartId: row.vendorPartId,
               cutoffAt: next.cutoffAt,
-              pcs: movePcs,
               carryOverPcs: moveCarry,
-              hold: plan.held,
             })
             .onDuplicateKeyUpdate({
               set: {
-                pcs: sql`${orderQueues.pcs} + ${movePcs}`,
                 carryOverPcs: sql`${orderQueues.carryOverPcs} + ${moveCarry}`,
-                hold: sql`${orderQueues.hold} OR ${plan.held}`,
                 updatedAt: new Date(),
               },
             });
@@ -733,7 +721,6 @@ export class PicklistService {
             status: 'OPEN',
             pcs: row.queuePcs,
             carryOverPcs: row.carryOverPcs,
-            hold: row.hold,
             blockedReason: row.blockedReason,
           },
           {
@@ -741,7 +728,7 @@ export class PicklistService {
             boxes: plan.boxes,
             orderedPcs: plan.pcs,
             carryOverPcs: plan.carryOverPcs,
-            nextCutoffAt: movePcs !== 0 || moveCarry !== 0 ? next?.cutoffAt : null,
+            nextCutoffAt: moveCarry !== 0 ? next?.cutoffAt : null,
           },
         );
       }

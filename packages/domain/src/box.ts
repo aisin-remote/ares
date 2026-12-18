@@ -15,19 +15,16 @@ export interface QueueInput {
   /** Sisa dari cutoff sebelumnya. */
   carryOverPcs: number;
   qtyPerBox: number;
-  /** F-13: di-hold PPIC → dilewati, antrean tidak disentuh (6.1.4). */
-  hold?: boolean;
 }
 
 export interface QueueResult {
   vendorPartId: number;
-  /** 0 = tidak masuk picklist (6.1.3) atau di-hold (6.1.4). */
+  /** 0 = tidak masuk picklist (6.1.3). */
   boxes: number;
   /** Pcs yang diorder = boxes × qtyPerBox. */
   pcs: number;
-  /** Carry-over baru; untuk hold: nilai lama, jangan ditulis ulang. */
+  /** Carry-over baru. */
   carryOverPcs: number;
-  held: boolean;
 }
 
 /** 6.1.2: `floor` sisa jadi carry-over (default); `ceil` bulat ke atas tanpa carry-over (F-07). */
@@ -49,14 +46,11 @@ export function pcsToBoxes(
 /**
  * 6.1: seluruh antrean satu supplier pada satu cutoff → satu picklist (6.1.5).
  * Pemanggil mengambil `boxes > 0` sebagai baris picklist dan menyimpan
- * `carryOverPcs` untuk yang tidak di-hold.
+ * `carryOverPcs`.
  */
 export function planPicklist(items: readonly QueueInput[], rounding: Rounding = 'FLOOR'): QueueResult[] {
   return items.map((it) => {
-    if (it.hold) {
-      return { vendorPartId: it.vendorPartId, boxes: 0, pcs: 0, carryOverPcs: it.carryOverPcs, held: true };
-    }
     const { boxes, carryOverPcs } = pcsToBoxes(it.queuePcs + it.carryOverPcs, it.qtyPerBox, rounding);
-    return { vendorPartId: it.vendorPartId, boxes, pcs: boxes * it.qtyPerBox, carryOverPcs, held: false };
+    return { vendorPartId: it.vendorPartId, boxes, pcs: boxes * it.qtyPerBox, carryOverPcs };
   });
 }

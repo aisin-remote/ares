@@ -48,7 +48,6 @@ export default async function CutoffOrderPage({
       remainingKanban: row.qtyPerBox > 0 ? plan.carryOverPcs / row.qtyPerBox : 0,
       equivalentKanban: row.qtyPerBox > 0 ? (row.pcs + row.carryOverPcs) / row.qtyPerBox : 0,
       standardKanban: row.standardKanban,
-      hold: row.hold,
       blockedReason: row.blockedReason,
       po: preview.po[row.vendorPartId] ?? null,
     };

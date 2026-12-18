@@ -81,7 +81,6 @@ export default async function QueuePage({
                           </p>
                           <p className="mt-1 text-[12px] text-ink-muted">
                             {row.cutoffCount} jadwal cutoff
-                            {row.holdCount > 0 ? ` · ${row.holdCount} item ditahan` : ''}
                           </p>
                         </div>
                         <div>

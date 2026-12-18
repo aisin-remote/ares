@@ -47,7 +47,7 @@ Lima peran, hak akses per aksi (bukan per halaman) dan disimpan di database, buk
 | Aksi | Boleh |
 | --- | --- |
 | Menerbitkan order manual | PPIC |
-| Mengubah antrean sebelum cutoff (tambah, kurangi, hold) | PPIC |
+| Mengubah antrean sebelum cutoff (tambah, kurangi) | PPIC |
 | Membatalkan Order Sheet yang sudah diunduh supplier | PPIC, tercatat di audit |
 | Menutup sesi scan dengan selisih | Warehouse; alasan wajib diisi |
 | Kirim ulang GR yang gagal | PPIC, Admin |
@@ -165,7 +165,7 @@ Prioritas: **M** = wajib di v1, **S** = sebaiknya v1, **L** = setelah v1.
 | F-10 | Job tarik hasil produksi dari API aplikasi produksi (MES) per interval, cursor sejak record terakhir, explode BOM → event konsumsi per komponen | M |
 | F-11 | Kunci idempoten per record MES; layar scan produksi ARES hanya sebagai cadangan bila API MES tidak tersedia | M |
 | F-12 | Antrean per vendor part: pcs terakumulasi, ekuivalen box, sisa carry-over, waktu cutoff berikutnya | M |
-| F-13 | PPIC mengoreksi jumlah order dalam kanban penuh, atau hold satu vendor part dari cutoff berikutnya; sistem mengonversi kanban ke pcs berdasarkan qty/box, alasan wajib dan tercatat | M |
+| F-13 | PPIC mengoreksi jumlah order dalam kanban penuh; part yang tidak diorder diisi 0 (opsi hold dihapus, keputusan pemilik proyek 2026-12-18). Sistem mengonversi kanban ke pcs berdasarkan qty/box, alasan wajib dan tercatat | M |
 | F-13A | Master standar order massal per supplier-part dalam kanban: PPIC memilih supplier, mengisi seluruh part, lalu menyimpan sekaligus; antrean menampilkan selisih jumlah order terhadap standar sebagai penanda anomali | M |
 | F-14 | Konsumsi setelah Order Sheet hari cutoff itu terbit otomatis masuk hari cutoff berikutnya | M |
 | F-15 | Pembatalan/koreksi scan produksi (salah scan) membalik konsumsi selama antrean belum dicutoff | S |
@@ -174,7 +174,7 @@ Prioritas: **M** = wajib di v1, **S** = sebaiknya v1, **L** = setelah v1.
 
 | ID | Kebutuhan | Prio |
 | --- | --- | --- |
-| F-16 | PPIC membuka halaman persiapan order per supplier dan cutoff untuk mengedit jumlah kanban serta hold/release seluruh part, lalu menyimpan perubahan atau menerbitkan setelah cutoff tercapai. Alasan wajib bila ada perubahan atau selisih standar; worker mengecek PO dan menerbitkan Order Sheet, lalu halaman detail dokumen terbuka | M |
+| F-16 | PPIC membuka halaman persiapan order per supplier dan cutoff untuk mengedit jumlah kanban seluruh part, lalu menyimpan draft atau menerbitkan setelah cutoff tercapai. Alasan wajib bila ada perubahan atau selisih standar; worker mengecek PO dan menerbitkan Order Sheet, lalu halaman detail dokumen terbuka | M |
 | F-17 | Order manual: PPIC boleh memilih supplier aktif mana pun tanpa batas plant supplier; pilih tanggal kirim, lalu isi jumlah box pada daftar seluruh vendor part (0 = tidak dipesan), atau upload Excel; plant dan nomor Order Sheet mengikuti plant Aisin PPIC | M |
 | F-18 | Vendor part tanpa PO item aktif: tidak diterbitkan, tampil sebagai *blocked* di dashboard PPIC dengan alasan | M |
 | F-19 | Validasi open qty PO: outstanding Order Sheet per PO item ≤ open qty; melebihi → blocked | S |
@@ -267,7 +267,7 @@ Aturan ini adalah acuan tunggal untuk fungsi murni di `packages/domain`; setiap 
 1. `total_pcs = antrean_pcs + carry_over_pcs`.
 2. Default `floor`: `box = floor(total_pcs / qty_per_box)`, `carry_over_baru = total_pcs mod qty_per_box`. Opsi `ceil` (F-07): `box = ceil(total_pcs / qty_per_box)`, carry-over 0.
 3. `box = 0` → vendor part tidak masuk Order Sheet; carry-over tetap tersimpan.
-4. Vendor part dengan status hold (F-13) dilewati; antreannya tidak dihapus.
+4. Vendor part yang dikoreksi PPIC ke 0 (F-13) tidak masuk Order Sheet dan tidak menyisakan carry-over.
 5. Semua vendor part satu supplier pada satu cutoff masuk satu Order Sheet.
 
 **6.2 Cutoff dan kalender**

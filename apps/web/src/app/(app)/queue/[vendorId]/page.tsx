@@ -147,9 +147,7 @@ export default async function QueueVendorDetailPage({
                             {row.remainingKanban.toLocaleString('id-ID', { maximumFractionDigits: 2 })} {row.usesKanban ? 'kanban' : row.uom}
                           </Td>
                           <Td>
-                            {row.hold ? (
-                              <span className="font-semibold text-warn">Ditahan</span>
-                            ) : row.blockedReason ? (
+                            {row.blockedReason ? (
                               <div className="max-w-72">
                                 <span className="font-semibold text-ng">Perlu diperiksa</span>
                                 <p className="mt-1 text-[12px] leading-4 text-ink-muted">

@@ -27,12 +27,6 @@ export const queueAddPartSchema = z.object({
 });
 export type QueueAddPartInput = z.infer<typeof queueAddPartSchema>;
 
-export const queueHoldSchema = z.object({
-  hold: z.boolean(),
-  reason: z.string().trim().min(3, 'Alasan minimal 3 karakter').max(255),
-});
-export type QueueHoldInput = z.infer<typeof queueHoldSchema>;
-
 export const runCutoffSchema = z.object({
   sapPoNo: z.string().trim().min(1).max(16).optional(),
   vendorId: z.coerce.number().int().positive('Supplier tidak valid'),
