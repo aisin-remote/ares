@@ -5,7 +5,8 @@ import { jamCetak, nomorRevisi, tanggalCetak, tanggalJamPabrik } from './format'
 import { AISIN_LOGO } from './aisin-logo';
 
 /**
- * Tiga kartu horizontal per A4, mengikuti kartu purchase yang dipakai supplier.
+ * Tiga kartu horizontal 180 × 80 mm per A4, mengikuti kartu purchase yang
+ * dipakai supplier (ukuran fisik dari pemilik proyek 2026-12-18).
  *
  * Satu kartu = satu tabel tertutup: hanya bingkai luar yang punya garis tepi,
  * tiap baris memberi garis bawah dan tiap sel garis kanan. Garis vertikal
@@ -24,19 +25,23 @@ export function kanbanDocument(
   // Lebar kolom terhadap kartu; bagian kiri baris tengah = 76 %, jadi dihitung ulang terhadap 76.
   const col = { a: '24%', c: '26%', d: '24%' } as const;
   const inLeft = (pct: number) => `${(pct / 76) * 100}%`;
+  const MM = 72 / 25.4;
+  const CARD_W = 180 * MM;
+  const CARD_H = 80 * MM;
+  const PAGE_W = 595.28; // lebar A4; kartu di tengah
   const s = StyleSheet.create({
-    page: { paddingVertical: 14, paddingHorizontal: 14, fontFamily: 'Helvetica', color: INK },
-    card: { height: 262, borderWidth: 1.4, borderColor: INK, marginBottom: 8 },
+    page: { paddingVertical: 14, paddingHorizontal: (PAGE_W - CARD_W) / 2, fontFamily: 'Helvetica', color: INK },
+    card: { width: CARD_W, height: CARD_H, borderWidth: 1.4, borderColor: INK, marginBottom: 8 },
     row: { flexDirection: 'row', borderBottomWidth: LINE, borderColor: INK },
-    cell: { borderRightWidth: LINE, borderColor: INK, paddingVertical: 4, paddingHorizontal: 6 },
+    cell: { borderRightWidth: LINE, borderColor: INK, paddingVertical: 3, paddingHorizontal: 6 },
     last: { borderRightWidth: 0 },
     label: { fontSize: 6, color: '#555', marginBottom: 2 },
     value: { fontSize: 9, fontFamily: 'Helvetica-Bold' },
     small: { fontSize: 7 },
-    header: { height: 38, alignItems: 'center', paddingHorizontal: 8 },
+    header: { height: 30, alignItems: 'center', paddingHorizontal: 8 },
     badge: { backgroundColor: INK, color: '#fff', paddingVertical: 4, paddingHorizontal: 10, fontSize: 8, fontFamily: 'Helvetica-Bold' },
-    // Rasio logo 916×272: tinggi 32 pt cukup agar nama perusahaan di bawah wordmark tetap terbaca.
-    logo: { width: 108, height: 32, objectFit: 'contain' },
+    // Rasio logo 916×272: tinggi 26 pt masih cukup agar nama perusahaan di bawah wordmark terbaca.
+    logo: { width: 88, height: 26, objectFit: 'contain' },
     qr: { width: 80, height: 80 },
     fill: { flexGrow: 1, justifyContent: 'center' },
   });
@@ -47,7 +52,7 @@ export function kanbanDocument(
   return (
     <Document title={`Kanban ${no}`} author="ARES" subject={`Kanban ${data.vendorName}`}>
       {pages.map((cards, page) => (
-        <Page key={page} size={data.preview ? [595.28, 298] : 'A4'} style={s.page}>
+        <Page key={page} size={data.preview ? [PAGE_W, CARD_H + 36] : 'A4'} style={s.page}>
           {cards.map((card) => (
             <View key={card.kanbanId} style={s.card} wrap={false}>
               {/* Kepala kartu */}
@@ -58,7 +63,7 @@ export function kanbanDocument(
               </View>
 
               {/* Baris 1: supplier | part | order sheet */}
-              <View style={[s.row, { height: 44 }]}>
+              <View style={[s.row, { height: 40 }]}>
                 <View style={[s.cell, { width: col.a }]}>
                   <Text style={s.label}>Supplier code / name</Text>
                   <Text style={s.value}>{data.sapVendorNo}</Text>
@@ -66,7 +71,7 @@ export function kanbanDocument(
                 </View>
                 <View style={[s.cell, { width: '52%' }]}>
                   <Text style={s.label}>Part number / name</Text>
-                  <Text style={[s.value, { fontSize: 13 }]}>{card.partNo}</Text>
+                  <Text style={[s.value, { fontSize: 12 }]}>{card.partNo}</Text>
                   <Text style={{ fontSize: 8 }}>{card.partName}</Text>
                 </View>
                 <View style={[s.cell, s.last, { width: col.d }]}>
@@ -77,9 +82,9 @@ export function kanbanDocument(
               </View>
 
               {/* Baris 2: dua sub-baris di kiri, QR di kanan setinggi keduanya */}
-              <View style={[s.row, { height: 84 }]}>
+              <View style={[s.row, { height: 82 }]}>
                 <View style={{ width: '76%', borderRightWidth: LINE, borderColor: INK }}>
-                  <View style={[s.row, { height: 42 }]}>
+                  <View style={[s.row, { height: 41 }]}>
                     <View style={[s.cell, { width: inLeft(24) }]}>
                       <Text style={s.label}>Shipping date / time</Text>
                       <Text style={s.value}>{data.preview ? '-' : tanggalJamPabrik(data.cutoffAt)}</Text>
@@ -93,14 +98,14 @@ export function kanbanDocument(
                       <Text style={s.value}>{card.supplierPartNo}</Text>
                     </View>
                   </View>
-                  <View style={{ flexDirection: 'row', height: 42 }}>
+                  <View style={{ flexDirection: 'row', height: 41 }}>
                     <View style={[s.cell, { width: inLeft(24) }]}>
                       <Text style={s.label}>DO#</Text>
                       <Text style={s.value}>{data.preview ? '-' : no}</Text>
                     </View>
                     <View style={[s.cell, s.last, { width: inLeft(52) }]}>
                       <Text style={s.label}>Box qty / UOM</Text>
-                      <Text style={{ fontSize: 18, fontFamily: 'Helvetica-Bold' }}>{card.qtyPerBox} {card.uom}</Text>
+                      <Text style={{ fontSize: 16, fontFamily: 'Helvetica-Bold' }}>{card.qtyPerBox} {card.uom}</Text>
                     </View>
                   </View>
                 </View>

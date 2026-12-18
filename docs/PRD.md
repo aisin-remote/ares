@@ -187,7 +187,7 @@ Prioritas: **M** = wajib di v1, **S** = sebaiknya v1, **L** = setelah v1.
 | F-21 | Penomoran Order Sheet 12 digit: initial plant (BODY=7, UNIT=8, ELECTRIC=9) + YYMMDD tanggal delivery + running 3 digit per plant/tanggal + recovery 2 digit; aman dari dua proses bersamaan | M |
 | F-22 | Satu kanban per box dengan ID unik (ULID) dan serial berurutan per part; QR berisi ID kanban saja | M |
 | F-23 | PDF Order Sheet: format supplier berisi header supplier/plant, shipping dan delivery, QR, tabel part/back no/box/pcs, barcode; CSV supplier tersedia dalam UTF-16LE tab-delimited | M |
-| F-24 | PDF kanban: 3 kartu horizontal per A4 berisi part, supplier part, back number besar, qty/box, supplier, dock, cycle, serial, QR, nomor Order Sheet | M |
+| F-24 | PDF kanban: 3 kartu horizontal 180 × 80 mm per A4 berisi part, supplier part, back number besar, qty/box, supplier, dock, cycle, serial, QR, nomor Order Sheet | M |
 | F-25 | Recovery Order Sheet: base order sama, dua digit terakhir menjadi urutan recovery, hanya memuat line yang belum diterima; kanban lama yang `MISSING` tetap berlaku | M |
 | F-26 | Cetak ulang PDF oleh PPIC dan supplier; setiap unduhan tercatat | M |
 | F-27 | PDF dibuat di worker dan disimpan; permintaan cetak ulang tidak menghitung ulang | S |
@@ -612,7 +612,7 @@ Irisan vertikal tipis dulu, dipakai supplier pilot, baru dilebarkan. Estimasi un
 - [ ] Apakah SAP membutuhkan goods issue dari ARES, atau backflush cukup dari konfirmasi produksi?
 - [ ] Aplikasi produksi mana yang menyediakan API hasil produksi, dan kontraknya: endpoint, autentikasi, cursor/paginasi, ID record, seberapa sering boleh ditarik?
 - [ ] Apakah API MES memberi tahu record yang dibatalkan/dikoreksi, agar konsumsi bisa dibalik (F-15)?
-- [ ] Ukuran fisik kartu kanban dan printer yang dipakai supplier (menentukan layout F-24).
+- [x] Ukuran fisik kartu kanban: 180 × 80 mm (pemilik proyek 2026-12-18). Printer supplier belum diketahui.
 
 ## 14. Glosarium
 
