@@ -12,7 +12,7 @@ import { useFeedback } from '@/components/ui/feedback-provider';
 import { isPoValidForDelivery, orderQuantityLimit } from '@ares/domain';
 
 const INPUT =
-  'h-11 w-full rounded-2xl border border-line bg-surface px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card';
+  'h-11 w-full rounded-2xl border border-line bg-field px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card';
 const LABEL = 'mb-2 block text-[14px] font-semibold';
 
 function kosongkanJumlah(parts: OrderOption['parts']): Record<number, string> {
@@ -393,7 +393,7 @@ export function ManualOrderForm({
                           value={boxesByPart[part.id] ?? '0'}
                           onFocus={(event) => event.currentTarget.select()}
                           onChange={(event) => ubahJumlah(part.id, event.target.value)}
-                          className={cn('h-10 w-28 rounded-xl border bg-surface px-3 text-right text-[15px] font-semibold tabular outline-none transition-colors focus:border-accent focus:bg-card disabled:opacity-50', qtyError ? 'border-ng' : 'border-line')}
+                          className={cn('h-10 w-28 rounded-xl border bg-field px-3 text-right text-[15px] font-semibold tabular outline-none transition-colors focus:border-accent focus:bg-card disabled:opacity-50', qtyError ? 'border-ng' : 'border-line')}
                         />
                         <div id={`qty-help-${part.id}`} className="mt-2 text-xs leading-5 text-ink-muted">
                           {poReady && !selectedPoNo ? 'Pilih nomor PO untuk melihat sisa qty.' : poReady ? <><span className="block">Sisa PO {po.sisa.toLocaleString('id-ID')} {part.uom}{part.usesKanban ? ` · ${part.qtyPerBox.toLocaleString('id-ID')} ${part.uom}/box` : ''}</span><span className="block font-semibold text-ink-soft">Maksimal {maxQty.toLocaleString('id-ID')} {unit}</span></> : 'Menunggu pemeriksaan PO'}

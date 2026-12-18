@@ -187,7 +187,7 @@ export function SelectSearch({
           }
         }}
         className={cn(
-          'flex w-full items-center gap-2 border border-line bg-surface pl-4 text-left text-[15px]',
+          'flex w-full items-center gap-2 border border-line bg-field pl-4 text-left text-[15px]',
           'outline-none transition-colors duration-200 hover:border-line-strong',
           'focus-visible:border-line-strong focus-visible:bg-card disabled:cursor-not-allowed disabled:opacity-50',
           open && 'border-line-strong bg-card',
@@ -249,7 +249,7 @@ export function SelectSearch({
                   aria-label="Cari pilihan"
                   aria-controls={listId}
                   placeholder="Cari…"
-                  className="h-9 w-full rounded-xl border border-line bg-surface px-3 text-[14px] outline-none focus:border-line-strong focus:bg-card"
+                  className="h-9 w-full rounded-xl border border-line bg-field px-3 text-[14px] outline-none focus:border-line-strong focus:bg-card"
                 />
               </div>
               <ul

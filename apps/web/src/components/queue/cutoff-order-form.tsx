@@ -48,7 +48,7 @@ type ExtraPart = {
 };
 type Delivery = { deliveryDate: string; arrivalTime: string } | { error: string };
 const numberLabel = (value: number) => value.toLocaleString('id-ID', { maximumFractionDigits: 2 });
-const inputClass = 'h-11 w-full rounded-2xl border border-line bg-surface px-4 text-[14px] outline-none focus:border-line-strong';
+const inputClass = 'h-11 w-full rounded-2xl border border-line bg-field px-4 text-[14px] outline-none focus:border-line-strong';
 
 export function CutoffOrderForm({
   vendorId, vendorName, sapVendorNo, cutoffAt, cutoffLabel, canRun, delivery, rows, extraParts, poWindows,
@@ -323,7 +323,7 @@ export function CutoffOrderForm({
                         disabled={row.qtyPerKanban < 1}
                         onFocus={(event) => event.currentTarget.select()}
                         onChange={(event) => updateDraft(row.id, { kanban: event.target.value })}
-                        className="h-10 w-28 rounded-xl border border-line bg-surface px-3 text-right text-[15px] font-semibold tabular-nums outline-none focus:border-accent disabled:opacity-50"
+                        className="h-10 w-28 rounded-xl border border-line bg-field px-3 text-right text-[15px] font-semibold tabular-nums outline-none focus:border-accent disabled:opacity-50"
                       />
                       <p className="mt-1 text-[11px] text-ink-muted">{row.usesKanban ? `${row.qtyPerKanban} ${row.uom}/kanban` : row.uom}</p>
                     </td>
@@ -367,7 +367,7 @@ export function CutoffOrderForm({
                           setAdded((old) => old.map((item) => item.vendorPartId === part.vendorPartId ? { ...item, kanban } : item));
                           setError(undefined);
                         }}
-                        className="h-10 w-28 rounded-xl border border-line bg-surface px-3 text-right text-[15px] font-semibold tabular-nums outline-none focus:border-accent"
+                        className="h-10 w-28 rounded-xl border border-line bg-field px-3 text-right text-[15px] font-semibold tabular-nums outline-none focus:border-accent"
                       />
                       <p className="mt-1 text-[11px] text-ink-muted">{part.usesKanban ? `${part.qtyPerKanban} ${part.uom}/kanban` : part.uom}</p>
                     </td>
@@ -436,7 +436,7 @@ export function CutoffOrderForm({
             id="queue-reason" value={reason} rows={3} maxLength={255}
             onChange={(event) => { setReason(event.target.value); setError(undefined); }}
             placeholder="Contoh: penyesuaian kebutuhan produksi"
-            className="w-full rounded-2xl border border-line bg-surface px-4 py-3 text-[14px] outline-none focus:border-line-strong"
+            className="w-full rounded-2xl border border-line bg-field px-4 py-3 text-[14px] outline-none focus:border-line-strong"
           />
           <p className="mt-1.5 text-[12px] text-ink-muted">
             Wajib untuk perubahan jumlah, part tambahan, atau selisih terhadap standar.

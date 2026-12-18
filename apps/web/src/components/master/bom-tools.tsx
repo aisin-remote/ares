@@ -13,7 +13,7 @@ import { Table, Th, Td, Tr } from '../ui/table';
 import { SelectSearch } from '../ui/select-search';
 
 const INPUT =
-  'h-11 rounded-2xl border border-line bg-surface px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card';
+  'h-11 rounded-2xl border border-line bg-field px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card';
 
 /**
  * Dua alat di atas tabel BOM (F-03): upload Excel dan pratinjau penguraian.

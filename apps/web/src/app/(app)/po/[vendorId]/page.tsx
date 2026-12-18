@@ -30,7 +30,7 @@ export default async function PoVendorPage({
   const supplier = suppliers[0];
   if (!supplier) notFound();
   const total = (field: 'openQty' | 'orderedPcs' | 'remainingPcs') => number(items.reduce((sum, row) => sum + row[field], 0));
-  const inputClass = 'h-11 rounded-2xl border border-line bg-surface px-3 text-[14px] text-ink outline-none focus:border-line-strong';
+  const inputClass = 'h-11 rounded-2xl border border-line bg-field px-3 text-[14px] text-ink outline-none focus:border-line-strong';
 
   return (
     <>

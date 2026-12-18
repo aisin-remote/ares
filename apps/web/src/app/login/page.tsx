@@ -132,7 +132,7 @@ export default function LoginPage() {
                   autoFocus
                   required
                   minLength={12}
-                  className="h-12 w-full rounded-2xl border border-line bg-surface px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card"
+                  className="h-12 w-full rounded-2xl border border-line bg-field px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card"
                 />
                 <p className="mt-2 text-[12px] text-ink-muted">Minimal 12 karakter.</p>
               </div>
@@ -147,7 +147,7 @@ export default function LoginPage() {
                   autoComplete="new-password"
                   required
                   minLength={12}
-                  className="h-12 w-full rounded-2xl border border-line bg-surface px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card"
+                  className="h-12 w-full rounded-2xl border border-line bg-field px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card"
                 />
               </div>
               <ErrorMessage message={state.error} />
@@ -174,7 +174,7 @@ export default function LoginPage() {
                   autoComplete="username"
                   autoFocus
                   required
-                  className="h-12 w-full rounded-2xl border border-line bg-surface px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card"
+                  className="h-12 w-full rounded-2xl border border-line bg-field px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card"
                 />
               </div>
 
@@ -189,7 +189,7 @@ export default function LoginPage() {
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     required
-                    className="h-12 w-full rounded-2xl border border-line bg-surface px-4 pr-12 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card"
+                    className="h-12 w-full rounded-2xl border border-line bg-field px-4 pr-12 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card"
                   />
                   <button
                     type="button"

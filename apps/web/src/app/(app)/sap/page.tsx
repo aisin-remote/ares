@@ -131,7 +131,7 @@ export default async function SapPage({
               type="date"
               name="from"
               defaultValue={from}
-              className="h-10 rounded-xl border border-line bg-surface px-3 text-[14px] text-ink outline-none focus:border-line-strong"
+              className="h-10 rounded-xl border border-line bg-field px-3 text-[14px] text-ink outline-none focus:border-line-strong"
             />
           </label>
           <label className="grid gap-1 text-[12px] font-semibold text-ink-muted">
@@ -140,7 +140,7 @@ export default async function SapPage({
               type="date"
               name="to"
               defaultValue={to}
-              className="h-10 rounded-xl border border-line bg-surface px-3 text-[14px] text-ink outline-none focus:border-line-strong"
+              className="h-10 rounded-xl border border-line bg-field px-3 text-[14px] text-ink outline-none focus:border-line-strong"
             />
           </label>
           <button className="h-10 rounded-full bg-accent px-4 text-[13px] font-semibold text-white">

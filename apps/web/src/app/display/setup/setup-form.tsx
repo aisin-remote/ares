@@ -26,12 +26,12 @@ export function DisplaySetupForm() {
           Kode perangkat
           <input name="deviceCode" autoFocus autoComplete="username" required
             placeholder="Contoh: RECEIVING-TV-01"
-            className="mt-2 h-12 w-full rounded-2xl border border-line bg-surface px-4 text-[14px] outline-none focus:border-line-strong focus:bg-card" />
+            className="mt-2 h-12 w-full rounded-2xl border border-line bg-field px-4 text-[14px] outline-none focus:border-line-strong focus:bg-card" />
         </label>
         <label className="block text-[13px] font-semibold">
           Token perangkat
           <input name="token" type="password" autoComplete="current-password" required
-            className="mt-2 h-12 w-full rounded-2xl border border-line bg-surface px-4 text-[14px] outline-none focus:border-line-strong focus:bg-card" />
+            className="mt-2 h-12 w-full rounded-2xl border border-line bg-field px-4 text-[14px] outline-none focus:border-line-strong focus:bg-card" />
         </label>
         {state.error ? <p role="alert" className="flex items-center gap-2 text-[13px] text-ng">
           <AlertCircle className="size-4 shrink-0" aria-hidden />{state.error}

@@ -52,7 +52,7 @@ export function CancelReceipt({ id, reversal = false }: { id: string; reversal?:
           onChange={(e) => setAlasan(e.target.value)}
           maxLength={255}
           placeholder={reversal ? 'Alasan GR reversal' : 'Alasan'}
-          className="h-8 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-[12px] outline-none focus:border-line-strong"
+          className="h-8 min-w-0 flex-1 rounded-xl border border-line bg-field px-3 text-[12px] outline-none focus:border-line-strong"
         />
         <button
           type="button"

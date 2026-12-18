@@ -93,7 +93,7 @@ export function OverrideShipment({ id, lines }: { id: string; lines: Line[] }) {
             maxLength={255}
             onChange={(event) => setReason(event.target.value)}
             placeholder="Alasan koreksi (wajib)"
-            className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-4 text-[14px] outline-none focus:border-line-strong"
+            className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-field px-4 text-[14px] outline-none focus:border-line-strong"
           />
           <button
             type="button"

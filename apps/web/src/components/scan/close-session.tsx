@@ -175,7 +175,7 @@ export function CloseSession({
               maxLength={255}
               rows={2}
               placeholder="Contoh: truk datang kurang 2 box, supplier konfirmasi menyusul besok"
-              className="w-full rounded-2xl border border-line bg-surface px-4 py-3 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card"
+              className="w-full rounded-2xl border border-line bg-field px-4 py-3 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card"
             />
           </div>
         ) : null}

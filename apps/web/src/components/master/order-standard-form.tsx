@@ -172,7 +172,7 @@ export function OrderStandardForm({ vendors }: { vendors: OrderStandardOption[] 
                                 [part.id]: event.target.value,
                               }))
                             }
-                            className="h-10 w-full rounded-xl border border-line bg-surface px-3 pr-16 text-right text-[15px] font-semibold tabular outline-none transition-colors placeholder:text-ink-muted focus:border-accent focus:bg-card"
+                            className="h-10 w-full rounded-xl border border-line bg-field px-3 pr-16 text-right text-[15px] font-semibold tabular outline-none transition-colors placeholder:text-ink-muted focus:border-accent focus:bg-card"
                           />
                           <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-ink-muted">
                             {part.usesKanban ? 'kanban' : part.uom}

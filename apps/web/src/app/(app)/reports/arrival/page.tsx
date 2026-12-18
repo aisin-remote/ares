@@ -55,7 +55,7 @@ export default async function SupplierPerformancePage({ searchParams }: { search
   const page = Math.min(pages, Math.max(1, Math.floor(Number(params.page)) || 1));
   const visibleOrders = details.slice((page - 1) * 25, page * 25);
   const total = report?.total;
-  const inputClass = 'h-11 rounded-2xl border border-line bg-surface px-3 text-[14px] text-ink outline-none focus:border-line-strong';
+  const inputClass = 'h-11 rounded-2xl border border-line bg-field px-3 text-[14px] text-ink outline-none focus:border-line-strong';
 
   return (
     <>

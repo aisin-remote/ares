@@ -16,7 +16,8 @@
   --color-canvas: #e6e0d8;
   --color-shell: #ffffff;
   --color-surface: #f7f6f3;
-  --color-field: var(--color-surface);
+  /* Isian yang bisa diisi tampil putih; abu (surface) berarti hanya baca. */
+  --color-field: var(--color-card);
   --color-card: #ffffff;
 
   --color-line: #ebeae5;

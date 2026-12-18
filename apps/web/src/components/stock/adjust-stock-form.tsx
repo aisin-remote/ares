@@ -7,7 +7,7 @@ import { adjustStockAction } from '@/app/(app)/stock/actions';
 import { useFeedback } from '@/components/ui/feedback-provider';
 
 const INPUT =
-  'h-11 rounded-2xl border border-line bg-surface px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card';
+  'h-11 rounded-2xl border border-line bg-field px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card';
 
 /**
  * Penyesuaian stok manual (F-42). Selisih boleh negatif; alasan wajib —

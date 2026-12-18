@@ -58,7 +58,7 @@ export function OpenSessionForm({ handheld = false }: { handheld?: boolean }) {
           spellCheck={false}
           placeholder="ARES:D:826092300100"
           className={cn(
-            'tabular h-12 min-w-0 rounded-2xl border border-line bg-surface px-4 text-[16px] font-semibold outline-none transition-colors duration-200 placeholder:text-[14px] placeholder:font-normal placeholder:text-ink-muted focus:border-ink focus:bg-card',
+            'tabular h-12 min-w-0 rounded-2xl border border-line bg-field px-4 text-[16px] font-semibold outline-none transition-colors duration-200 placeholder:text-[14px] placeholder:font-normal placeholder:text-ink-muted focus:border-ink focus:bg-card',
             handheld ? 'shrink-0' : 'flex-1',
           )}
         />

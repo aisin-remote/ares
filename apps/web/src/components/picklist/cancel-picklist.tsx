@@ -68,7 +68,7 @@ export function CancelPicklist({ id }: { id: string }) {
           onChange={(e) => setAlasan(e.target.value)}
           maxLength={255}
           placeholder="Alasan pembatalan"
-          className="h-9 w-56 rounded-2xl border border-line bg-surface px-4 text-[14px] outline-none transition-colors focus:border-line-strong focus:bg-card"
+          className="h-9 w-56 rounded-2xl border border-line bg-field px-4 text-[14px] outline-none transition-colors focus:border-line-strong focus:bg-card"
         />
         <button
           type="button"

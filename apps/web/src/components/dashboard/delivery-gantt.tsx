@@ -248,12 +248,12 @@ export function DeliveryGantt({
           <label className="grid gap-1.5 text-[12px] font-semibold text-ink-muted">
             Tanggal mulai
             <input type="date" name="start_date" defaultValue={startDate}
-              className="h-10 rounded-xl border border-line bg-surface px-3 text-[13px] font-medium text-ink outline-none focus:border-line-strong" />
+              className="h-10 rounded-xl border border-line bg-field px-3 text-[13px] font-medium text-ink outline-none focus:border-line-strong" />
           </label>
           <label className="grid gap-1.5 text-[12px] font-semibold text-ink-muted">
             Tanggal akhir
             <input type="date" name="end_date" defaultValue={endDate}
-              className="h-10 rounded-xl border border-line bg-surface px-3 text-[13px] font-medium text-ink outline-none focus:border-line-strong" />
+              className="h-10 rounded-xl border border-line bg-field px-3 text-[13px] font-medium text-ink outline-none focus:border-line-strong" />
           </label>
           <button type="submit" className="h-10 rounded-full bg-accent px-5 text-[13px] font-semibold text-white hover:bg-accent-soft">
             Tampilkan

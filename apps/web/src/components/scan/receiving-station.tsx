@@ -258,7 +258,7 @@ export function ReceivingStation({
               spellCheck={false}
               aria-label="QR kanban"
               placeholder={manual ? 'Ketik kode kanban' : 'Siap — tembak QR kanban'}
-              className="tabular h-12 min-w-0 flex-1 rounded-2xl border-2 border-line bg-surface px-4 text-[17px] font-semibold outline-none transition-colors duration-200 placeholder:text-[14px] placeholder:font-normal placeholder:text-ink-muted focus:border-ink focus:bg-card @[1280px]:h-14 @[1280px]:w-full @[1280px]:text-[18px] @[1280px]:placeholder:text-[15px]"
+              className="tabular h-12 min-w-0 flex-1 rounded-2xl border-2 border-line bg-field px-4 text-[17px] font-semibold outline-none transition-colors duration-200 placeholder:text-[14px] placeholder:font-normal placeholder:text-ink-muted focus:border-ink focus:bg-card @[1280px]:h-14 @[1280px]:w-full @[1280px]:text-[18px] @[1280px]:placeholder:text-[15px]"
             />
             <div className="flex shrink-0 items-center gap-2 @[1280px]:mt-4">
               <IconButton

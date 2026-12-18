@@ -9,7 +9,7 @@ import { cn } from '../ui/cn';
 import { useFeedback } from '../ui/feedback-provider';
 
 const INPUT =
-  'h-11 rounded-2xl border border-line bg-surface px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card';
+  'h-11 rounded-2xl border border-line bg-field px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card';
 const LABEL = 'mb-2 block text-[14px] font-semibold';
 
 interface Line {
@@ -154,7 +154,7 @@ export function ConfirmShipmentForm({
                     onChange={(e) => setShipped((old) => ({ ...old, [l.id]: e.target.value }))}
                     aria-label={`Qty dikirim ${l.partNo} (${l.usesKanban ? 'box' : l.uom})`}
                     className={cn(
-                      'tabular h-10 w-24 rounded-2xl border bg-surface px-3 text-right text-[15px] font-semibold outline-none transition-colors focus:bg-card',
+                      'tabular h-10 w-24 rounded-2xl border bg-field px-3 text-right text-[15px] font-semibold outline-none transition-colors focus:bg-card',
                       kurang ? 'border-warn text-warn' : 'border-line focus:border-line-strong',
                     )}
                   />

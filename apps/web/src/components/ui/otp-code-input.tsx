@@ -52,7 +52,7 @@ export function OtpCodeInput({
               return (
                 <span
                   key={index}
-                  className={`grid h-14 min-w-0 flex-1 place-items-center rounded-xl border bg-surface font-mono text-[22px] font-bold tabular-nums transition-colors duration-150 ${
+                  className={`grid h-14 min-w-0 flex-1 place-items-center rounded-xl border bg-field font-mono text-[22px] font-bold tabular-nums transition-colors duration-150 ${
                     active
                       ? 'border-accent bg-card ring-2 ring-accent/15'
                       : value[index]
