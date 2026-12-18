@@ -60,6 +60,23 @@ export async function resendOrderEmailAction(reference: string): Promise<{ deliv
   }
 }
 
+/** F-25: recovery yang gagal terbit saat penerimaan ditutup, diterbitkan PPIC. */
+export async function issueRecoveryAction(
+  receiptId: string,
+  reference: string,
+): Promise<{ publicId: string; revision: number } | { error: string }> {
+  try {
+    const res = await apiFetch<{ publicId: string; revision: number }>(
+      `/receipts/${encodeURIComponent(receiptId)}/recovery`, { method: 'POST', body: '{}' });
+    revalidatePath('/picklist');
+    revalidatePath(`/picklist/${reference}`);
+    return res;
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: toMessage(err) };
+  }
+}
+
 /** F-17 order manual. */
 export async function issueManualAction(
   input: IssueManualPicklistInput,

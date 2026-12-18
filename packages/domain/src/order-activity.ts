@@ -10,8 +10,10 @@ export function describeOrderActivity(entity: string, action: string, before: un
       Array.isArray(next.missingKanbanIds) && next.missingKanbanIds.length
         ? `${next.missingKanbanIds.length} box belum diterima` : null,
       text(next.reason),
+      text(next.recoveryError) ? 'recovery belum terbit' : null,
     ].filter(Boolean).join(' · ') || null };
     if (action === 'CANCEL') return { title: 'Penerimaan dibatalkan', detail: text(next.note) };
+    if (action === 'ISSUE_RECOVERY') return { title: 'Recovery diterbitkan PPIC', detail: 'Kekurangan penerimaan dikirim ulang ke supplier' };
     return null;
   }
   if (entity !== 'TT_PICKLIST_H') return null;

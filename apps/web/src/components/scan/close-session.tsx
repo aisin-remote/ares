@@ -68,12 +68,16 @@ export function CloseSession({
       setError(res.error);
       return;
     }
-    feedback.success(
-      'Penerimaan berhasil disimpan',
-      res.picklistStatus === 'PARTIAL'
-        ? 'Penerimaan tersimpan dengan catatan kekurangan. Periksa ringkasan lalu konfirmasi.'
-        : 'Periksa ringkasan lalu konfirmasi penerimaan.',
-    );
+    if (res.recoveryError) {
+      feedback.error('Recovery belum terbit', 'Penerimaan tersimpan. PPIC perlu menerbitkan recovery dari detail order.');
+    } else {
+      feedback.success(
+        'Penerimaan berhasil disimpan',
+        res.picklistStatus === 'PARTIAL'
+          ? 'Penerimaan tersimpan dengan catatan kekurangan. Periksa ringkasan lalu konfirmasi.'
+          : 'Periksa ringkasan lalu konfirmasi penerimaan.',
+      );
+    }
     onClosed();
   }
 

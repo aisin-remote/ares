@@ -50,6 +50,8 @@ import {
   pickRecoveryPoItem,
   checkPoOpenQty,
   assertTransition,
+  canTransition,
+  orderSheetDisplayNo,
   settleRecoveredOrders,
   confirmShipment,
   overrideShippedBoxes,
@@ -1489,7 +1491,7 @@ export class PicklistService {
     tx: Transaction,
     source: RecoverySource,
     items: ReadonlyArray<{ sourceLineId: number; boxes: number; kanbanIds: readonly string[] }>,
-    opts: { note: string; actorUserId: number; createdById?: number | null; reissueKanban?: boolean },
+    opts: { note: string; actorUserId: number; createdById?: number | null; reissueKanban?: boolean; notBeforeTomorrow?: boolean },
   ): Promise<{ id: number; publicId: string; revision: number; lineCount: number }> {
     const sourceLineIds = items.map((item) => item.sourceLineId);
     const lines = await tx
@@ -1505,7 +1507,10 @@ export class PicklistService {
       .where(inArray(picklistLines.id, sourceLineIds));
     const lineById = new Map(lines.map((line) => [line.id, line]));
 
-    const deliveryDate = tambahHari(source.deliveryDate, 1);
+    const nextDay = tambahHari(source.deliveryDate, 1);
+    // Recovery yang diterbitkan PPIC belakangan tidak boleh jatuh di tanggal yang sudah lewat.
+    const tomorrow = tambahHari(hariIni(), 1);
+    const deliveryDate = opts.notBeforeTomorrow && tomorrow > nextDay ? tomorrow : nextDay;
     const recoveryPos = await this.resolveRecoveryPos(
       tx,
       source.vendorId,
@@ -1631,6 +1636,38 @@ export class PicklistService {
       await writeAudit(tx, 'TT_PICKLIST_H', change.id,
         change.to === 'RECOVERED' ? 'RECOVERED' : 'RECOVERY_REOPENED', actorUserId,
         { status: change.from }, { status: change.to });
+    }
+  }
+
+  /**
+   * F-40: penerimaan dibatalkan → recovery yang terbit darinya ikut batal selama
+   * supplier belum kirim. Kartunya kembali ke line order asal sebagai MISSING,
+   * lalu pembatalan penerimaan memulihkannya. Tanpa ini supplier tetap diminta
+   * mengirim kekurangan yang ternyata tidak ada.
+   */
+  async undoRecovery(tx: Transaction, recoveryId: number, sourceId: number, reason: string, actorUserId: number) {
+    const [recovery] = await tx.select().from(picklistHeaders).where(eq(picklistHeaders.id, recoveryId)).for('update');
+    if (!recovery) return;
+    if (recovery.status !== 'CANCELLED') {
+      if (!canTransition('picklist', recovery.status, 'CANCELLED')) {
+        throw new ConflictException(`Recovery ${orderSheetDisplayNo(recovery.picklistNo, recovery.revision)} `
+          + 'sudah dikirim supplier, jadi penerimaan ini tidak bisa dibatalkan.');
+      }
+      const note = `${recovery.note ? `${recovery.note} | ` : ''}Dibatalkan: penerimaan asal dibatalkan`.slice(0, 255);
+      await tx.update(picklistHeaders).set({ status: 'CANCELLED', note }).where(eq(picklistHeaders.id, recovery.id));
+      await tx.update(picklistLines).set({ status: 'CANCELLED' }).where(eq(picklistLines.picklistId, recovery.id));
+      await writeAudit(tx, 'TT_PICKLIST_H', recovery.id, 'CANCEL', actorUserId, recovery,
+        { ...recovery, status: 'CANCELLED', note, reason });
+      await recordSapOrder(tx, recovery.id, true);
+    }
+    const lines = await tx.select({ id: picklistLines.id, picklistId: picklistLines.picklistId,
+      vendorPartId: picklistLines.vendorPartId }).from(picklistLines)
+      .where(inArray(picklistLines.picklistId, [sourceId, recovery.id]));
+    for (const line of lines.filter((row) => row.picklistId === recovery.id)) {
+      const target = lines.find((row) => row.picklistId === sourceId && row.vendorPartId === line.vendorPartId);
+      if (!target) continue;
+      await tx.update(kanbans).set({ picklistLineId: target.id, status: 'MISSING' })
+        .where(and(eq(kanbans.picklistLineId, line.id), inArray(kanbans.status, ['PRINTED', 'CANCELLED'])));
     }
   }
 

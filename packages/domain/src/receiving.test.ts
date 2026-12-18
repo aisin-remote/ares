@@ -129,6 +129,13 @@ describe('validateKanbanScan (6.4)', () => {
     expect(v).toEqual({ result: 'REJECTED', message: 'Kanban Order Sheet PL-260917-0001-0' });
   });
 
+  it('kartu yang sudah pindah ke revisi lain → ditolak, supaya tidak hilang dari hitungan', () => {
+    for (const status of ['PRINTED', 'SHIPPED'] as const) {
+      expect(validateKanbanScan({ ...base, status, picklistRevision: 1 }, session))
+        .toEqual({ result: 'REJECTED', message: 'Kanban Order Sheet PL-260917-0042-1' });
+    }
+  });
+
   it('CANCELLED → ditolak', () => {
     expect(validateKanbanScan({ ...base, status: 'CANCELLED' }, session).result).toBe('REJECTED');
   });

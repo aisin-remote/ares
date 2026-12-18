@@ -777,7 +777,7 @@ export async function getNavNotifications(opts: {
     opts.vendorId == null ? undefined : eq(picklistHeaders.vendorId, opts.vendorId),
   );
   const zero = Promise.resolve([{ value: 0 }]);
-  const [issued, downloaded, failedSap, readyQueue, blockedQueue, unconfirmed] = await Promise.all([
+  const [issued, downloaded, failedSap, readyQueue, blockedQueue, unconfirmed, recoveryPending] = await Promise.all([
     permissions.has('picklist.read')
       ? db
           .select({ value: count() })
@@ -828,6 +828,14 @@ export async function getNavNotifications(opts: {
     opts.vendorId == null && opts.role !== 'warehouse' && permissions.has('receipt.close')
       ? countUnconfirmedReceipts(opts.plantId)
       : 0,
+    opts.vendorId == null && permissions.has('picklist.issue')
+      ? db
+          .select({ value: count(), reference: sql<string | null>`min(${picklistHeaders.publicId})` })
+          .from(receiptHeaders)
+          .innerJoin(picklistHeaders, eq(receiptHeaders.picklistId, picklistHeaders.id))
+          .where(and(eq(receiptHeaders.status, 'CLOSED'), isNotNull(receiptHeaders.recoveryPending),
+            (opts.plantId == null ? undefined : eq(receiptHeaders.plantId, opts.plantId))))
+      : Promise.resolve([{ value: 0, reference: null }]),
   ]);
 
   const portal = opts.vendorId != null;
@@ -859,6 +867,15 @@ export async function getNavNotifications(opts: {
       href: '/receiving?status=UNCONFIRMED',
       tone: 'warn',
       count: unconfirmed,
+    },
+    {
+      id: 'recovery-not-issued',
+      title: 'Recovery belum terbit',
+      detail: 'Kekurangan barang belum diminta ke supplier.',
+      // Satu per satu: setelah diterbitkan, lonceng menunjuk order berikutnya.
+      href: `/picklist/${recoveryPending[0]?.reference ?? ''}`,
+      tone: 'danger',
+      count: Number(recoveryPending[0]?.value ?? 0),
     },
     {
       id: 'sap-failed',
@@ -1039,6 +1056,9 @@ export async function getPicklistDetail(scope: VendorScope, reference: string, p
       note: picklistHeaders.note,
       createdAt: picklistHeaders.createdAt,
       receiptCount: sql<number>`(select count(*) from ${receiptHeaders} where ${receiptHeaders.picklistId} = ${picklistHeaders.id})`,
+      // F-25: recovery yang gagal terbit saat penerimaan order ini ditutup.
+      recoveryReceiptId: sql<string | null>`(select ${receiptHeaders.publicId} from ${receiptHeaders} where ${receiptHeaders.picklistId} = ${picklistHeaders.id} and ${receiptHeaders.status} = 'CLOSED' and ${receiptHeaders.recoveryPending} is not null limit 1)`,
+      recoveryError: sql<string | null>`(select json_unquote(json_extract(${receiptHeaders.recoveryPending}, '$.error')) from ${receiptHeaders} where ${receiptHeaders.picklistId} = ${picklistHeaders.id} and ${receiptHeaders.status} = 'CLOSED' and ${receiptHeaders.recoveryPending} is not null limit 1)`,
     })
     .from(picklistHeaders)
     .innerJoin(vendors, eq(picklistHeaders.vendorId, vendors.id))

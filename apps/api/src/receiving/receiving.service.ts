@@ -438,22 +438,19 @@ export class ReceivingService {
       let recovery: Awaited<ReturnType<PicklistService['createRecovery']>> | null = null;
       let recoveryError: string | null = null;
       const kurang = closed.lines.filter((line) => line.boxMissing > 0 || (line.qtyMissing ?? 0) > 0);
+      const hilang = new Set(closed.missingKanbanIds);
+      const recoveryItems = kurang.map((line) => ({
+        sourceLineId: line.picklistLineId,
+        boxes: line.qtyMissing ?? line.boxMissing,
+        kanbanIds: ks
+          .filter((k) => k.picklistLineId === line.picklistLineId && (hilang.has(k.id) || k.status === 'MISSING'))
+          .map((k) => k.id),
+      }));
       if (kurang.length > 0 && pl.type !== 'CLAIM') {
-        const hilang = new Set(closed.missingKanbanIds);
         recovery = await this.picklist.createRecovery(
           tx,
           pl,
-          kurang.map((line) => ({
-            sourceLineId: line.picklistLineId,
-            boxes: line.qtyMissing ?? line.boxMissing,
-            kanbanIds: ks
-              .filter(
-                (k) =>
-                  k.picklistLineId === line.picklistLineId &&
-                  (hilang.has(k.id) || k.status === 'MISSING'),
-              )
-              .map((k) => k.id),
-          })),
+          recoveryItems,
           {
             note: `Recovery dari ${s.receiptNo}: box kurang saat diterima`,
             actorUserId: actor.userId,
@@ -462,8 +459,8 @@ export class ReceivingService {
           },
         ).catch((error: unknown) => {
           // PO bulan depan belum ada / kapasitas penuh: gudang tetap boleh
-          // menutup sesi. Kekurangannya dicatat di audit supaya PPIC
-          // menerbitkan recovery-nya manual setelah PO beres.
+          // menutup sesi. Isinya disimpan di receipt supaya PPIC menerbitkan
+          // recovery-nya dari detail order setelah PO beres (issueRecovery).
           if (error instanceof UnprocessableEntityException) {
             recoveryError = error.message;
             return null;
@@ -478,6 +475,8 @@ export class ReceivingService {
           closedAt: now,
           userId: actor.userId,
           note: reason?.trim() || null,
+          recoveryPicklistId: recovery?.id ?? null,
+          recoveryPending: recoveryError ? { error: recoveryError as string, items: recoveryItems } : null,
         })
         .where(eq(receiptHeaders.id, s.id));
       await this.picklist.settleRecovered(tx, pl.picklistNo, actor.userId);
@@ -505,6 +504,40 @@ export class ReceivingService {
     });
   }
 
+
+  /**
+   * F-25: PPIC menerbitkan recovery yang gagal terbit saat penerimaan ditutup,
+   * biasanya karena PO bulan kirimnya belum ada. Isinya sama dengan saat
+   * penutupan; tanggal kirimnya paling cepat besok.
+   */
+  async issueRecovery(receiptId: number, actor: Actor) {
+    const scope = plantScope(actor);
+    const hasil = await this.db.transaction(async (tx) => {
+      const [receipt] = await tx.select().from(receiptHeaders).where(and(eq(receiptHeaders.id, receiptId),
+        scope == null ? undefined : eq(receiptHeaders.plantId, scope))).for('update');
+      if (!receipt) throw new NotFoundException('Receipt tidak ditemukan');
+      const pending = receipt.recoveryPending;
+      if (receipt.status !== 'CLOSED' || !pending || receipt.recoveryPicklistId)
+        throw new ConflictException('Tidak ada recovery yang menunggu untuk penerimaan ini');
+      const [pl] = await tx.select().from(picklistHeaders)
+        .where(eq(picklistHeaders.id, receipt.picklistId)).for('update');
+      if (!pl) throw new NotFoundException('Order Sheet receipt tidak ditemukan');
+      const recovery = await this.picklist.createRecovery(tx, pl, pending.items, {
+        note: `Recovery dari ${receipt.receiptNo}: diterbitkan PPIC`,
+        actorUserId: actor.userId,
+        createdById: actor.userId,
+        reissueKanban: true,
+        notBeforeTomorrow: true,
+      });
+      await tx.update(receiptHeaders).set({ recoveryPicklistId: recovery.id, recoveryPending: null })
+        .where(eq(receiptHeaders.id, receipt.id));
+      await writeAudit(tx, 'TT_RECEIPT_H', receipt.id, 'ISSUE_RECOVERY', actor.userId,
+        { recoveryPending: pending }, { recovery });
+      return { ...recovery, picklistPublicId: pl.publicId };
+    });
+    await this.picklist.publishOrder(hasil.id, 'PICKLIST_REVISED');
+    return hasil;
+  }
 
   /**
    * Penerimaan barang claim — tanpa scan kanban.
@@ -719,6 +752,8 @@ export class ReceivingService {
           .orderBy(asc(receiptHeaders.id));
         if (other)
           throw new ConflictException('Ada receipt lain yang sudah ditutup untuk Order Sheet ini');
+        if (receipt.recoveryPicklistId)
+          await this.picklist.undoRecovery(tx, receipt.recoveryPicklistId, pl.id, reason, actor.userId);
         const missingEvents = await tx.select({ id: kanbanEvents.kanbanId }).from(kanbanEvents)
           .where(and(eq(kanbanEvents.type, 'MISSING'), eq(kanbanEvents.ref, receipt.receiptNo)));
         for (const event of missingEvents) {

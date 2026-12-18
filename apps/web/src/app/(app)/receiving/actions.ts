@@ -83,6 +83,8 @@ export interface CloseOutcome {
   picklistNo: string;
   picklistStatus: string;
   missingCount: number;
+  /** Alasan recovery gagal terbit; PPIC menerbitkannya dari detail order. */
+  recoveryError: string | null;
 }
 
 export async function saveManualReceiptAction(receiptId: string, picklistLineId: number, qty: number) {

@@ -127,8 +127,12 @@ export function validateKanbanScan(
   session: ScanSession,
 ): ScanVerdict {
   if (!kanban) return reject('Kode tidak dikenal');
-  // Revisi memakai nomor yang sama (F-25), jadi pembandingnya nomor saja.
-  if (kanban.picklistNo !== session.picklistNo) {
+  // Revisi memakai nomor yang sama (F-25), tetapi kartu yang menunggu diterima
+  // hanya berlaku di revisi tempatnya sekarang. Kartu yang sudah pindah ke
+  // recovery tidak ikut dihitung saat sesi order asal ditutup.
+  const waiting = kanban.status === 'PRINTED' || kanban.status === 'SHIPPED';
+  if (kanban.picklistNo !== session.picklistNo
+    || (waiting && kanban.picklistRevision !== session.picklistRevision)) {
     return reject(`Kanban Order Sheet ${kanban.picklistNo}-${kanban.picklistRevision}`);
   }
   switch (kanban.status) {

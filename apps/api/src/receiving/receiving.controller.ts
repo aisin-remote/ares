@@ -101,6 +101,14 @@ export class ReceivingController {
     return this.receiving.confirm(await this.receiving.resolveId(reference, plantScope(actor)), actor);
   }
 
+  /** F-25: recovery yang gagal terbit saat penutupan diterbitkan PPIC setelah PO-nya ada. */
+  @Post(':id/recovery')
+  @RequirePermission('picklist.issue')
+  async issueRecovery(@Param('id') reference: string, @Req() req: Request) {
+    const actor = actorOf(req);
+    return this.receiving.issueRecovery(await this.receiving.resolveId(reference, plantScope(actor)), actor);
+  }
+
   /**
    * Terima barang claim tanpa scan. `id` di sini adalah Order Sheet claim,
    * bukan sesi scan: claim tidak punya kanban dan tidak diangkat ke SAP.

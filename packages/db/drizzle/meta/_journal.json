@@ -274,6 +274,13 @@
       "when": 1797477448571,
       "tag": "0038_order_recovered_status",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "5",
+      "when": 1797556058836,
+      "tag": "0039_receipt_recovery_link",
+      "breakpoints": true
     }
   ]
 }

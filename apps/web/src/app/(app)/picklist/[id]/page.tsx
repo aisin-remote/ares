@@ -24,6 +24,7 @@ import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
 import { Reveal } from '@/components/motion/reveal';
 import { CancelPicklist } from '@/components/picklist/cancel-picklist';
 import { OverrideShipment } from '@/components/picklist/override-shipment';
+import { IssueRecovery } from '@/components/picklist/issue-recovery';
 import { CreateClaim, ReceiveClaim } from '@/components/picklist/claim-order';
 import { OrderStatusStepper } from '@/components/picklist/order-status-stepper';
 import { OrderNeighborNav } from '@/components/picklist/order-neighbor-nav';
@@ -153,6 +154,17 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
           </InfoRowPair>
         </Card>
       </Reveal>
+
+      {picklist.recoveryReceiptId && sesi.vendorId === null ? (
+        <Reveal>
+          <IssueRecovery
+            receiptId={picklist.recoveryReceiptId}
+            reference={picklist.publicId}
+            reason={picklist.recoveryError ?? ''}
+            canIssue={sesi.permissions.includes('picklist.issue')}
+          />
+        </Reveal>
+      ) : null}
 
       {picklist.status === 'SHIPPED' &&
       picklist.receiptCount === 0 &&

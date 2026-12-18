@@ -7,6 +7,7 @@ import {
   time,
   timestamp,
   mysqlEnum,
+  json,
   uniqueIndex,
   index,
 } from 'drizzle-orm/mysql-core';
@@ -129,6 +130,11 @@ export const picklistLines = mysqlTable(
  * (OPEN), ditutup menjadi CLOSED. Nomor diberikan saat dibuka supaya satu
  * nilai menjadi ID sesi, nomor receipt, dan kunci idempoten GR (F-47).
  */
+export interface RecoveryPending {
+  error: string;
+  items: Array<{ sourceLineId: number; boxes: number; kanbanIds: string[] }>;
+}
+
 export const receiptHeaders = mysqlTable(
   'TT_RECEIPT_H',
   {
@@ -152,6 +158,10 @@ export const receiptHeaders = mysqlTable(
     userId: fk('USER_ID').references(() => users.id),
     /** Alasan bila ada kanban kurang (F-37); wajib saat PARTIAL. */
     note: varchar('NOTE', { length: 255 }),
+    /** Order Sheet recovery yang terbit dari kekurangan penerimaan ini (F-25). */
+    recoveryPicklistId: fk('RECOVERY_PICKLIST_ID').references(() => picklistHeaders.id),
+    /** Recovery yang gagal terbit, disimpan supaya PPIC bisa menerbitkannya nanti. */
+    recoveryPending: json('RECOVERY_PENDING').$type<RecoveryPending>(),
     ...timestamps,
   },
   (t) => [

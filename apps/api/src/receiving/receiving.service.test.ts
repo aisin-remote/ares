@@ -74,8 +74,8 @@ const picklistCode = (no: string) => formatScanCode({ kind: 'DELIVERY', no, revi
  * Default langsung dikonfirmasi kirim penuh, karena Delivery Sheet yang
  * membuka sesi scan baru terbit setelah konfirmasi (F-30).
  */
-async function issue(lines: Array<{ vendorPartId: number; boxes: number }>, ship = true) {
-  const out = await picklists.issueManual({ vendorId, deliveryDate: '2026-09-25', lines }, actor);
+async function issue(lines: Array<{ vendorPartId: number; boxes: number }>, ship = true, deliveryDate = '2026-09-25') {
+  const out = await picklists.issueManual({ vendorId, deliveryDate, lines }, actor);
   const detail = await picklists.get(out.id, null);
   if (ship) {
     await picklists.markDownloaded(out.id, vendorId, actor.plantId);
@@ -472,6 +472,80 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
       .where(and(eq(auditLogs.entity, 'TT_PICKLIST_H'), eq(auditLogs.entityId, String(order.id)),
         inArray(auditLogs.action, ['RECOVERED', 'RECOVERY_REOPENED']))).orderBy(asc(auditLogs.id));
     expect(audit.map((row) => row.action)).toEqual(['RECOVERED', 'RECOVERY_REOPENED', 'RECOVERED']);
+  });
+
+  describe('pembatalan dan penerbitan ulang recovery dari penerimaan', () => {
+    const statusOf = async (no: string) => Object.fromEntries((await db
+      .select({ revision: picklistHeaders.revision, status: picklistHeaders.status }).from(picklistHeaders)
+      .where(eq(picklistHeaders.picklistNo, no))).map((row) => [row.revision, row.status]));
+    const kanbanOf = async (id: string) => (await db.select({ status: kanbans.status, lineId: kanbans.picklistLineId })
+      .from(kanbans).where(eq(kanbans.id, id)))[0];
+    const receivePartly = async (order: Awaited<ReturnType<typeof issue>>, count: number) => {
+      const session = await receiving.open(picklistCode(order.picklistNo), actor);
+      for (const id of order.lines[0]!.kanbanIds.slice(0, count)) await receiving.scan(session.id, kanbanCode(id), actor);
+      return { session, closed: await receiving.close(session.id, 'Box belum datang', actor) };
+    };
+
+    it('batal penerimaan ikut membatalkan recovery-nya; kartunya kembali dan order bisa diterima lengkap', async () => {
+      const order = await issue([{ vendorPartId: vpA, boxes: 3 }]);
+      const cards = order.lines[0]!.kanbanIds;
+      const { session, closed } = await receivePartly(order, 2);
+      expect(closed.recovery?.revision).toBe(1);
+      const moved = await kanbanOf(cards[2]!);
+      expect(moved?.status).toBe('PRINTED');
+      expect(moved?.lineId).not.toBe(order.lines[0]!.id);
+
+      await receiving.cancel(session.id, 'Ternyata box ketiga ada', actor);
+      expect(await statusOf(order.picklistNo)).toEqual({ 0: 'SHIPPED', 1: 'CANCELLED' });
+      expect(await kanbanOf(cards[2]!)).toEqual({ status: 'SHIPPED', lineId: order.lines[0]!.id });
+
+      const again = await receiving.open(picklistCode(order.picklistNo), actor);
+      for (const id of cards) expect((await receiving.scan(again.id, kanbanCode(id), actor)).result).toBe('OK');
+      expect((await receiving.close(again.id, undefined, actor)).recovery).toBeNull();
+      expect(await statusOf(order.picklistNo)).toEqual({ 0: 'COMPLETE', 1: 'CANCELLED' });
+    });
+
+    it('penerimaan tidak bisa dibatalkan bila recovery-nya sudah dikirim supplier', async () => {
+      const order = await issue([{ vendorPartId: vpA, boxes: 2 }]);
+      const { session, closed } = await receivePartly(order, 1);
+      const recovery = await picklists.get(closed.recovery!.id, null);
+      await picklists.markDownloaded(recovery.id, vendorId, actor.plantId);
+      await picklists.confirmShipment(recovery.id, { lines: recovery.lines.map((l) => ({ picklistLineId: l.id, boxShipped: l.boxOrdered })) },
+        { vendorId, userId: actor.userId, plantId: actor.plantId });
+
+      await expect(receiving.cancel(session.id, 'Salah tutup', actor)).rejects.toThrow('sudah dikirim supplier');
+      expect(await statusOf(order.picklistNo)).toEqual({ 0: 'PARTIAL', 1: 'SHIPPED' });
+      const [receipt] = await db.select({ status: receiptHeaders.status }).from(receiptHeaders).where(eq(receiptHeaders.id, session.id));
+      expect(receipt?.status).toBe('CLOSED');
+    });
+
+    it('recovery yang gagal terbit disimpan, lalu diterbitkan PPIC setelah PO bulan kirimnya ada', async () => {
+      // Recovery jatuh 1 Oktober, sedangkan PO uji hanya September.
+      const order = await issue([{ vendorPartId: vpA, boxes: 2 }], true, '2026-09-30');
+      const cards = order.lines[0]!.kanbanIds;
+      const { session, closed } = await receivePartly(order, 1);
+      expect(closed.recovery).toBeNull();
+      expect(closed.recoveryError).toContain('PO bulan 2026-10');
+      const pending = async () => (await db.select({ pending: receiptHeaders.recoveryPending, link: receiptHeaders.recoveryPicklistId })
+        .from(receiptHeaders).where(eq(receiptHeaders.id, session.id)))[0];
+      expect(await pending()).toEqual({ link: null, pending: { error: closed.recoveryError,
+        items: [{ sourceLineId: order.lines[0]!.id, boxes: 1, kanbanIds: [cards[1]] }] } });
+
+      // Diterbitkan belakangan → tanggal kirim paling cepat besok, dengan PO bulan itu.
+      const besok = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date(Date.now() + 86_400_000));
+      await expect(receiving.issueRecovery(session.id, actor)).rejects.toThrow(`PO bulan ${besok.slice(0, 7)}`);
+      const [y, m] = besok.split('-').map(Number) as [number, number];
+      const poId = (await db.insert(poHeaders).values({ sapPoNo: `47${stamp}`, vendorId, validFrom: `${besok.slice(0, 7)}-01`,
+        validTo: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) }).$returningId())[0]!.id;
+      await db.insert(poLines).values({ poId, item: '00010', partId: partA, openQty: 1_000_000, syncedAt: new Date() });
+
+      const issued = await receiving.issueRecovery(session.id, actor);
+      const recovery = await picklists.get(issued.id, null);
+      expect(recovery).toMatchObject({ revision: 1, status: 'ISSUED', deliveryDate: besok });
+      expect(recovery.lines[0]!.kanbans.map((k) => [k.id, k.status])).toEqual([[cards[1], 'PRINTED']]);
+      expect(await pending()).toEqual({ link: issued.id, pending: null });
+      await expect(receiving.issueRecovery(session.id, actor)).rejects.toThrow('Tidak ada recovery');
+    });
   });
 
   it('barang rusak setelah diterima → order claim, stok turun lalu naik, tanpa GR', async () => {

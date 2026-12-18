@@ -213,7 +213,7 @@ Prioritas: **M** = wajib di v1, **S** = sebaiknya v1, **L** = setelah v1.
 | F-37 | Tutup sesi: ringkasan cocok/kurang/lebih; kurang wajib alasan; hasil sesuai kebijakan short shipment | M |
 | F-38 | Scan dobel tidak menggandakan data (kunci idempoten per kanban per sesi) | M |
 | F-39 | Sesi yang terputus (perangkat mati) bisa dilanjutkan dari kanban terakhir | S |
-| F-40 | Pembatalan receipt oleh PPIC sebelum GR terkirim; setelah terkirim, buat GR pembalik. Selama SAP belum memberi nomor dokumen GR (status Masuk staging), pembatalan dikunci | S |
+| F-40 | Pembatalan receipt oleh PPIC sebelum GR terkirim; setelah terkirim, buat GR pembalik. Selama SAP belum memberi nomor dokumen GR (status Masuk staging), pembatalan dikunci. Recovery yang terbit dari receipt itu ikut dibatalkan dan kartunya kembali ke order asal; bila supplier sudah mengirim recovery-nya, pembatalan ditolak | S |
 
 ### 5.7 Stok WH
 
@@ -309,7 +309,8 @@ Kanban `PRINTED` (supplier belum konfirmasi kirim) tetap boleh diterima; sistem 
 5. Part tanpa kanban seperti ingot memakai pengaturan `Menggunakan kanban` nonaktif pada Master Vendor Part. Satuan part diatur ke `KG`, jumlah order dalam kg bulat, dan jumlah per box internal memakai 1. Metode penerimaan disalin ke line saat order terbit. Order tersebut memakai input qty manual dan dapat digabung dengan part yang memakai scan.
 6. PPIC atau Admin membuka penerimaan dengan kode Delivery Sheet, mengisi qty aktual setiap part tanpa kanban, lalu menyimpannya. Qty tersimpan sebagai draft dan tercatat di audit. Penerimaan hanya dapat ditutup setelah seluruh qty manual diisi, termasuk angka 0 jika barang belum datang. Qty melebihi pengiriman ditolak.
 7. Penutupan membuat receipt, menambah stok sesuai qty aktual, dan menyiapkan GR di SAP Outbox. Kekurangan manual wajib beralasan dan mengikuti recovery dengan RR berikutnya. Receipt Sheet dan ringkasan menampilkan satuan part. Pembatalan receipt membalik stok sebesar qty aktual yang sebelumnya diterima.
-8. Order Sheet `PARTIAL` menjadi `RECOVERED` (tampil "Selesai (recovery)", dibedakan dari `COMPLETE`) setelah semua revisi sesudahnya selesai dan pcs yang diterima mencukupi. Bila penerimaan recovery dibatalkan, kembali `PARTIAL`. Bila recovery-nya dibatalkan atau gagal terbit, tetap `PARTIAL`.
+8. Bila recovery gagal terbit saat penutupan (mis. PO bulan kirimnya belum ada), isinya disimpan di receipt. PPIC melihatnya di notifikasi dan menerbitkannya dari detail Order Sheet; tanggal kirimnya paling cepat besok.
+9. Order Sheet `PARTIAL` menjadi `RECOVERED` (tampil "Selesai (recovery)", dibedakan dari `COMPLETE`) setelah semua revisi sesudahnya selesai dan pcs yang diterima mencukupi. Bila penerimaan recovery dibatalkan, kembali `PARTIAL`. Bila recovery-nya dibatalkan atau gagal terbit, tetap `PARTIAL`.
 
 **6.6 Order Sheet dan PO**
 
