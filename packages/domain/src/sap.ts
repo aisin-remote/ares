@@ -37,3 +37,39 @@ export function validateGrForSap(input: GrSapValidation): string[] {
   });
   return errors;
 }
+
+/** Kolom hasil SAP pada TT_PURCHASE_RECEIPT_H staging, sudah dirapikan (trim). */
+export interface StagingGrRow {
+  errorFlag: string;
+  errorMessage: string;
+  docNumber: string;
+  docYear: string;
+}
+
+export type StagingGrResult =
+  | { status: 'WAITING' }
+  | { status: 'POSTED'; sapDocNumber: string }
+  | { status: 'FAILED'; message: string };
+
+/**
+ * F-45: hasil posting GR dibaca dari baris staging. Nomor material document
+ * (`CHR_RPTNO_R3`) berarti GR sudah ada di SAP — data lama selalu disertai
+ * flag `S` dan pesan "Success Create <nomor>". Flag lain tanpa nomor berarti
+ * SAP menolak. Selain itu SAP belum memprosesnya.
+ *
+ * ponytail: nilai flag gagal belum pernah terlihat di contoh data; semua flag
+ * selain `S` dianggap gagal sampai tim SAP mengonfirmasi kodenya.
+ */
+export function readStagingGrResult(row: StagingGrRow | undefined): StagingGrResult {
+  if (!row) return { status: 'WAITING' };
+  const flag = row.errorFlag.trim().toUpperCase();
+  const doc = row.docNumber.trim();
+  if (doc) {
+    const year = row.docYear.trim();
+    return { status: 'POSTED', sapDocNumber: year ? `${doc}/${year}` : doc };
+  }
+  if (flag && flag !== 'S') {
+    return { status: 'FAILED', message: row.errorMessage.trim() || `SAP menolak GR (flag ${flag})` };
+  }
+  return { status: 'WAITING' };
+}

@@ -47,11 +47,18 @@ export const stockMutations = mysqlTable(
   (t) => [
     index('TT_STOCK_MUTATION_PART_IDX').on(t.partId, t.sloc, t.occurredAt),
     index('TT_STOCK_MUTATION_REF_IDX').on(t.refTable, t.refId),
-    // Selisih sejak snapshot: dibaca per plant untuk rentang waktu, dan
-    // DELTA_PCS ikut di dalam index supaya MySQL tidak perlu menyentuh baris.
+    // Grafik harian stok: per plant untuk rentang jam kejadian.
     index('TT_STOCK_MUTATION_PLANT_TIME_IDX').on(
       t.plantId,
       t.occurredAt,
+      t.partId,
+      t.deltaPcs,
+    ),
+    // Selisih sejak snapshot: per plant untuk rentang jam dicatat, dan
+    // DELTA_PCS ikut di dalam index supaya MySQL tidak perlu menyentuh baris.
+    index('TT_STOCK_MUTATION_PLANT_CREATED_IDX').on(
+      t.plantId,
+      t.createdAt,
       t.partId,
       t.deltaPcs,
     ),
@@ -73,7 +80,7 @@ export const stockMutationsRelations = relations(stockMutations, ({ one }) => ({
  * mutasi sejak AS_OF saja.
  *
  * AS_OF adalah batas EKSKLUSIF: baris menampung seluruh mutasi dengan
- * OCCURRED_AT < AS_OF pukul 00:00 Asia/Jakarta. Jadi snapshot AS_OF=2026-09-26
+ * CREATED_AT (jam dicatat, bukan jam kejadian) < AS_OF pukul 00:00 Asia/Jakarta. Jadi snapshot AS_OF=2026-09-26
  * berarti "saldo pada awal 26 September".
  *
  * ponytail: dikelompokkan per plant+part, bukan per SLOC, karena layar Stok WH

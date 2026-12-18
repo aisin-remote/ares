@@ -6,6 +6,9 @@ describe('pembatalan receipt (F-40)', () => {
     for (const status of [null, undefined, 'PENDING', 'HELD', 'FAILED', 'SKIPPED']) expect(receiptCancelMode(status)).toBe('FREE');
     for (const status of ['PROCESSING', 'STAGED']) expect(receiptCancelMode(status)).toBe('LOCKED');
     expect(receiptCancelMode('POSTED')).toBe('REVERSAL');
+    // Gateway staging belum bisa mengirim pembalik: GR terposting tetap terkunci.
+    expect(receiptCancelMode('POSTED', false)).toBe('LOCKED');
+    expect(receiptCancelMode('FAILED', false)).toBe('FREE');
   });
 
   it('mengembalikan picklist ke status sebelum penerimaan', () => {

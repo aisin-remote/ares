@@ -57,7 +57,10 @@ export class SapWorker implements OnModuleInit, OnModuleDestroy {
             ? job.data.ids.filter((id: unknown): id is number => Number.isInteger(id))
             : undefined;
           const plantId = Number.isInteger(job.data?.plantId) ? Number(job.data.plantId) : undefined;
-          return this.writer.flush(ids, plantId);
+          const hasil = await this.writer.flush(ids, plantId);
+          // Putaran terjadwal sekalian membaca hasil posting SAP untuk GR di staging (F-45).
+          if (!ids && !plantId) await this.writer.syncGrResults();
+          return hasil;
         }
         return undefined;
       },

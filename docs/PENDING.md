@@ -33,7 +33,8 @@ Terakhir diperbarui: 2026-10-18 (akun supplier internal dengan OTP email).
 
 - [ ] **Job snapshot stok belum diuji pada volume sungguhan.** `snapshot-stock`
       jalan tiap 00.20 (`STOCK_SNAPSHOT_CRON`) dan membekukan saldo per
-      plant+part; `/stock` membaca snapshot terakhir + mutasi sesudahnya, dan
+      plant+part; `/stock` membaca snapshot terakhir + mutasi yang DICATAT
+      sesudahnya (batas `CREATED_AT` sejak migrasi 0041, 2026-12-18), dan
       otomatis kembali menjumlahkan seluruh riwayat bila snapshot kosong. Diuji
       di dev dengan 7 baris mutasi (kedua jalur memberi 914 pcs yang sama) dan
       diukur pada 2 juta baris sintetis di tabel salinan (0,5–1,2 detik untuk
@@ -125,11 +126,14 @@ outbox PENDING (GR 101, key RCP-260921-0010) dalam 15 detik.)
       untuk DO yang sama, termasuk yang batal — konfirmasi definisi ini ke PPIC.
       Empat kotak tanda tangan di kanan bawah dibiarkan tanpa label seperti template.
 - [ ] **Receipt yang GR-nya sudah masuk staging tidak bisa dibatalkan (F-40).**
-      Minta tim SAP memastikan: apakah `CHR_FLG_DEL='1'` cukup untuk membatalkan,
-      siapa yang mengisi nomor dan tahun dokumen (`CHR_RPTNO_R3`, `CHR_RPTNO_R3_Y`),
-      dan bagaimana GR yang belum diproses SAP dibatalkan. Setelah jelas: baca
-      nomornya kembali ke outbox (`POSTED`), lalu tulis `GR_REVERSAL` di
-      `MssqlStagingGateway`; kuncinya ada di `receiptCancelMode`.
+      Hasil SAP sudah dibaca balik tiap menit (`SapWriterService.syncGrResults`,
+      2026-12-18): `CHR_RPTNO_R3`/`_Y` terisi → `POSTED` dengan nomor
+      `<dokumen>/<tahun>`; flag selain `S` → `FAILED` "Ditolak SAP: …". Kode flag
+      gagal belum pernah terlihat — konfirmasi ke tim SAP. Pembalik belum ada:
+      `VB_RDS_CANCEL` memilih baris `CHR_FLG_DEL='1'` + nomor dokumen dan
+      `CHR_RPTNO_R3_DEL` kosong. Setelah tim SAP memastikan cara itu, tulis
+      `GR_REVERSAL` di `MssqlStagingGateway` dan hapus argumen `reversalSupported`
+      di `receiptCancelMode` (API dan `/receiving`).
 - [ ] **Pengiriman GR dan pembacaan hasil SAP belum diimplementasikan.**
       Tim SAP menetapkan `A_DB_STG.dbo.TT_GOODS_MOVEMENT_H/L`, dengan
       `H.CHR_TYPE_TRANS='FGDL'`, `H.CHR_VALIDATE='X'`, dan `L.CHR_UPLOAD='0'`.

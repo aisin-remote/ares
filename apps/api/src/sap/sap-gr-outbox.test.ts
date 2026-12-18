@@ -9,6 +9,7 @@ import { sapGrSchema, StagingGrValidationError } from './sap-gr.gateway';
 import { ReceivingService } from '../receiving/receiving.service';
 import { PicklistService } from '../picklist/picklist.service';
 import { JOBS, QUEUES } from '../queue/queue.constants';
+import type { StagingGrRow } from '@ares/domain';
 
 const db = getDb();
 const stamp = Date.now().toString().slice(-9);
@@ -132,6 +133,37 @@ describe('receiving → outbox GR → writer', () => {
     expect(send).toHaveBeenCalledTimes(1);
     const [sent] = await db.select().from(sapOutbox).where(eq(sapOutbox.id, rows[0]!.id));
     expect(sent).toMatchObject({ status: 'STAGED', sapDocNumber: null, postedAt: null });
+  });
+
+  it('hasil SAP dibaca dari staging: ditolak jadi Gagal, diproses ulang jadi Terposting, pembatalan tetap terkunci', async () => {
+    const [row] = await db.select().from(sapOutbox).where(and(eq(sapOutbox.plantId, plantId), eq(sapOutbox.docType, 'GR')));
+    const results = new Map<string, StagingGrRow>();
+    const readGrResults = vi.fn(async () => results);
+    const writer = new SapWriterService(db, { mode: 'mssql', enabled: true, send: vi.fn(), readGrResults });
+    const status = async () => (await db.select().from(sapOutbox).where(eq(sapOutbox.id, row!.id)))[0];
+
+    await writer.syncGrResults();
+    expect(readGrResults).toHaveBeenCalledWith(expect.arrayContaining([row!.idempotencyKey]));
+    expect(await status()).toMatchObject({ status: 'STAGED', sapDocNumber: null });
+
+    results.set(row!.idempotencyKey, { errorFlag: 'E', errorMessage: 'PO sudah tutup', docNumber: '', docYear: '' });
+    await writer.syncGrResults();
+    expect(await status()).toMatchObject({ status: 'FAILED', lastError: 'Ditolak SAP: PO sudah tutup', sapDocNumber: null });
+
+    results.set(row!.idempotencyKey, { errorFlag: 'S', errorMessage: 'Success Create 5001087223', docNumber: '5001087223', docYear: '2026' });
+    await writer.syncGrResults();
+    expect(await status()).toMatchObject({ status: 'POSTED', sapDocNumber: '5001087223/2026', lastError: null });
+    expect((await status())?.postedAt).toBeInstanceOf(Date);
+
+    // Pembalik GR belum bisa ditulis ke staging, jadi receipt dengan GR terposting tidak boleh batal.
+    const before = process.env.SAP_GATEWAY;
+    process.env.SAP_GATEWAY = 'mssql';
+    try {
+      await expect(receiving.cancel(receiptId, 'Salah hitung', { userId, plantId, role: 'admin' })).rejects.toThrow('tidak bisa dibatalkan');
+    } finally {
+      if (before === undefined) delete process.env.SAP_GATEWAY; else process.env.SAP_GATEWAY = before;
+    }
+    expect((await db.select().from(receiptHeaders).where(eq(receiptHeaders.id, receiptId)))[0]?.status).toBe('CLOSED');
   });
 
   it('kesalahan mapping GR ditahan tanpa menghabiskan percobaan teknis', async () => {

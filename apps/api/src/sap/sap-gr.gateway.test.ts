@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Transaction, ISOLATION_LEVEL } from 'mssql';
 import '@ares/db';
 import { StagingDbService } from './staging-db.service';
-import { writeSapGr, type SapGrPayload } from './sap-gr.gateway';
+import { readSapGrResults, writeSapGr, type SapGrPayload } from './sap-gr.gateway';
 
 const payload: SapGrPayload = {
   docType: 'GR', idempotencyKey: 'RCP-261204-TEST', deliveryNote: '726120300100', vendorNo: 'B1000', postingDate: '2026-12-04',
@@ -77,6 +77,8 @@ describe.runIf(process.env.STAGING_INTEGRATION_TEST === 'true')('GR writer SQL S
       const sent = (await tx.request().query('SELECT * FROM #ARES_GR_H')).recordset;
       expect(sent).toHaveLength(1);
       expect(sent[0]).toMatchObject({ CHR_UPLOAD: 'X', CHR_ERROR_FLAG_R3: 'S', CHR_RPTNO_R3: '5000000001' });
+      const results = await readSapGrResults(privateTx, ['RCP-261204-TEST', 'RCP-261204-NONE']);
+      expect([...results]).toEqual([['RCP-261204-TEST', { errorFlag: 'S', errorMessage: '', docNumber: '5000000001', docYear: '' }]]);
       await expect(writeSapGr(privateTx, { ...payload, items: [{ ...payload.items[0], qty: 100 }] })).rejects.toThrow('berbeda');
       await expect(writeSapGr(privateTx, { ...payload, vendorNo: 'A10003' })).rejects.toThrow('berbeda');
       const wrong = { ...payload, idempotencyKey: 'RCP-261204-WRONG' };

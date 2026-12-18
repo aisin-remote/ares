@@ -30,6 +30,8 @@ const SESI_LABEL: Record<ReceiptStatus, string> = {
 const FILTERS = [...RECEIPT_STATUSES, 'UNCONFIRMED'] as const;
 type ReceiptFilter = (typeof FILTERS)[number];
 const BELUM_DIKONFIRMASI = 'Belum dikonfirmasi';
+/** Sama dengan API: gateway staging belum bisa mengirim GR pembalik. */
+const REVERSAL_SUPPORTED = process.env.SAP_GATEWAY !== 'mssql';
 
 const SESI_TONE: Record<ReceiptStatus, string> = {
   OPEN: 'border-live/40 bg-live/10 text-live',
@@ -202,14 +204,14 @@ export default async function ReceivingPage({
                         {r.status === 'CANCELLED' ||
                         (user?.role !== 'admin' && user?.role !== 'ppic') ? (
                           '—'
-                        ) : receiptCancelMode(r.grStatus) === 'LOCKED' ? (
+                        ) : receiptCancelMode(r.grStatus, REVERSAL_SUPPORTED) === 'LOCKED' ? (
                           <span className="whitespace-nowrap text-[12px] text-ink-muted">
                             Sudah dikirim ke SAP
                           </span>
                         ) : (
                           <CancelReceipt
                             id={r.publicId}
-                            reversal={receiptCancelMode(r.grStatus) === 'REVERSAL'}
+                            reversal={receiptCancelMode(r.grStatus, REVERSAL_SUPPORTED) === 'REVERSAL'}
                           />
                         )}
                       </Td>

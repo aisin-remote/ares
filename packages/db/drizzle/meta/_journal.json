@@ -288,6 +288,13 @@
       "when": 1797562368149,
       "tag": "0040_drop_queue_hold",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "5",
+      "when": 1797574911137,
+      "tag": "0041_stock_snapshot_created_at",
+      "breakpoints": true
     }
   ]
 }

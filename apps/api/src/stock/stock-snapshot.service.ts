@@ -25,6 +25,10 @@ import { InjectDb } from '../db/db.module';
  * inkremental: snapshot hari ini = snapshot kemarin + mutasi satu hari,
  * bukan mengulang seluruh riwayat.
  *
+ * Batasnya jam mutasi DICATAT (CREATED_AT), bukan jam kejadian: konsumsi MES
+ * yang tiba setelah snapshot dibuat tetap masuk hitungan berikutnya walau jam
+ * produksinya sebelum tengah malam (F-41).
+ *
  * Snapshot adalah TURUNAN, bukan sumber kebenaran — aturan repo 7 tetap utuh.
  * Menghapus seluruh isi TT_STOCK_SNAPSHOT aman: job ini akan menyusunnya lagi
  * dari mutasi, dan layar tetap benar sementara itu (hanya lebih lambat).
@@ -78,7 +82,7 @@ export class StockSnapshotService {
       .orderBy(desc(stockSnapshots.asOf))
       .limit(1);
     const [pertama] = await this.db
-      .select({ at: sql<Date | null>`min(${stockMutations.occurredAt})`.mapWith(stockMutations.occurredAt) })
+      .select({ at: sql<Date | null>`min(${stockMutations.createdAt})`.mapWith(stockMutations.createdAt) })
       .from(stockMutations)
       .where(eq(stockMutations.plantId, plantId));
 
@@ -133,8 +137,8 @@ export class StockSnapshotService {
         .where(
           and(
             eq(stockMutations.plantId, plantId),
-            batasBawah ? gte(stockMutations.occurredAt, batasBawah) : undefined,
-            lt(stockMutations.occurredAt, batasAtas),
+            batasBawah ? gte(stockMutations.createdAt, batasBawah) : undefined,
+            lt(stockMutations.createdAt, batasAtas),
           ),
         )
         .groupBy(stockMutations.partId),
@@ -156,7 +160,8 @@ export class StockSnapshotService {
       gabungan.set(row.partId, {
         balancePcs: (lama?.balancePcs ?? 0) + Number(row.deltaPcs),
         mutationCount: (lama?.mutationCount ?? 0) + Number(row.mutationCount),
-        lastAt: row.lastAt,
+        // Mutasi yang terlambat dicatat bisa lebih tua dari jam terakhir sebelumnya.
+        lastAt: lama?.lastAt && lama.lastAt > row.lastAt ? lama.lastAt : row.lastAt,
       });
     }
     if (gabungan.size === 0) return 0;

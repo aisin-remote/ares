@@ -1,6 +1,6 @@
-import { Int, VarChar, Transaction, ISOLATION_LEVEL } from 'mssql';
+import { Int, VarChar, Transaction, ISOLATION_LEVEL, type Request } from 'mssql';
 import { z } from 'zod';
-import { samePoUnit } from '@ares/domain';
+import { samePoUnit, type StagingGrRow } from '@ares/domain';
 import type { StagingDbService } from './staging-db.service';
 
 const text = (max: number) => z.string().trim().min(1).max(max).regex(/^[\x20-\x7e]+$/);
@@ -36,6 +36,28 @@ function stamp(date: Date) {
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(date);
   const part = (name: string) => parts.find(value => value.type === name)!.value;
   return { date: part('year') + part('month') + part('day'), time: part('hour') + part('minute') + part('second') };
+}
+
+/**
+ * F-45: kolom hasil SAP untuk GR milik ARES, dikunci dengan nomor receipt di
+ * CHR_REMARKS. Hanya SELECT; dipecah 500 kunci per query (batas parameter 2100).
+ */
+export async function readSapGrResults(db: { request(): Request }, receiptNos: readonly string[]) {
+  const out = new Map<string, StagingGrRow>();
+  for (let start = 0; start < receiptNos.length; start += 500) {
+    const chunk = receiptNos.slice(start, start + 500);
+    const request = db.request();
+    chunk.forEach((no, index) => request.input(`k${index}`, VarChar(30), `ARES-GR:${no}`));
+    const result = await request.query<Record<string, unknown>>(`
+      SELECT CHR_REMARKS,CHR_ERROR_FLAG_R3,CHR_ERROR_MSG_R3,CHR_RPTNO_R3,CHR_RPTNO_R3_Y FROM dbo.TT_PURCHASE_RECEIPT_H
+      WHERE CHR_NUB_PC='ARES' AND CHR_REMARKS IN (${chunk.map((_, index) => `@k${index}`).join(',')})
+    `);
+    for (const row of result.recordset) out.set(clean(row.CHR_REMARKS).slice('ARES-GR:'.length), {
+      errorFlag: clean(row.CHR_ERROR_FLAG_R3), errorMessage: clean(row.CHR_ERROR_MSG_R3),
+      docNumber: clean(row.CHR_RPTNO_R3), docYear: clean(row.CHR_RPTNO_R3_Y),
+    });
+  }
+  return out;
 }
 
 /** Caller owns begin/commit/rollback; integration checks redirect writes to private SQL temp tables. */

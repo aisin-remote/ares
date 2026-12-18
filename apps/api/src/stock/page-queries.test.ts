@@ -61,7 +61,8 @@ beforeAll(async () => {
     { plantId: plantIds[0]!, partId: partIds[2]!, asOf: '2026-10-02', balancePcs: 0, mutationCount: 0 },
   ]);
   const movement = (part: number, deltaPcs: number, at: string, plant = 0, sloc = 'WH01') => ({
-    plantId: plantIds[plant]!, partId: partIds[part]!, sloc, deltaPcs, type: 'ADJUST' as const, occurredAt: new Date(at),
+    plantId: plantIds[plant]!, partId: partIds[part]!, sloc, deltaPcs, type: 'ADJUST' as const,
+    occurredAt: new Date(at), createdAt: new Date(at),
   });
   await db.insert(stockMutations).values([
     movement(0, 50, '2026-10-01T16:59:59Z'),
@@ -171,6 +172,23 @@ describe('query halaman master, stok, receiving, dan dashboard', () => {
     expect(await service.freeze(plantIds[1]!, null, '2026-10-03')).toBe(1);
     const [row] = await db.select({ lastAt: stockSnapshots.lastAt }).from(stockSnapshots).where(eq(stockSnapshots.plantId, plantIds[1]!));
     expect(row?.lastAt).toEqual(new Date('2026-10-02T03:00:00Z'));
+  });
+
+  it('konsumsi yang dicatat setelah snapshot tetap terhitung walau jam produksinya sebelum tengah malam (F-41)', async () => {
+    const plantId = plantIds[2]!;
+    const service = new StockSnapshotService(db) as unknown as { freeze(plantId: number, dari: string | null, asOf: string): Promise<number> };
+    await db.insert(stockMutations).values({ plantId, partId: partIds[0]!, sloc: 'WH01', deltaPcs: 100, type: 'ADJUST',
+      occurredAt: new Date('2026-10-05T03:00:00Z'), createdAt: new Date('2026-10-05T03:00:00Z') });
+    await service.freeze(plantId, null, '2026-10-06');
+    // Produksi 5 Okt 15:00 WIB, baru tiba dari MES 6 Okt 01:30 WIB — setelah snapshot dibuat.
+    await db.insert(stockMutations).values({ plantId, partId: partIds[0]!, sloc: 'WH01', deltaPcs: -30, type: 'CONSUMPTION',
+      occurredAt: new Date('2026-10-05T01:00:00Z'), createdAt: new Date('2026-10-05T18:30:00Z') });
+    expect((await stock({ plantId })).meta).toMatchObject({ asOf: '2026-10-06', pcs: 70 });
+    await service.freeze(plantId, '2026-10-06', '2026-10-07');
+    const after = await stock({ plantId });
+    expect(after.meta).toMatchObject({ asOf: '2026-10-07', pcs: 70 });
+    // Jam terakhir tidak mundur ke jam produksi mutasi yang terlambat.
+    expect(after.data[0]?.lastAt).toEqual(new Date('2026-10-05T03:00:00Z'));
   });
 
   it('receiving tetap mengurutkan OPEN dulu, lalu ID terbaru, dengan progres dan pagination yang tepat', async () => {

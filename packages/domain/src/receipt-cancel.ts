@@ -4,11 +4,19 @@
  *
  * LOCKED: GR sedang/sudah di staging, tetapi SAP belum memberi nomor dokumennya.
  * Tanpa nomor itu pembalik tidak bisa dibuat, dan barang yang diterima ulang
- * akan menjadi GR kedua di SAP. REVERSAL baru berlaku setelah GR POSTED.
+ * akan menjadi GR kedua di SAP. REVERSAL baru berlaku setelah GR POSTED dan
+ * gateway sanggup mengirim pembaliknya.
+ *
+ * ponytail: gateway staging belum menulis GR_REVERSAL (VB_RDS_CANCEL memakai
+ * CHR_FLG_DEL='1' + nomor dokumen); sampai itu GR terposting tetap terkunci.
  */
-export function receiptCancelMode(grStatus: string | null | undefined): 'FREE' | 'REVERSAL' | 'LOCKED' {
+export function receiptCancelMode(
+  grStatus: string | null | undefined,
+  reversalSupported = true,
+): 'FREE' | 'REVERSAL' | 'LOCKED' {
   if (grStatus === 'PROCESSING' || grStatus === 'STAGED') return 'LOCKED';
-  return grStatus === 'POSTED' ? 'REVERSAL' : 'FREE';
+  if (grStatus === 'POSTED') return reversalSupported ? 'REVERSAL' : 'LOCKED';
+  return 'FREE';
 }
 
 /** F-40: kembali ke keadaan sebelum sesi penerimaan; scan lama tetap tercatat. */

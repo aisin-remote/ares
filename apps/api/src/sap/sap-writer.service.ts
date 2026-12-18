@@ -1,7 +1,8 @@
 import { StagingOrderValidationError } from './sap-order-outbox';
 import { StagingGrValidationError } from './sap-gr.gateway';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, asc, eq, inArray, lt, lte, or, isNull, sapOutbox, receiptHeaders, type Database } from '@ares/db';
+import { and, asc, eq, inArray, lt, lte, or, isNull, isNotNull, sapOutbox, receiptHeaders, type Database } from '@ares/db';
+import { readStagingGrResult } from '@ares/domain';
 import { InjectDb } from '../db/db.module';
 import { SAP_GATEWAY, type SapGateway } from './sap.gateway';
 
@@ -131,5 +132,43 @@ export class SapWriterService {
     if (terkirim > 0 || gagal > 0)
       this.logger.log(`gateway ${this.mode}: ${terkirim} berhasil, ${gagal} gagal`);
     return { terkirim, gagal, dilewati };
+  }
+
+  /**
+   * F-45: membaca hasil posting SAP untuk GR yang sudah masuk staging. Yang
+   * ditolak SAP tetap diperiksa (stagedAt terisi), supaya GR yang diproses
+   * ulang di SAP otomatis menjadi POSTED. Hanya membaca staging.
+   */
+  async syncGrResults(): Promise<{ posted: number; failed: number }> {
+    if (!this.gateway.readGrResults || !this.aktif) return { posted: 0, failed: 0 };
+    const rows = await this.db
+      .select({ id: sapOutbox.id, key: sapOutbox.idempotencyKey, status: sapOutbox.status, lastError: sapOutbox.lastError })
+      .from(sapOutbox)
+      .where(and(eq(sapOutbox.docType, 'GR'), or(eq(sapOutbox.status, 'STAGED'),
+        and(eq(sapOutbox.status, 'FAILED'), isNotNull(sapOutbox.stagedAt)))))
+      .orderBy(asc(sapOutbox.id))
+      .limit(1000);
+    if (rows.length === 0) return { posted: 0, failed: 0 };
+
+    const results = await this.gateway.readGrResults(rows.map((row) => row.key));
+    let posted = 0;
+    let failed = 0;
+    for (const row of rows) {
+      const result = readStagingGrResult(results.get(row.key));
+      // Syarat status lama: pembatalan atau kirim ulang yang terjadi bersamaan tidak ditimpa.
+      const same = and(eq(sapOutbox.id, row.id), eq(sapOutbox.status, row.status));
+      if (result.status === 'POSTED') {
+        await this.db.update(sapOutbox).set({ status: 'POSTED', postedAt: new Date(), sapDocNumber: result.sapDocNumber,
+          lastError: null, nextAttemptAt: null }).where(same);
+        posted += 1;
+      } else if (result.status === 'FAILED') {
+        const lastError = `Ditolak SAP: ${result.message}`.slice(0, 1000);
+        if (row.status === 'FAILED' && row.lastError === lastError) continue;
+        await this.db.update(sapOutbox).set({ status: 'FAILED', lastError, nextAttemptAt: null }).where(same);
+        failed += 1;
+      }
+    }
+    if (posted > 0 || failed > 0) this.logger.log(`hasil GR dari SAP: ${posted} terposting, ${failed} ditolak`);
+    return { posted, failed };
   }
 }

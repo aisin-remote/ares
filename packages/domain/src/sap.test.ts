@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateGrForSap } from './sap';
+import { readStagingGrResult, validateGrForSap } from './sap';
 
 const valid = {
   plant: 'BODY',
@@ -67,5 +67,26 @@ describe('validasi GR sebelum SAP', () => {
     expect(validateGrForSap({ ...valid, items: [] })).toEqual([
       'Receipt tidak memiliki barang yang diterima',
     ]);
+  });
+});
+
+describe('hasil GR dari staging (F-45)', () => {
+  const row = { errorFlag: '', errorMessage: '', docNumber: '', docYear: '' };
+  it('nomor material document berarti terposting, disimpan bersama tahunnya', () => {
+    expect(readStagingGrResult({ ...row, errorFlag: 'S', errorMessage: 'Success Create 5001087223', docNumber: '5001087223', docYear: '2026' }))
+      .toEqual({ status: 'POSTED', sapDocNumber: '5001087223/2026' });
+    expect(readStagingGrResult({ ...row, docNumber: ' 5001087223 ' })).toEqual({ status: 'POSTED', sapDocNumber: '5001087223' });
+  });
+
+  it('flag selain S tanpa nomor berarti ditolak SAP, dengan pesannya', () => {
+    expect(readStagingGrResult({ ...row, errorFlag: 'E', errorMessage: ' PO 4500000123 sudah tutup ' }))
+      .toEqual({ status: 'FAILED', message: 'PO 4500000123 sudah tutup' });
+    expect(readStagingGrResult({ ...row, errorFlag: 'x' })).toEqual({ status: 'FAILED', message: 'SAP menolak GR (flag X)' });
+  });
+
+  it('belum diproses, flag S tanpa nomor, atau baris tidak ada tetap menunggu', () => {
+    expect(readStagingGrResult(row)).toEqual({ status: 'WAITING' });
+    expect(readStagingGrResult({ ...row, errorFlag: 'S' })).toEqual({ status: 'WAITING' });
+    expect(readStagingGrResult(undefined)).toEqual({ status: 'WAITING' });
   });
 });

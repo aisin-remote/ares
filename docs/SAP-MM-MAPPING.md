@@ -17,7 +17,8 @@ Kontrak receiving supplier dikonfirmasi kembali 4 Desember 2026: GR berbasis PO 
 | `TT_PURCHASE_RECEIPT_H` | `CHR_SUPPLIER_NAME` | Nama supplier ARES, maksimal 60 karakter |
 | `TT_PURCHASE_RECEIPT_H` | `INT_NUB_BIN` | Cycle Order Sheet, sama dengan `INT_NUB_BIN` header order. Data lama selalu 1, termasuk order bin 3; arti pastinya masih dikonfirmasi tim SAP |
 | `TT_PURCHASE_RECEIPT_H` | `INT_NUB_RETRIBE_BIN`, `CHR_RETRIBE_DELIVERY_DATE` | `1` dan tanggal kirim Order Sheet recovery bila penerimaan kurang (tanggal kosong bila recovery gagal terbit); selain itu `0` dan kosong. Pola data lama: penerimaan sebagian `1`, penerimaan terakhir `0` |
-| `TT_PURCHASE_RECEIPT_H` | `CHR_RPTNO_R3`, `CHR_RPTNO_R3_Y` | Kosong. Diisi SAP dengan nomor dan tahun material document GR setelah posting (data lama terisi hanya bila `CHR_UPLOAD='X'`); bukan nomor delivery |
+| `TT_PURCHASE_RECEIPT_H` | `CHR_RPTNO_R3`, `CHR_RPTNO_R3_Y` | Kosong. Diisi SAP dengan nomor dan tahun material document GR setelah posting (data lama terisi hanya bila `CHR_UPLOAD='X'`); bukan nomor delivery. ARES membacanya tiap menit: terisi → outbox `POSTED` dengan `<nomor>/<tahun>` |
+| `TT_PURCHASE_RECEIPT_H` | `CHR_ERROR_FLAG_R3`, `CHR_ERROR_MSG_R3` | Kosong saat dikirim. Data lama sukses: `S` + "Success Create <nomor>". Flag selain `S` tanpa nomor dibaca ARES sebagai ditolak SAP (outbox `FAILED`, pesan ditampilkan); kode gagal masih dikonfirmasi |
 | `TT_PURCHASE_RECEIPT_L` | `CHR_PDS_NO`, `INT_PDS_PROCSEQ` | Sama dengan header |
 | `TT_PURCHASE_RECEIPT_L` | `INT_PDS_LINENO` | Urutan item positif pada snapshot, mulai 1 |
 | `TT_PURCHASE_RECEIPT_L` | `CHR_PART_NO`, `INT_RECQTY` | Material dan qty aktual diterima; angka bulat, termasuk kg manual |

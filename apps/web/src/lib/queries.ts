@@ -1840,7 +1840,8 @@ export async function listStock(opts: {
     .where(
       and(
         eq(stockMutations.plantId, opts.plantId),
-        sejak ? gte(stockMutations.occurredAt, sejak) : undefined,
+        // Batas jam dicatat, sama dengan job snapshot: mutasi terlambat tetap terhitung.
+        sejak ? gte(stockMutations.createdAt, sejak) : undefined,
       ),
     )
     .groupBy(stockMutations.partId)).as('stock_entries');

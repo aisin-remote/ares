@@ -711,7 +711,8 @@ export class ReceivingService {
       const [outbox] = await tx.select().from(sapOutbox)
         .where(and(eq(sapOutbox.sourceTable, 'TT_RECEIPT_H'),
           eq(sapOutbox.sourceId, receiptId), eq(sapOutbox.docType, 'GR'))).for('update');
-      const mode = receiptCancelMode(outbox?.status);
+      // Gateway staging belum bisa mengirim GR pembalik (lihat receiptCancelMode).
+      const mode = receiptCancelMode(outbox?.status, process.env.SAP_GATEWAY !== 'mssql');
       if (mode === 'LOCKED')
         throw new ConflictException('GR penerimaan ini sudah dikirim ke SAP, jadi tidak bisa dibatalkan.');
       const grSudahTerkirim = mode === 'REVERSAL';

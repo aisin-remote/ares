@@ -28,6 +28,7 @@ import {
   stockMutations,
   sapOutbox,
   auditLogs,
+  poItemUsage,
 } from '@ares/db';
 import { formatScanCode } from '@ares/domain';
 import { ReceivingService } from './receiving.service';
@@ -298,6 +299,10 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
       .where(eq(picklistLines.picklistId, rec!.id))
       .orderBy(asc(picklistLines.id));
     expect(recLines.map((l) => l.boxOrdered)).toEqual([1, 1]);
+    // F-19: kurang terima tidak dihitung dobel. A dikirim 3+2 box, diterima
+    // 2 box (200) + 1 box (50), recovery 1+1 box; B (1 box, belum kirim) = 100.
+    const usage = await poItemUsage(db, [`46${stamp}`]);
+    expect([usage.get(`46${stamp}:00010`), usage.get(`46${stamp}:00020`)]).toEqual([200 + 100 + 100, 50 + 50]);
     const recKanban = await db
       .select({ status: kanbans.status })
       .from(kanbans)
@@ -743,7 +748,11 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
     const [sent] = await db.select().from(sapOutbox).where(eq(sapOutbox.id, pending!.id));
     expect(sent).toMatchObject({ status: 'POSTED', sapDocNumber: `FAKE-${sent!.id}` });
 
-    const cancelled = await receiving.cancel(sesi.id, 'GR salah posting', actor);
+    // Pembalik hanya didukung gateway fake; .env lokal bisa saja memakai mssql.
+    const gateway = process.env.SAP_GATEWAY;
+    process.env.SAP_GATEWAY = 'fake';
+    const cancelled = await receiving.cancel(sesi.id, 'GR salah posting', actor)
+      .finally(() => { if (gateway === undefined) delete process.env.SAP_GATEWAY; else process.env.SAP_GATEWAY = gateway; });
     expect(cancelled).toMatchObject({ id: sesi.id, status: 'CANCELLED', picklistId: F.id });
     expect(cancelled.reversalOutboxId).toEqual(expect.any(Number));
     const [reversal] = await db.select().from(sapOutbox).where(
