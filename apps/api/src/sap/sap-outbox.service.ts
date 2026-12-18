@@ -127,15 +127,23 @@ export class SapOutboxService {
       closedAt: receiptHeaders.closedAt,
       vendorId: picklistHeaders.vendorId,
       vendorNo: vendors.sapVendorNo,
+      vendorName: vendors.name,
       deliveryDate: picklistHeaders.deliveryDate,
       picklistNo: picklistHeaders.picklistNo,
       revision: picklistHeaders.revision,
+      cycle: picklistHeaders.cycle,
+      recoveryPicklistId: receiptHeaders.recoveryPicklistId,
+      recoveryPending: receiptHeaders.recoveryPending,
     }).from(receiptHeaders)
       .innerJoin(plants, eq(receiptHeaders.plantId, plants.id))
       .innerJoin(picklistHeaders, eq(receiptHeaders.picklistId, picklistHeaders.id))
       .innerJoin(vendors, eq(picklistHeaders.vendorId, vendors.id))
       .where(eq(receiptHeaders.id, receiptId));
     if (!header) return null;
+    // Sisa yang kurang dikirim susulan lewat Order Sheet recovery.
+    const [recovery] = header.recoveryPicklistId == null ? [] : await this.db
+      .select({ deliveryDate: picklistHeaders.deliveryDate }).from(picklistHeaders)
+      .where(eq(picklistHeaders.id, header.recoveryPicklistId));
 
     const items = await this.db.select({
       poNo: picklistLines.sapPoNo,
@@ -191,6 +199,11 @@ export class SapOutboxService {
         sloc: process.env.SAP_SLOC ?? 'WH00',
         deliveryNote: orderSheetDisplayNo(header.picklistNo, header.revision),
         postingDate: tanggalJakarta(occurredAt),
+        vendorName: header.vendorName.trim().slice(0, 60),
+        bin: header.cycle,
+        // Recovery yang gagal terbit tetap ditandai susulan, tanggalnya belum ada.
+        retribe: header.recoveryPicklistId != null || header.recoveryPending != null,
+        retribeDate: recovery?.deliveryDate,
         items: items.map(({ poVendorId: _poVendorId, poPartId: _poPartId, partId: _partId, poOpenQty: _poOpenQty, validFrom: _validFrom, validTo: _validTo, ...item }) => item),
       },
     };

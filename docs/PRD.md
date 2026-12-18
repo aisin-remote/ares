@@ -237,7 +237,7 @@ Prioritas: **M** = wajib di v1, **S** = sebaiknya v1, **L** = setelah v1.
 
 | ID | Kebutuhan | Prio |
 | --- | --- | --- |
-| F-49 | Dashboard PPIC: Order Sheet hari ini per status, supplier belum unduh/konfirmasi, order blocked, cutoff supplier yang sudah siap dijalankan, penerimaan yang sudah ditutup tetapi belum dikonfirmasi, dan GR gagal | M |
+| F-49 | Dashboard PPIC: Order Sheet hari ini per status, supplier belum unduh/konfirmasi, order blocked, cutoff supplier yang sudah siap dijalankan, penerimaan lama (sebelum 2026-12-18) yang sudah ditutup tetapi belum dikonfirmasi, dan GR gagal | M |
 | F-50 | Laporan kedatangan: per supplier per periode, tepat/terlambat, box kurang/lebih | M |
 | F-51 | Laporan konsumsi & order: pcs konsumsi vs box diorder per part per periode | S |
 | F-52 | Ekspor Excel di semua laporan | S |
@@ -303,7 +303,7 @@ Kanban `PRINTED` (supplier belum konfirmasi kirim) tetap boleh diterima; sistem 
 
 1. Semua kanban `SHIPPED` discan → Order Sheet `COMPLETE`.
 2. Ada kanban `SHIPPED` yang tidak discan → kanban itu `MISSING`, Order Sheet `PARTIAL`, alasan wajib; tindak lanjut mengikuti kebijakan F-06 (revisi Order Sheet atau kembali ke antrean).
-3. Receipt dibuat per sesi ditutup, berisi pcs diterima per line; satu baris outbox GR per receipt.
+3. Receipt dibuat per sesi ditutup, berisi pcs diterima per line; satu baris outbox GR per receipt. Menyimpan penerimaan di halaman scan sekaligus mengonfirmasinya dan meneruskan GR ke SAP; tidak ada langkah konfirmasi terpisah (keputusan pemilik proyek 2026-12-18).
 4. Stok WH bertambah saat receipt dibuat, bukan saat GR terkonfirmasi SAP; GR gagal tidak mengubah stok WH tetapi tampil di error log sampai selesai.
 
 5. Part tanpa kanban seperti ingot memakai pengaturan `Menggunakan kanban` nonaktif pada Master Vendor Part. Satuan part diatur ke `KG`, jumlah order dalam kg bulat, dan jumlah per box internal memakai 1. Metode penerimaan disalin ke line saat order terbit. Order tersebut memakai input qty manual dan dapat digabung dengan part yang memakai scan.

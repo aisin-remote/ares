@@ -7,6 +7,7 @@ import { writeSapGr, type SapGrPayload } from './sap-gr.gateway';
 
 const payload: SapGrPayload = {
   docType: 'GR', idempotencyKey: 'RCP-261204-TEST', deliveryNote: '726120300100', vendorNo: 'B1000', postingDate: '2026-12-04',
+  vendorName: 'TRI TECHNO INDONESIA, PT', bin: 2, retribe: true, retribeDate: '2026-12-05',
   items: [
     { material: 'Y201JE006', qty: 50, uom: 'PC', poNo: '6100000011', poItem: '00010', boxes: 1, backNo: 'TTI1' },
     { material: 'INGOT-TEST', qty: 225, uom: 'KG', poNo: '6100000011', poItem: '00020', boxes: 0 },
@@ -23,6 +24,7 @@ describe('validasi payload GR', () => {
       { ...payload, items: [{ ...payload.items[0], poItem: '' }] },
       { ...payload, items: [payload.items[0], { ...payload.items[1], poNo: '6100000099' }] },
       { ...payload, items: [payload.items[0], payload.items[0]] },
+      { ...payload, vendorName: 'N'.repeat(61) }, { ...payload, retribeDate: '2026-13-01' },
     ]) await expect(writeSapGr(tx, value)).rejects.toThrow();
     expect(tx.request).not.toHaveBeenCalled();
   });
@@ -61,7 +63,9 @@ describe.runIf(process.env.STAGING_INTEGRATION_TEST === 'true')('GR writer SQL S
       } } as Transaction;
       await writeSapGr(privateTx, payload);
       const [header] = (await tx.request().query('SELECT * FROM #ARES_GR_H')).recordset;
-      expect(header).toMatchObject({ CHR_PDS_NO: '726120300100', INT_PDS_PROCSEQ: 1, CHR_UPLOAD: '0', CHR_REQ_DATE: '20261204', CHR_CREATE_DATE: '20261204' });
+      expect(header).toMatchObject({ CHR_PDS_NO: '726120300100', INT_PDS_PROCSEQ: 1, CHR_UPLOAD: '0', CHR_REQ_DATE: '20261204', CHR_CREATE_DATE: '20261204',
+        INT_NUB_BIN: 2, INT_NUB_RETRIBE_BIN: 1, CHR_RETRIBE_DELIVERY_DATE: '20261205' });
+      expect(header.CHR_SUPPLIER_NAME.trim()).toBe('TRI TECHNO INDONESIA, PT');
       const items = (await tx.request().query('SELECT * FROM #ARES_GR_L ORDER BY INT_PDS_LINENO')).recordset;
       expect(items).toHaveLength(2);
       expect(items.map(line => line.INT_RECQTY)).toEqual([50, 225]);

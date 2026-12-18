@@ -5,12 +5,17 @@ import type { StagingDbService } from './staging-db.service';
 
 const text = (max: number) => z.string().trim().min(1).max(max).regex(/^[\x20-\x7e]+$/);
 const quantity = z.number().int().positive().max(2147483647);
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}, 'Tanggal tidak valid');
 export const sapGrSchema = z.object({
   docType: z.literal('GR'), idempotencyKey: text(22), deliveryNote: text(12), vendorNo: text(10),
-  postingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
-    const date = new Date(`${value}T00:00:00Z`);
-    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-  }, 'Tanggal posting tidak valid'),
+  postingDate: isoDate,
+  // Kolom informasi header seperti data lama; VB tidak mengirimnya ke SAP.
+  // Opsional supaya snapshot outbox lama tetap valid.
+  vendorName: z.string().trim().max(60).optional(), bin: z.number().int().min(0).max(2147483647).optional(),
+  retribe: z.boolean().optional(), retribeDate: isoDate.optional(),
   items: z.array(z.object({
     material: text(18), qty: quantity, uom: text(3), poNo: text(10), poItem: z.string().regex(/^\d{5}$/),
     boxes: z.number().int().min(0).max(2147483647).optional(), backNo: z.string().trim().max(20).optional(),
@@ -98,13 +103,17 @@ export async function writeSapGr(tx: Transaction, input: unknown): Promise<void>
     throw new StagingGrValidationError('Nomor proses receipt staging tidak valid');
   const now = stamp(new Date());
   await request().input('sequence', Int, sequence).input('po', VarChar(10), poNo).input('supplier', VarChar(10), gr.vendorNo)
-    .input('date', VarChar(8), date).input('entryDate', VarChar(8), now.date).input('time', VarChar(6), now.time).query(`
+    .input('date', VarChar(8), date).input('entryDate', VarChar(8), now.date).input('time', VarChar(6), now.time)
+    .input('bin', Int, gr.bin ?? 0).input('retribe', Int, gr.retribe ? 1 : 0)
+    .input('retribeDate', VarChar(8), gr.retribeDate?.replaceAll('-', '') ?? '')
+    .input('supplierName', VarChar(60), gr.vendorName ?? '').query(`
       INSERT INTO dbo.TT_PURCHASE_RECEIPT_H
         (CHR_PDS_NO,INT_PDS_PROCSEQ,INT_PDS_DELNO,CHR_REQ_DATE,CHR_RECEIPT_DATE,CHR_PONO_R3,CHR_SUPPLIER_ID,
          CHR_UPLOAD,CHR_FLG_INS_R3,CHR_FLG_DEL,CHR_REMARKS,CHR_NUB_PC,CHR_USER,CHR_CREATE_DATE,CHR_CREATE_TIME,
-         CHR_UPDATE_DATE,CHR_UPDATE_TIME,CHR_RPTNO_R3,CHR_RPTNO_R3_Y,CHR_ERROR_FLAG_R3,CHR_ERROR_MSG_R3)
+         CHR_UPDATE_DATE,CHR_UPDATE_TIME,CHR_RPTNO_R3,CHR_RPTNO_R3_Y,CHR_ERROR_FLAG_R3,CHR_ERROR_MSG_R3,
+         INT_NUB_BIN,INT_NUB_RETRIBE_BIN,CHR_RETRIBE_DELIVERY_DATE,CHR_SUPPLIER_NAME)
       VALUES (@orderNo,@sequence,0,@date,@date,@po,@supplier,'0','0','0',@reference,'ARES','ARES',@date,@time,
-        @entryDate,@time,'','','','')
+        @entryDate,@time,'','','','',@bin,@retribe,@retribeDate,@supplierName)
     `);
   for (const [index, item] of items.entries()) {
     const previous = await request().input('material', VarChar(18), item.material).input('po', VarChar(10), item.poNo)

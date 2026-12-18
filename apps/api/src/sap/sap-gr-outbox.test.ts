@@ -65,13 +65,12 @@ afterAll(async () => {
 });
 
 describe('receiving → outbox GR → writer', () => {
-  it('simpan penerimaan belum mengantrekan SAP dan pengumpul berkala tidak mengambilnya', async () => {
+  it('simpan penerimaan langsung mengonfirmasi dan mengantrekan SAP (satu langkah)', async () => {
     await receiving.close(receiptId, undefined, { userId, plantId, role: 'admin' });
-    expect(jobs.some(job => job.job === JOBS.COLLECT_SAP_OUTBOX)).toBe(false);
-    await collector.collect(plantId, receiptId);
-    expect(await db.select().from(sapOutbox).where(eq(sapOutbox.plantId, plantId))).toHaveLength(0);
+    expect(jobs).toContainEqual({ queue: QUEUES.SAP, job: JOBS.COLLECT_SAP_OUTBOX, data: { receiptId } });
     const [saved] = await db.select().from(receiptHeaders).where(eq(receiptHeaders.id, receiptId));
-    expect(saved).toMatchObject({ status: 'CLOSED', confirmedAt: null, confirmedById: null });
+    expect(saved).toMatchObject({ status: 'CLOSED', confirmedById: userId });
+    expect(saved?.confirmedAt).toEqual(saved?.closedAt);
   });
 
   it('menolak konfirmasi sesi OPEN/CANCELLED, claim, dan penerimaan di luar plant petugas', async () => {
@@ -87,6 +86,9 @@ describe('receiving → outbox GR → writer', () => {
   });
 
   it('antrean lama serta retry manual tidak dapat melewati konfirmasi', async () => {
+    // Receipt lama yang ditutup sebelum konfirmasi digabung ke penyimpanan.
+    await db.update(receiptHeaders).set({ confirmedAt: null, confirmedById: null }).where(eq(receiptHeaders.id, receiptId));
+    jobs.length = 0;
     const id = (await db.insert(sapOutbox).values({ plantId, sourceTable: 'TT_RECEIPT_H', sourceId: receiptId,
       docType: 'GR', movementType: '101', idempotencyKey: `RCP-G${stamp}`, payload: {}, occurredAt: new Date() }).$returningId())[0]!.id;
     const send = vi.fn().mockResolvedValue({ status: 'STAGED' });
@@ -120,6 +122,8 @@ describe('receiving → outbox GR → writer', () => {
     expect(rows[0]).toMatchObject({ status: 'PENDING', movementType: '101' });
     const snapshot = sapGrSchema.parse(rows[0]!.payload);
     expect(snapshot.items.map(item => [item.qty, item.uom])).toEqual([[50, 'PC'], [225, 'KG']]);
+    expect(snapshot).toMatchObject({ vendorName: 'Uji supplier GR', bin: 1, retribe: false });
+    expect(snapshot.retribeDate).toBeUndefined();
     const send = vi.fn().mockResolvedValue({ status: 'STAGED' });
     const writer = new SapWriterService(db, { mode: 'mssql', enabled: true,
       supportedDocTypes: new MssqlStagingGateway().supportedDocTypes, send });

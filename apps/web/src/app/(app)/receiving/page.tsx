@@ -26,7 +26,7 @@ const SESI_LABEL: Record<ReceiptStatus, string> = {
   CANCELLED: 'Dibatalkan',
 };
 
-/** Filter daftar: status sesi ditambah receipt tertutup yang menunggu konfirmasi. */
+/** Filter daftar: status sesi ditambah receipt lama yang menunggu konfirmasi (sebelum 2026-12-18). */
 const FILTERS = [...RECEIPT_STATUSES, 'UNCONFIRMED'] as const;
 type ReceiptFilter = (typeof FILTERS)[number];
 const BELUM_DIKONFIRMASI = 'Belum dikonfirmasi';

@@ -229,13 +229,20 @@ export class ReceivingService {
   /**
    * 6.5: tutup sesi. Domain menentukan MISSING, COMPLETE/PARTIAL, dan pcs per
    * line; di sini receipt line, stok WH (6.5.4), status kanban/line/picklist,
-   * semua dalam satu transaksi. GR ke SAP dikumpulkan worker dari receipt
-   * CLOSED (6.5.3), bukan ditulis di sini.
+   * semua dalam satu transaksi. Menyimpan sekaligus mengonfirmasi penerimaan
+   * (satu langkah, keputusan pemilik proyek 2026-12-18); GR ke SAP dikumpulkan
+   * worker dari receipt CLOSED terkonfirmasi (6.5.3), bukan ditulis di sini.
    */
   async close(receiptId: number, reason: string | undefined, actor: Actor) {
     const hasil = await this.closeInTx(receiptId, reason, actor);
     // Recovery sudah commit bersama receipt; PDF dan email menyusul di worker.
     if (hasil.recovery) await this.picklist.publishOrder(hasil.recovery.id, 'PICKLIST_REVISED');
+    // Pengumpul berkala tetap mengambil receipt ini bila Redis sedang tidak tersedia.
+    try {
+      await this.queue.add(QUEUES.SAP, JOBS.COLLECT_SAP_OUTBOX, { receiptId: hasil.id });
+    } catch {
+      this.logger.error(`receipt ${hasil.receiptNo}: tersimpan; job SAP akan dicoba pengumpul berkala`);
+    }
     // Receipt Sheet untuk dicetak PPIC; gagal mengantre tidak membatalkan
     // penerimaan yang sudah tersimpan — job bisa diulang.
     try {
@@ -247,6 +254,11 @@ export class ReceivingService {
     return hasil;
   }
 
+  /**
+   * ponytail: hanya untuk receipt yang ditutup sebelum konfirmasi digabung ke
+   * penutupan (2026-12-18). Hapus endpoint, tombol, dan penanda "belum
+   * dikonfirmasi" setelah tidak ada lagi receipt CLOSED tanpa CONFIRMED_AT.
+   */
   async confirm(receiptId: number, actor: Actor) {
     const scope = plantScope(actor);
     const result = await this.db.transaction(async tx => {
@@ -473,6 +485,9 @@ export class ReceivingService {
         .set({
           status: 'CLOSED',
           closedAt: now,
+          // Order claim tidak dikirim sebagai GR baru, jadi tidak dikonfirmasi.
+          confirmedAt: pl.type === 'CLAIM' ? null : now,
+          confirmedById: pl.type === 'CLAIM' ? null : actor.userId,
           userId: actor.userId,
           note: reason?.trim() || null,
           recoveryPicklistId: recovery?.id ?? null,

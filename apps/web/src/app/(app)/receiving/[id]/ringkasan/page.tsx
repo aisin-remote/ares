@@ -42,8 +42,9 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
   const missingManual = (line: typeof r.lines[number]) => Math.max(0, (line.boxShipped ?? line.boxOrdered) * line.qtyPerBox - line.pcsReceived);
   const missingParts = r.lines.filter((line) => line.usesKanban ? line.boxMissing > 0 : missingManual(line) > 0).length;
   const orderNo = orderSheetDisplayNo(r.picklistNo, r.revision);
-  const confirmation = r.status === 'CLOSED' && r.picklistType !== 'CLAIM' ? <ConfirmReceipt id={r.publicId}
-    confirmedAt={r.confirmedAt?.toISOString() ?? null} canConfirm={user.permissions.includes('receipt.close')}
+  // Hanya receipt lama yang ditutup sebelum konfirmasi digabung ke penyimpanan (2026-12-18).
+  const confirmation = r.status === 'CLOSED' && r.picklistType !== 'CLAIM' && !r.confirmedAt ? <ConfirmReceipt id={r.publicId}
+    confirmedAt={null} canConfirm={user.permissions.includes('receipt.close')}
     receivedSummary={receivedSummary} /> : null;
 
   if (user.role === 'warehouse') {
@@ -68,7 +69,7 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
               : r.status === 'CANCELLED'
                 ? 'Sesi dibatalkan'
                 : r.picklistType === 'CLAIM' ? 'Penerimaan claim tersimpan'
-                  : r.confirmedAt ? 'Penerimaan sudah dikonfirmasi' : 'Penerimaan tersimpan, belum dikonfirmasi'}
+                  : r.confirmedAt ? 'Penerimaan tersimpan dan diteruskan ke SAP' : 'Penerimaan tersimpan, belum dikonfirmasi'}
           </p>
           <p className="text-[12px] text-ink-muted">
             Dibuka {waktu(r.openedAt)}

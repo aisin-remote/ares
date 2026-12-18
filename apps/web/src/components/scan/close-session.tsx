@@ -74,8 +74,8 @@ export function CloseSession({
       feedback.success(
         'Penerimaan berhasil disimpan',
         res.picklistStatus === 'PARTIAL'
-          ? 'Penerimaan tersimpan dengan catatan kekurangan. Periksa ringkasan lalu konfirmasi.'
-          : 'Periksa ringkasan lalu konfirmasi penerimaan.',
+          ? 'Penerimaan tersimpan dengan catatan kekurangan dan diteruskan ke SAP.'
+          : 'Penerimaan diteruskan ke SAP.',
       );
     }
     onClosed();
@@ -97,7 +97,7 @@ export function CloseSession({
           Simpan penerimaan
         </h2>
         <p className="mt-1.5 text-[14px] text-ink-muted">
-          Periksa hasil scan dan qty manual. Setelah disimpan, konfirmasi penerimaan pada halaman ringkasan.
+          Periksa hasil scan dan qty manual. Setelah disimpan, penerimaan langsung diteruskan ke SAP.
         </p>
 
         <div className="mt-5 grid grid-cols-2 gap-3">
