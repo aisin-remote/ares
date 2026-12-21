@@ -1,9 +1,12 @@
-import { AlertTriangle, Factory, Search } from 'lucide-react';
+import { AlertTriangle, Database, Factory, RefreshCw, Search } from 'lucide-react';
 import { listConsumptionFailures, listConsumptions } from '@/lib/queries';
+import { getMesStatus } from '@/lib/mes-api';
 import { PageHeader } from '@/components/ui/page-header';
-import { Card, CardHeader } from '@/components/ui/card';
+import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Table, Td, Th, Tr, EmptyState } from '@/components/ui/table';
-import { Reveal } from '@/components/motion/reveal';
+import { MesActions } from '@/components/mes/mes-actions';
+import { StatCard } from '@/components/ui/stat-card';
+import { Reveal, Stagger, StaggerItem } from '@/components/motion/reveal';
 import { ReverseConsumption } from '@/components/queue/reverse-consumption';
 import { requirePermission } from '@/lib/session';
 
@@ -29,7 +32,9 @@ export default async function ConsumptionPage({ searchParams }: {
     from: sp.from || undefined,
     to: sp.to || undefined,
   };
-  const [rows, failures] = await Promise.all([listConsumptions(opts), listConsumptionFailures(opts)]);
+  // Status sinkron dibaca dari API; bila API tidak terjangkau riwayat tetap tampil.
+  const [rows, failures, mes] = await Promise.all([listConsumptions(opts), listConsumptionFailures(opts),
+    getMesStatus().catch(() => null)]);
   return <>
     <PageHeader
       crumbs={[{ label: 'Logistik' }, { label: 'Konsumsi' }]}
@@ -47,6 +52,20 @@ export default async function ConsumptionPage({ searchParams }: {
       </form>}
     />
 
+    {/* Dulu halaman Sinkron MES sendiri (/mes); dipindah ke sini 2026-12-21. */}
+    {mes ? <>
+      <Stagger className="mb-5 grid gap-5 sm:grid-cols-3">
+        <StaggerItem><StatCard label="Cursor" value={Number(mes.cursor ?? 0) || 0} hint={mes.gateway === 'staging' ? 'Item Goods Movement terakhir' : 'production-results'} icon={Database} /></StaggerItem>
+        <StaggerItem><StatCard label="Record gagal" value={mes.failures} hint="menunggu master diperbaiki" icon={AlertTriangle} /></StaggerItem>
+        <StaggerItem><StatCard label="Record diproses" value={mes.processed ?? mes.fake.PROCESSED ?? 0} hint={mes.syncedAt ? `terakhir ${waktu(new Date(mes.syncedAt))}` : 'belum pernah ditarik'} icon={RefreshCw} /></StaggerItem>
+      </Stagger>
+      <Reveal><Card className="mb-5">
+        <CardHeader icon={RefreshCw} title={mes.gateway === 'staging' ? 'Sinkron outbound material' : 'Sinkron MES'}
+          subtitle={`${mes.gateway === 'fake' ? `Mode uji: ${mes.fake.PENDING ?? 0} menunggu, ${mes.fake.PROCESSED ?? 0} selesai, ${mes.fake.FAILED ?? 0} gagal.` : mes.gateway === 'staging' ? 'Outbound material WH ke WP dibaca langsung dari staging SAP; status posting SAP tidak menjadi syarat.' : 'Data konsumsi ditarik otomatis dari MES.'} Jadwal ${mes.enabled ? `aktif, tiap ${mes.intervalSec} detik` : 'nonaktif'}.`} />
+        <CardBody className="border-t border-line"><MesActions fake={mes.gateway === 'fake'} /></CardBody>
+      </Card></Reveal>
+    </> : <p className="mb-5 text-sm text-warn">Status sinkron MES tidak bisa dibaca. Periksa koneksi ke API.</p>}
+
     {failures.length > 0 ? <Reveal><Card className="mb-5 border-ng/30">
       <CardHeader icon={AlertTriangle} title="Konsumsi gagal" subtitle="Perbaiki BOM, part supplier, atau cutoff; data ini akan dicoba lagi otomatis." />
       <Table><thead><tr><Th>Record</Th><Th>Part jadi</Th><Th>Line</Th><Th align="right">Qty</Th><Th>Waktu produksi</Th><Th>Masalah</Th></tr></thead>
@@ -60,7 +79,7 @@ export default async function ConsumptionPage({ searchParams }: {
     <Reveal><Card>
       <CardHeader icon={Factory} title="Riwayat konsumsi" subtitle="Maksimal 200 baris terbaru; satu hasil produksi dapat menjadi beberapa komponen BOM." />
       <Table><thead><tr><Th>Sumber</Th><Th>Part jadi</Th><Th>Komponen</Th><Th>Supplier</Th><Th align="right">Qty (pcs)</Th><Th align="right">Kanban</Th><Th>Line</Th><Th>Produksi</Th><Th>Status</Th><Th>Aksi</Th></tr></thead>
-        <tbody>{rows.length === 0 ? <EmptyState colSpan={10}>Belum ada konsumsi pada filter ini. Tarik data dari layar Sinkron MES.</EmptyState> : rows.map((row) => <Tr key={row.id}>
+        <tbody>{rows.length === 0 ? <EmptyState colSpan={10}>Belum ada konsumsi pada filter ini. Tekan Tarik sekarang untuk mengambil data terbaru.</EmptyState> : rows.map((row) => <Tr key={row.id}>
           <Td className="tabular">{sumber(row.sourceKey)}</Td><Td>{row.parentPartNo}</Td><Td strong>{row.componentPartNo}<span className="ml-2 font-normal text-ink-muted">{row.componentName}</span></Td>
           <Td>{row.vendorName}</Td><Td align="right" className="tabular font-semibold">{row.qty.toLocaleString('id-ID')}</Td>
           {/* Ekuivalen kanban memakai qty/box part supplier antreannya; konsumsi jarang pas satu box. */}

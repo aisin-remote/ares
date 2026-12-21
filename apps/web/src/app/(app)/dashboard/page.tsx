@@ -10,6 +10,7 @@ import {
   Download,
   ListChecks,
   ListX,
+  RefreshCw,
   Share2,
   Truck,
 } from 'lucide-react';
@@ -65,6 +66,8 @@ export default async function DashboardPage({
   const belumUnduh = summary.supplierTertinggal.reduce((n, row) => n + row.belumUnduh, 0);
   const belumKonfirmasi = summary.supplierTertinggal.reduce((n, row) => n + row.belumKonfirmasi, 0);
   // Cutoff tanpa jam: cutoff berikutnya yang sudah tercapai berarti hari ini.
+  // ponytail: batas tetap 15 menit (tarik otomatis tiap 2 menit); jadikan setelan bila interval MES diubah jauh.
+  const mesTerhenti = summary.mesSyncedAt !== null && now.getTime() - summary.mesSyncedAt.getTime() > 15 * 60_000;
   const cutoffDekat = cutoffPreviews
     .filter((item) => item.cutoffAt && item.cutoffAt.getTime() <= now.getTime())
     .sort((a, b) => a.vendorName.localeCompare(b.vendorName));
@@ -115,6 +118,26 @@ export default async function DashboardPage({
       count: Number(summary.grFailed),
     },
     {
+      key: 'mes',
+      title: 'Konsumsi produksi berhenti masuk',
+      detail: summary.mesSyncedAt
+        ? `Data terakhir ditarik ${summary.mesSyncedAt.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}. Antrean order dan stok WH tidak bertambah.`
+        : '',
+      href: '/consumption',
+      icon: RefreshCw,
+      tone: 'danger' as const,
+      count: mesTerhenti ? 1 : 0,
+    },
+    {
+      key: 'staged',
+      title: `${summary.grStaged} GR belum diproses SAP lebih dari 1 hari`,
+      detail: 'Data sudah masuk staging, tetapi SAP belum membuat dokumen GR.',
+      href: '/sap?status=STAGED',
+      icon: Share2,
+      tone: 'warn' as const,
+      count: summary.grStaged,
+    },
+    {
       key: 'cutoff',
       title: `${cutoffDekat.length} supplier cutoff hari ini`,
       detail: cutoffDekat[0]
@@ -125,7 +148,9 @@ export default async function DashboardPage({
       tone: 'warn' as const,
       count: cutoffDekat.length,
     },
-  ].filter((item) => item.count > 0 && (item.key !== 'sap' || user.role === 'admin'));
+  ].filter((item) => item.count > 0
+    && ((item.key !== 'sap' && item.key !== 'staged') || user.role === 'admin')
+    && (item.key !== 'mes' || user.permissions.includes('mes.read')));
 
   return (
     <>

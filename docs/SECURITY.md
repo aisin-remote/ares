@@ -93,6 +93,8 @@ dan restore diuji berkala. Akses backup mengikuti hak administrator database.
   `@RequirePermission`, `@Authenticated`, atau `@Public` yang disengaja.
 - Hak user dibaca ulang dari database pada setiap request. Menonaktifkan user,
   mengubah role, atau menonaktifkan device berlaku pada request berikutnya.
+  Sesi yang terbit sebelum password diganti atau di-reset Admin ikut ditolak
+  (`iat` < `PASSWORD_CHANGED_AT`), jadi semua perangkat lain harus masuk lagi.
 - Supplier selalu dibatasi oleh `vendorId`; picklist, receipt, stok, dokumen,
   dan outbox juga dibatasi `plantId` dari sesi.
 - API hanya menerima Bearer token pada header. Token tidak diterima dari query

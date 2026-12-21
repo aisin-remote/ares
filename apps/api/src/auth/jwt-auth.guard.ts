@@ -69,6 +69,7 @@ export class JwtAuthGuard implements CanActivate {
             role: roles.name,
             plantId: users.plantId,
             vendorId: users.vendorId,
+            passwordChangedAt: users.passwordChangedAt,
           })
           .from(users)
           .leftJoin(roles, eq(users.roleId, roles.id))
@@ -81,6 +82,9 @@ export class JwtAuthGuard implements CanActivate {
           )
           .limit(1);
         if (!active) throw new UnauthorizedException('Akun sudah tidak aktif');
+        if (issuedBeforePasswordChange((verified as { iat?: number }).iat, active.passwordChangedAt)) {
+          throw new UnauthorizedException('Password sudah diganti, silakan masuk kembali');
+        }
         principal = {
           kind: 'user',
           sub: active.id,
@@ -98,6 +102,16 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('Sesi tidak valid atau sudah berakhir, silakan masuk kembali');
     }
   }
+}
+
+/**
+ * Sesi yang terbit sebelum password diganti atau di-reset Admin tidak berlaku lagi.
+ * `iat` JWT dalam detik dan PASSWORD_CHANGED_AT dibulatkan MySQL ke detik terdekat,
+ * jadi diberi kelonggaran 1 detik supaya sesi baru hasil ganti password tidak ikut ditolak.
+ */
+export function issuedBeforePasswordChange(iat: number | undefined, changedAt: Date | null): boolean {
+  if (!changedAt) return false;
+  return (iat ?? 0) < Math.floor(changedAt.getTime() / 1000) - 1;
 }
 
 function extractToken(req: Request): string | undefined {

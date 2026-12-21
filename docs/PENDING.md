@@ -41,7 +41,7 @@ Terakhir diperbarui: 2026-10-18 (akun supplier internal dengan OTP email).
       cara lama). Di server pilot: biarkan berjalan seminggu, lalu bandingkan
       `/stock` dengan `select PART_ID, sum(DELTA_PCS) from TT_STOCK_MUTATION`.
 - [ ] **Menu fase** (`NEXT_PUBLIC_ARES_PHASE`): `.env` dev = 2, jadi Antrean Order,
-      Stok WH, Konsumsi, Sinkron MES, dan Performa Supplier F-50 tampil; laporan
+      Stok WH, Konsumsi (termasuk sinkron MES), dan Performa Supplier F-50 tampil; laporan
       Konsumsi & Order (fase 3) belum. Di server
       pilot biarkan kosong (= 1). Nilai ini dibaca saat build/dev Next — ubah →
       restart `pnpm dev`.

@@ -14,6 +14,7 @@ import {
   isNotNull,
   lt,
   lte,
+  max,
   or,
   like,
   sql,
@@ -41,6 +42,7 @@ import {
   holidays,
   consumptions,
   mesFailures,
+  mesCursors,
   orderQueues,
   deliverySchedules,
 } from '@ares/db';
@@ -317,6 +319,8 @@ export async function getDashboardSummary(schedule?: {
     blockedQueues,
     deliverySchedule,
     recurringSchedule,
+    mesSync,
+    grStaged,
   ] = await Promise.all([
     db
       .select({ status: picklistHeaders.status, value: count() })
@@ -445,6 +449,19 @@ export async function getDashboardSummary(schedule?: {
         ),
       )
       .orderBy(asc(deliverySchedules.dayOfWeek), asc(deliverySchedules.arrivalTime)),
+    // Pemantauan: tarik konsumsi berhenti, atau GR lama tidak diproses SAP.
+    db.select({ value: max(mesCursors.syncedAt) }).from(mesCursors),
+    db
+      .select({ value: count() })
+      .from(sapOutbox)
+      .where(
+        and(
+          eq(sapOutbox.status, 'STAGED'),
+          eq(sapOutbox.docType, 'GR'),
+          lt(sapOutbox.stagedAt, new Date(Date.now() - 86_400_000)),
+          schedule?.plantId ? eq(sapOutbox.plantId, schedule.plantId) : undefined,
+        ),
+      ),
   ]);
   const recurringInstances = expandRecurringSchedules(
     recurringSchedule,
@@ -480,6 +497,9 @@ export async function getDashboardSummary(schedule?: {
     })),
     outboxPending: outboxPending[0]?.value ?? 0,
     grFailed: grFailed[0]?.value ?? 0,
+    /** Tarik MES/outbound staging terakhir yang berhasil; null = belum pernah berjalan. */
+    mesSyncedAt: mesSync[0]?.value ?? null,
+    grStaged: Number(grStaged[0]?.value ?? 0),
     blockedQueues,
     deliverySchedule: [...recurringInstances, ...actualInstances].sort(
       (a, b) =>

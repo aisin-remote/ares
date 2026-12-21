@@ -10,7 +10,7 @@ const message = (error: unknown) => error instanceof ApiRequestError ? error.mes
 export async function syncMesAction(): Promise<MesActionState> {
   try {
     await apiFetch('/mes/sync', { method: 'POST' });
-    revalidatePath('/mes');
+    revalidatePath('/consumption');
     return { ok: 'Sinkronisasi data dimasukkan ke antrean kerja.' };
   } catch (error) {
     unstable_rethrow(error);
@@ -27,7 +27,7 @@ export async function addFakeMesAction(_previous: MesActionState, form: FormData
       line: String(form.get('line') ?? ''),
       producedAt: new Date(String(form.get('producedAt') ?? '')).toISOString(),
     }) });
-    revalidatePath('/mes');
+    revalidatePath('/consumption');
     return { ok: 'Record uji ditambahkan. Tekan Tarik sekarang untuk memprosesnya.' };
   } catch (error) {
     unstable_rethrow(error);
