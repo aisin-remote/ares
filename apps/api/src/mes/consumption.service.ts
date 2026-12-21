@@ -48,7 +48,7 @@ export class ConsumptionService {
         .from(parts)
         .where(eq(parts.partNo, input.partNo))
         .limit(1);
-      if (!parent) throw new Error(`Part jadi ${input.partNo} tidak ditemukan`);
+      if (!parent) throw new Error(`Part jadi ${input.partNo} belum ada di master Part.`);
 
       const [bom, vps, cutoffRows, holidayRows] = await Promise.all([
         this.db.select().from(bomLines),
@@ -68,7 +68,7 @@ export class ConsumptionService {
         })),
         vps.map((vp) => ({ id: vp.id, partId: vp.partId, isActive: vp.isActive })),
       );
-      if (components.length === 0) throw new Error(`BOM aktif untuk ${input.partNo} tidak ditemukan`);
+      if (components.length === 0) throw new Error(`Part jadi ${input.partNo} belum punya BOM yang berlaku.`);
 
       const vpById = new Map(vps.map((vp) => [vp.id, vp]));
       const holidayDates = holidayRows.map((row) => row.date);
@@ -101,7 +101,7 @@ export class ConsumptionService {
             closedByVendor.set(vp.vendorId, closed);
           }
           const cutoff = assignCutoff(occurredAt, schedulesOf(vp.vendorId), holidayDates, closed);
-          if (!cutoff) throw new Error(`Jadwal cutoff aktif untuk part supplier ${vp.id} tidak ditemukan`);
+          if (!cutoff) throw new Error(`Ada supplier komponen ${input.partNo} yang belum punya jadwal di menu Cutoff Supplier.`);
           assigned.push({ component, cutoff });
         }
 

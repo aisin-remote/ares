@@ -19,8 +19,8 @@ export function MesActions({ fake }: { fake: boolean }) {
     start(async () => {
       const result = await syncMesAction();
       setNotice(result.error ?? result.ok);
-      if (result.error) feedback.error('Sinkronisasi data gagal', result.error);
-      else feedback.success('Sinkronisasi data dimulai', result.ok);
+      if (result.error) feedback.error('Data gagal diambil', result.error);
+      else feedback.success('Pengambilan data dimulai', result.ok);
       router.refresh();
     });
   return (
@@ -33,7 +33,7 @@ export function MesActions({ fake }: { fake: boolean }) {
           className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-white disabled:opacity-50"
         >
           <RefreshCw className={`size-4 ${pending ? 'animate-spin' : ''}`} aria-hidden />
-          {pending ? 'Mengantrekan…' : 'Tarik sekarang'}
+          {pending ? 'Memulai…' : 'Ambil data sekarang'}
         </button>
         {notice ? (
           <p className="text-sm text-ink-muted" role="status">

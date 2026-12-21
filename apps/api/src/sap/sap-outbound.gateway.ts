@@ -17,20 +17,22 @@ export function normalizeOutbound(row: SapOutboundRow) {
   const item = Number(row.item);
   if (row.transaction.trim() !== 'STRM' || row.movement.trim() !== '311'
     || !['', '311'].includes(row.lineMovement?.trim() ?? '') || !/^WH\w{2}$/.test(fromSloc) || !/^WP\w{2}$/.test(toSloc))
-    throw new Error('Transaksi bukan outbound material WH ke WP (STRM/311).');
+    throw new Error('Bukan transaksi pengeluaran material dari gudang ke produksi.');
   if (![document, item, row.quantity].every(value => Number.isSafeInteger(value) && value > 0)
     || row.quantity > 2_147_483_647 || !material || material.length > 40)
-    throw new Error('Identitas atau qty outbound material tidak valid.');
+    throw new Error('Nomor transaksi, part, atau qty dari SAP tidak lengkap.');
   const date = row.date.trim();
   const time = row.time?.trim() || '000000';
   if (!/^\d{8}$/.test(date) || !/^(?:[01]\d|2[0-3])[0-5]\d[0-5]\d$/.test(time))
-    throw new Error('Tanggal/jam outbound staging tidak valid.');
+    throw new Error('Tanggal transaksi dari SAP tidak terbaca.');
   const day = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
   const occurredAt = new Date(`${day}T${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4, 6)}+07:00`);
   if (!Number.isFinite(occurredAt.getTime()) || new Date(occurredAt.getTime() + 7 * 3600_000).toISOString().slice(0, 10) !== day)
-    throw new Error('Tanggal outbound staging tidak valid.');
+    throw new Error('Tanggal transaksi dari SAP tidak terbaca.');
   if (Number(row.supplierCount) !== 1 || !row.supplierCode?.trim())
-    throw new Error(`${material}: harus memiliki tepat satu supplier aktif di TM_VENDOR_PARTS staging.`);
+    throw new Error(Number(row.supplierCount) > 1
+      ? `Part ${material} punya ${Number(row.supplierCount)} supplier di master SAP. ARES butuh satu supplier saja; minta tim SAP merapikannya.`
+      : `Part ${material} belum punya supplier di master SAP. Minta tim SAP melengkapinya.`);
   return { ...row, document, item, material, fromSloc, toSloc, uom: row.uom.trim().toUpperCase(),
     plant: row.plant.trim(), supplierCode: row.supplierCode.trim(), occurredAt };
 }

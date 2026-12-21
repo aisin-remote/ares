@@ -60,7 +60,7 @@ export class StagingOutboundService {
         if (outcome === 'CREATED') created++; else duplicates++;
         await this.db.delete(mesFailures).where(eq(mesFailures.sourceKey, key));
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Outbound staging gagal diproses.';
+        const message = error instanceof Error ? error.message : 'Data dari SAP gagal diproses.';
         failures.push({ id: `${row.document}/${row.item}`, error: message });
         const date = /^\d{8}$/.test(row.date?.trim() ?? '') ? `${row.date.trim().slice(0, 4)}-${row.date.trim().slice(4, 6)}-${row.date.trim().slice(6, 8)}T00:00:00+07:00` : '';
         const time = new Date(date).getTime();
@@ -76,7 +76,7 @@ export class StagingOutboundService {
     const found = new Set(retried.map(row => `${this.source}:${row.document}:${row.item}`));
     const missing = pending.filter(row => !found.has(row.key)).map(row => row.key);
     if (missing.length) await this.db.update(mesFailures).set({
-      error: 'Baris ini tidak ada lagi di staging SAP. Konsumsinya belum tercatat di ARES.', updatedAt: new Date(),
+      error: 'Transaksi ini sudah tidak ada di SAP, jadi pemakaiannya tidak tercatat di ARES.', updatedAt: new Date(),
     }).where(inArray(mesFailures.sourceKey, missing));
     await this.db.update(mesCursors).set({
       cursor: JSON.stringify({ from: cursor.from, after: Number(page.at(-1)?.item ?? cursor.after) }), syncedAt: new Date(), updatedAt: new Date(),
@@ -91,7 +91,7 @@ export class StagingOutboundService {
       .from(consumptions).innerJoin(parts, eq(parts.id, consumptions.componentPartId)).where(eq(consumptions.sourceKey, key));
     if (existing) {
       if (existing.qty !== row.quantity || existing.line !== line || existing.material !== row.material)
-        throw new Error('Outbound staging berubah setelah masuk antrean; koreksi transaksi sebelum diproses ulang.');
+        throw new Error('Qty atau part transaksi ini diubah di SAP setelah tercatat di ARES. Hubungi admin ARES untuk mengoreksinya.');
       return 'DUPLICATE' as const;
     }
     const pairId = await this.master.prepareOutboundReferences(row.supplierCode, row.material);
@@ -100,9 +100,9 @@ export class StagingOutboundService {
         uom: parts.uom, supplier: vendors.sapVendorNo, active: vendorParts.isActive, partActive: parts.isActive, vendorActive: vendors.isActive })
         .from(vendorParts).innerJoin(parts, eq(parts.id, vendorParts.partId)).innerJoin(vendors, eq(vendors.id, vendorParts.vendorId))
         .where(eq(vendorParts.id, pairId));
-      if (!pair || !pair.active || !pair.partActive || !pair.vendorActive) throw new Error('Part supplier belum aktif di ARES.');
+      if (!pair || !pair.active || !pair.partActive || !pair.vendorActive) throw new Error(`Part ${row.material} atau suppliernya belum aktif di Master Data.`);
       if (!pair.plantId) throw new Error(`Supplier ${pair.supplier}: lengkapi pabrik di menu Supplier.`);
-      if (!samePoUnit(row.uom, pair.uom)) throw new Error('Satuan outbound berbeda dengan satuan master part.');
+      if (!samePoUnit(row.uom, pair.uom)) throw new Error(`Satuan di SAP (${row.uom}) berbeda dengan satuan di master Part (${pair.uom}).`);
       const closed = await closedCutoffs(tx, pair.vendorId, row.occurredAt);
       const [duplicate] = await tx.select({ id: consumptions.id }).from(consumptions).where(eq(consumptions.sourceKey, key)).for('update');
       if (duplicate) return 'DUPLICATE' as const;

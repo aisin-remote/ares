@@ -121,7 +121,7 @@ export default async function DashboardPage({
       key: 'mes',
       title: 'Konsumsi produksi berhenti masuk',
       detail: summary.mesSyncedAt
-        ? `Data terakhir ditarik ${summary.mesSyncedAt.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}. Antrean order dan stok WH tidak bertambah.`
+        ? `Data terakhir diambil ${summary.mesSyncedAt.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}. Antrean order dan stok WH tidak bertambah.`
         : '',
       href: '/consumption',
       icon: RefreshCw,

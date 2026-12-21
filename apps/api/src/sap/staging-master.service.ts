@@ -92,7 +92,7 @@ export class StagingMasterService {
     const row = pair.rows[0];
     const vendor = supplier.rows[0];
     if (!row || !vendor || !active(row.partDeleted) || !active(row.vendorDeleted) || !active(vendor.deleted))
-      throw new BadRequestException('Pasangan supplier–material tidak aktif di staging.');
+      throw new BadRequestException('Part ini atau suppliernya tidak aktif di master SAP.');
     return this.db.transaction(tx => this.linkPair(tx, row, vendor, undefined, true));
   }
 

@@ -11,7 +11,7 @@ export async function syncMesAction(): Promise<MesActionState> {
   try {
     await apiFetch('/mes/sync', { method: 'POST' });
     revalidatePath('/consumption');
-    return { ok: 'Sinkronisasi data dimasukkan ke antrean kerja.' };
+    return { ok: 'Pengambilan data dimulai. Hasilnya muncul dalam beberapa detik.' };
   } catch (error) {
     unstable_rethrow(error);
     return { error: message(error) };
@@ -28,7 +28,7 @@ export async function addFakeMesAction(_previous: MesActionState, form: FormData
       producedAt: new Date(String(form.get('producedAt') ?? '')).toISOString(),
     }) });
     revalidatePath('/consumption');
-    return { ok: 'Record uji ditambahkan. Tekan Tarik sekarang untuk memprosesnya.' };
+    return { ok: 'Record uji ditambahkan. Tekan Ambil data sekarang untuk memprosesnya.' };
   } catch (error) {
     unstable_rethrow(error);
     return { error: message(error) };

@@ -108,7 +108,7 @@ describe('antrean dari outbound material staging', () => {
   it('dua worker untuk dokumen yang sama hanya menambah satu kali; perubahan qty tidak ditimpa', async () => {
     const next = { ...row, item: 102, quantity: 10 };
     expect((await Promise.all([service.ingest(next), service.ingest(next)])).sort()).toEqual(['CREATED', 'DUPLICATE']);
-    await expect(service.ingest({ ...next, quantity: 20 })).rejects.toThrow('berubah');
+    await expect(service.ingest({ ...next, quantity: 20 })).rejects.toThrow('diubah di SAP');
     expect((await db.select().from(orderQueues).where(eq(orderQueues.vendorPartId, pairId)))[0]!.pcs).toBe(85);
   });
   it('cutoff yang sudah terbit dilewati; pembatalan mengembalikan stok ke SLOC asal', async () => {
@@ -161,6 +161,6 @@ describe('antrean dari outbound material staging', () => {
     // Baris yang hilang dari staging tetap terlihat; konsumsinya belum tercatat.
     rows.splice(rows.findIndex(r => r.item === 202), 1);
     await service.sync();
-    expect((await failed()).find(f => f.key.endsWith(':202'))?.error).toContain('tidak ada lagi di staging');
+    expect((await failed()).find(f => f.key.endsWith(':202'))?.error).toContain('sudah tidak ada di SAP');
   });
 });
