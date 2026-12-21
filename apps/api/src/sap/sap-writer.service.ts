@@ -146,8 +146,9 @@ export class SapWriterService {
       .from(sapOutbox)
       .where(and(eq(sapOutbox.docType, 'GR'), or(eq(sapOutbox.status, 'STAGED'),
         and(eq(sapOutbox.status, 'FAILED'), isNotNull(sapOutbox.stagedAt)))))
-      .orderBy(asc(sapOutbox.id))
-      .limit(1000);
+      // Tanpa LIMIT: GR yang ditolak dan tidak pernah diperbaiki tidak boleh
+      // menutupi GR baru. Gateway membaca per 500 nomor.
+      .orderBy(asc(sapOutbox.id));
     if (rows.length === 0) return { posted: 0, failed: 0 };
 
     const results = await this.gateway.readGrResults(rows.map((row) => row.key));

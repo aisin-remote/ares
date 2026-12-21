@@ -32,6 +32,7 @@ import {
   receiptLines,
   stockMutations,
   stockSnapshots,
+  scanEvents,
   vendors,
   vendorParts,
   orderStandards,
@@ -1418,7 +1419,7 @@ export async function getReceiptDetail(reference: string, plantId: number | unde
     .limit(1);
   if (!r) return null;
 
-  const [lines, outboxRows] = await Promise.all([
+  const [lines, outboxRows, rejectedRows] = await Promise.all([
     db
       .select({
         id: picklistLines.id,
@@ -1459,6 +1460,9 @@ export async function getReceiptDetail(reference: string, plantId: number | unde
         ),
       )
       .limit(1),
+    // F-39: scan ditolak tetap terhitung setelah layar stasiun dimuat ulang.
+    db.select({ code: scanEvents.code }).from(scanEvents)
+      .where(and(eq(scanEvents.sessionId, r.id), eq(scanEvents.result, 'REJECTED'))),
   ]);
 
   return {
@@ -1470,6 +1474,7 @@ export async function getReceiptDetail(reference: string, plantId: number | unde
       pcsReceived: Number(l.pcsReceived),
     })),
     outbox: outboxRows[0] ?? null,
+    rejectedCodes: rejectedRows.map((row) => row.code),
   };
 }
 

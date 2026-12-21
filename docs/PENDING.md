@@ -206,10 +206,10 @@ outbox PENDING (GR 101, key RCP-260921-0010) dalam 15 detik.)
       keystroke yang datang di antara sentuhan dan fokus jatuh ke body. Terlihat
       di alat uji; di lapangan jaraknya ratusan milidetik, tapi kalau operator
       mengeluh "scan pertama tidak masuk", inilah sebabnya.
-- [ ] **Riwayat scan di layar stasiun hilang saat halaman dimuat ulang** (F-39
-      hanya menjaga counter, dari DB). Kalau operator butuh melihat kanban terakhir
-      yang discan setelah perangkat mati, isi dari `TT_SCAN_EVENT` saat halaman
-      dibuka — datanya sudah ada.
+- [ ] **Hasil scan terakhir di layar stasiun hilang saat halaman dimuat ulang**
+      (counter box dan jumlah kode ditolak sudah dibaca dari DB sejak 2026-12-21).
+      Kalau operator butuh melihat kanban terakhir yang discan setelah perangkat
+      mati, isi dari `TT_SCAN_EVENT` saat halaman dibuka — datanya sudah ada.
 - [ ] **PO cache diisi seed.** `packages/db/src/seed.ts` menulis
       `TT_PO_HEADER`/`TT_PO_LINE` yang seharusnya milik job `sap-sync` (F-44).
       Ditandai `ponytail:` di berkasnya; hapus begitu gateway SAP nyata ada.

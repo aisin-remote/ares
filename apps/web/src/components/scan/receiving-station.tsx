@@ -63,7 +63,10 @@ export function ReceivingStation({
   const [result, setResult] = useState<ScanOutcome | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lines, setLines] = useState<Line[]>(session.lines);
-  const [rejected, setRejected] = useState(0);
+  // Kode unik yang ditolak, sama seperti TT_SCAN_EVENT (satu kode sekali per sesi),
+  // diawali dari DB supaya tidak kembali ke 0 saat halaman dimuat ulang (F-39).
+  const [rejectedCodes, setRejectedCodes] = useState(() => new Set(session.rejectedCodes));
+  const rejected = rejectedCodes.size;
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
   const [manual, setManual] = useState(false);
@@ -88,6 +91,9 @@ export function ReceivingStation({
   const inputRef = useRef<HTMLInputElement>(null);
   const sound = useScanSound(soundOn);
   const seq = useRef(0);
+  /** Tembakan yang datang saat scan sebelumnya masih diproses, dikirim berurutan. */
+  const pending = useRef<string[]>([]);
+  const draining = useRef(false);
 
   /** Mengembalikan fokus ke input — dipanggil setelah setiap kejadian apa pun. */
   const focusInput = useCallback(() => {
@@ -123,11 +129,38 @@ export function ReceivingStation({
     return () => window.removeEventListener('pointerdown', onPointerDown);
   }, [focusInput]);
 
-  async function submit(raw: string) {
+  /*
+   * Input dikosongkan seketika dan tembakan masuk antrean. Dulu tembakan kedua
+   * diabaikan selama scan pertama belum dijawab, lalu ikut terhapus saat input
+   * dikosongkan — box hilang tanpa bunyi bila operator menembak beruntun.
+   */
+  function submit(raw: string) {
     const value = raw.trim();
-    if (!value || busy || closing) return;
+    setCode('');
+    if (!value || closing) return;
+    pending.current.push(value);
+    void drain();
+  }
 
+  async function drain() {
+    if (draining.current) return;
+    draining.current = true;
     setBusy(true);
+    try {
+      while (pending.current.length > 0) await send(pending.current.shift()!);
+    } catch {
+      // Server tidak terjangkau: antrean dilepas supaya layar tidak macet.
+      pending.current = [];
+      setResult(null);
+      setError('Koneksi terputus. Scan ulang kanban yang belum masuk.');
+      sound.reject();
+    } finally {
+      draining.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function send(value: string) {
     setError(null);
     seq.current += 1;
 
@@ -138,9 +171,6 @@ export function ReceivingStation({
       // API (receiptId:kode, F-38) sehingga kiriman ulang tidak menggandakan.
       clientRef: `${session.id}-${Date.now()}-${seq.current}`,
     });
-
-    setCode('');
-    setBusy(false);
 
     if ('error' in res) {
       setError(res.error);
@@ -156,7 +186,7 @@ export function ReceivingStation({
     }
     if (res.result === 'OK') sound.ok();
     else sound.reject();
-    if (res.result === 'REJECTED') setRejected((n) => n + 1);
+    if (res.result === 'REJECTED') setRejectedCodes((old) => (old.has(value) ? old : new Set(old).add(value)));
   }
 
   const lineOf = (id: number | undefined) => lines.find((l) => l.id === id);
