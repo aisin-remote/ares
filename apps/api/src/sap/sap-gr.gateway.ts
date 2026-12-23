@@ -69,12 +69,22 @@ export async function writeSapGr(tx: Transaction, input: unknown): Promise<void>
   const reference = `ARES-GR:${gr.idempotencyKey}`;
   const poNo = gr.items[0]!.poNo;
   const date = gr.postingDate.replaceAll('-', '');
+  // CHR_PDS_NO berukuran 12 karakter; SAP memproses receipt dengan awalan D.
+  // Nomor Order Sheet 12 karakter memakai digit pertama untuk plant pada ARES.
+  const pdsSuffix = gr.deliveryNote.length === 12 ? gr.deliveryNote.slice(1) : gr.deliveryNote;
+  const pdsNo = gr.deliveryNote.startsWith('D') ? gr.deliveryNote : `D${pdsSuffix}`;
   const request = () => tx.request().input('reference', VarChar(30), reference)
-    .input('orderNo', VarChar(12), gr.deliveryNote);
-  await request().input('lock', VarChar(255), `ARES:RECEIPT:${gr.deliveryNote}`).query(`
+    .input('orderNo', VarChar(12), pdsNo).input('legacyOrderNo', VarChar(12), gr.deliveryNote);
+  await request().input('legacyLock', VarChar(255), `ARES:RECEIPT:${gr.deliveryNote}`)
+    .input('lock', VarChar(255), `ARES:RECEIPT:${pdsNo}`).query(`
     DECLARE @result int;
-    EXEC @result = sys.sp_getapplock @Resource=@lock, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000;
+    EXEC @result = sys.sp_getapplock @Resource=@legacyLock, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000;
     IF @result < 0 THROW 50001, 'Receipt staging sedang diproses; coba kembali', 1;
+    IF @lock <> @legacyLock
+    BEGIN
+      EXEC @result = sys.sp_getapplock @Resource=@lock, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000;
+      IF @result < 0 THROW 50001, 'Receipt staging sedang diproses; coba kembali', 1;
+    END;
   `);
   const existing = await request().query<Record<string, unknown>>(`
     SELECT * FROM dbo.TT_PURCHASE_RECEIPT_H WITH (UPDLOCK,HOLDLOCK) WHERE CHR_REMARKS=@reference
@@ -82,12 +92,14 @@ export async function writeSapGr(tx: Transaction, input: unknown): Promise<void>
   if (existing.recordset.length > 1) throw new StagingGrValidationError('Referensi receipt staging duplikat; perlu rekonsiliasi');
   const header = existing.recordset[0];
   if (header) {
-    if (clean(header.CHR_PDS_NO) !== gr.deliveryNote || clean(header.CHR_PONO_R3) !== poNo ||
+    const existingPdsNo = clean(header.CHR_PDS_NO);
+    if (![pdsNo, gr.deliveryNote].includes(existingPdsNo) || clean(header.CHR_PONO_R3) !== poNo ||
         clean(header.CHR_REQ_DATE) !== date || clean(header.CHR_SUPPLIER_ID) !== gr.vendorNo ||
         clean(header.CHR_NUB_PC) !== 'ARES')
       throw new StagingGrValidationError('Header receipt staging berbeda dari snapshot ARES; tidak ditimpa');
-    const lines = await request().input('sequence', Int, Number(header.INT_PDS_PROCSEQ)).query<Record<string, unknown>>(`
-      SELECT * FROM dbo.TT_PURCHASE_RECEIPT_L WHERE CHR_PDS_NO=@orderNo AND INT_PDS_PROCSEQ=@sequence
+    const lines = await request().input('existingPdsNo', VarChar(12), existingPdsNo)
+      .input('sequence', Int, Number(header.INT_PDS_PROCSEQ)).query<Record<string, unknown>>(`
+      SELECT * FROM dbo.TT_PURCHASE_RECEIPT_L WHERE CHR_PDS_NO=@existingPdsNo AND INT_PDS_PROCSEQ=@sequence
       ORDER BY INT_PDS_LINENO
     `);
     if (lines.recordset.length !== gr.items.length || gr.items.some((item, index) => {
@@ -116,9 +128,11 @@ export async function writeSapGr(tx: Transaction, input: unknown): Promise<void>
     if (!sloc || sloc.length > 20) throw new StagingGrValidationError(`SLOC PO ${poNo}/${item.poItem} belum tersedia`);
     return { ...item, sloc, poQty: qty };
   });
+  // Nomor proses membedakan receipt yang mempunyai PDS sama, termasuk nomor dari plant lain.
+  // Pertahankan urutan proses dan perhitungan qty ketika receipt lama masih memakai PDS numerik.
   const next = await request().query<{ sequence: number }>(`
     SELECT ISNULL(MAX(INT_PDS_PROCSEQ),0)+1 AS sequence FROM dbo.TT_PURCHASE_RECEIPT_H WITH (UPDLOCK,HOLDLOCK)
-    WHERE CHR_PDS_NO=@orderNo
+    WHERE CHR_PDS_NO IN (@orderNo,@legacyOrderNo)
   `);
   const sequence = Number(next.recordset[0]?.sequence);
   if (!Number.isSafeInteger(sequence) || sequence <= 0 || sequence > 2147483647)
@@ -142,7 +156,8 @@ export async function writeSapGr(tx: Transaction, input: unknown): Promise<void>
       .input('item', VarChar(5), item.poItem).input('sequence', Int, sequence).query<{ qty: number }>(`
         SELECT ISNULL(SUM(L.INT_RECQTY),0) AS qty FROM dbo.TT_PURCHASE_RECEIPT_L L
         INNER JOIN dbo.TT_PURCHASE_RECEIPT_H H ON H.CHR_PDS_NO=L.CHR_PDS_NO AND H.INT_PDS_PROCSEQ=L.INT_PDS_PROCSEQ
-        WHERE L.CHR_PDS_NO=@orderNo AND L.INT_PDS_PROCSEQ<>@sequence AND L.CHR_PART_NO=@material
+        WHERE L.CHR_PDS_NO IN (@orderNo,@legacyOrderNo)
+          AND NOT (L.CHR_PDS_NO=@orderNo AND L.INT_PDS_PROCSEQ=@sequence) AND L.CHR_PART_NO=@material
           AND L.CHR_PONO_R3=@po AND L.CHR_PONO_LINE_R3=@item AND ISNULL(H.CHR_FLG_DEL,'0')<>'1'
       `);
     const cumulative = Number(previous.recordset[0]?.qty ?? 0) + item.qty;

@@ -63,7 +63,7 @@ describe.runIf(process.env.STAGING_INTEGRATION_TEST === 'true')('GR writer SQL S
       } } as Transaction;
       await writeSapGr(privateTx, payload);
       const [header] = (await tx.request().query('SELECT * FROM #ARES_GR_H')).recordset;
-      expect(header).toMatchObject({ CHR_PDS_NO: '726120300100', INT_PDS_PROCSEQ: 1, CHR_UPLOAD: '0', CHR_REQ_DATE: '20261204', CHR_CREATE_DATE: '20261204',
+      expect(header).toMatchObject({ CHR_PDS_NO: 'D26120300100', INT_PDS_PROCSEQ: 1, CHR_UPLOAD: '0', CHR_REQ_DATE: '20261204', CHR_CREATE_DATE: '20261204',
         INT_NUB_BIN: 2, INT_NUB_RETRIBE_BIN: 1, CHR_RETRIBE_DELIVERY_DATE: '20261205' });
       expect(header.CHR_SUPPLIER_NAME.trim()).toBe('TRI TECHNO INDONESIA, PT');
       const items = (await tx.request().query('SELECT * FROM #ARES_GR_L ORDER BY INT_PDS_LINENO')).recordset;
@@ -100,6 +100,42 @@ describe.runIf(process.env.STAGING_INTEGRATION_TEST === 'true')('GR writer SQL S
       await tx.request().query('ROLLBACK TRANSACTION before_failed_gr');
       expect((await tx.request().query("SELECT * FROM #ARES_GR_H WHERE CHR_REMARKS='ARES-GR:RCP-261204-FAIL'")).recordset).toHaveLength(0);
       expect((await tx.request().query('SELECT * FROM #ARES_GR_L')).recordset).toHaveLength(4);
+
+      failOnSecondLine = false;
+      // Receipt yang sudah dikirim sebelum perubahan prefix harus tetap idempoten.
+      await tx.request().query(`
+        UPDATE #ARES_GR_H SET CHR_PDS_NO='726120300100' WHERE INT_PDS_PROCSEQ=1;
+        UPDATE #ARES_GR_L SET CHR_PDS_NO='726120300100' WHERE INT_PDS_PROCSEQ=1;
+      `);
+      await writeSapGr(privateTx, payload);
+      const legacy = (await tx.request().query("SELECT * FROM #ARES_GR_H WHERE CHR_REMARKS='ARES-GR:RCP-261204-TEST'")).recordset;
+      expect(legacy).toHaveLength(1);
+      expect(legacy[0]).toMatchObject({ CHR_PDS_NO: '726120300100', CHR_UPLOAD: 'X', CHR_RPTNO_R3: '5000000001' });
+      await writeSapGr(privateTx, { ...payload, idempotencyKey: 'RCP-261204-LEGACY',
+        items: payload.items.map((item, index) => ({ ...item, qty: index === 0 ? 25 : 100 })) });
+      const afterLegacy = (await tx.request().query(`
+        SELECT CHR_PDS_NO,INT_SUM_RECQTY FROM #ARES_GR_L WHERE INT_PDS_PROCSEQ=3 ORDER BY INT_PDS_LINENO
+      `)).recordset;
+      expect(afterLegacy).toMatchObject([
+        { CHR_PDS_NO: 'D26120300100', INT_SUM_RECQTY: 100 },
+        { CHR_PDS_NO: 'D26120300100', INT_SUM_RECQTY: 425 },
+      ]);
+
+      // Counter Order Sheet per plant bisa sama; sequence receipt SAP tetap unik.
+      await tx.request().query(`
+        INSERT INTO #ARES_GR_PO_H VALUES ('6100000012','A10003','0');
+        INSERT INTO #ARES_GR_PO_L VALUES ('6100000012',10,'Y201JE006','PC','300','WH70','0');
+      `);
+      const otherPlant = { ...payload, idempotencyKey: 'RCP-261204-PLANT', deliveryNote: '826120300100', vendorNo: 'A10003',
+        items: [{ ...payload.items[0], poNo: '6100000012', qty: 15 }] };
+      await writeSapGr(privateTx, otherPlant);
+      await writeSapGr(privateTx, otherPlant);
+      const otherHeader = (await tx.request().query("SELECT * FROM #ARES_GR_H WHERE CHR_REMARKS='ARES-GR:RCP-261204-PLANT'")).recordset;
+      expect(otherHeader).toHaveLength(1);
+      expect(otherHeader[0]).toMatchObject({ CHR_PDS_NO: 'D26120300100', INT_PDS_PROCSEQ: 4 });
+      const otherLine = (await tx.request().query('SELECT * FROM #ARES_GR_L WHERE INT_PDS_PROCSEQ=4')).recordset;
+      expect(otherLine).toHaveLength(1);
+      expect(otherLine[0]).toMatchObject({ CHR_PONO_R3: '6100000012', INT_SUM_RECQTY: 15, INT_RECQTY: 15 });
     } finally {
       await tx.rollback();
       await staging.onModuleDestroy();
