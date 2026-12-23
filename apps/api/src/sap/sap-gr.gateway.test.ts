@@ -63,7 +63,8 @@ describe.runIf(process.env.STAGING_INTEGRATION_TEST === 'true')('GR writer SQL S
       } } as Transaction;
       await writeSapGr(privateTx, payload);
       const [header] = (await tx.request().query('SELECT * FROM #ARES_GR_H')).recordset;
-      expect(header).toMatchObject({ CHR_PDS_NO: 'D26120300100', INT_PDS_PROCSEQ: 1, CHR_UPLOAD: '0', CHR_REQ_DATE: '20261204', CHR_CREATE_DATE: '20261204',
+      expect(header.CHR_PDS_NO.trim()).toBe('D26120300100');
+      expect(header).toMatchObject({ INT_PDS_PROCSEQ: 1, CHR_UPLOAD: '0', CHR_REQ_DATE: '20261204', CHR_CREATE_DATE: '20261204',
         INT_NUB_BIN: 2, INT_NUB_RETRIBE_BIN: 1, CHR_RETRIBE_DELIVERY_DATE: '20261205' });
       expect(header.CHR_SUPPLIER_NAME.trim()).toBe('TRI TECHNO INDONESIA, PT');
       const items = (await tx.request().query('SELECT * FROM #ARES_GR_L ORDER BY INT_PDS_LINENO')).recordset;
@@ -110,13 +111,14 @@ describe.runIf(process.env.STAGING_INTEGRATION_TEST === 'true')('GR writer SQL S
       await writeSapGr(privateTx, payload);
       const legacy = (await tx.request().query("SELECT * FROM #ARES_GR_H WHERE CHR_REMARKS='ARES-GR:RCP-261204-TEST'")).recordset;
       expect(legacy).toHaveLength(1);
-      expect(legacy[0]).toMatchObject({ CHR_PDS_NO: '726120300100', CHR_UPLOAD: 'X', CHR_RPTNO_R3: '5000000001' });
+      expect(legacy[0].CHR_PDS_NO.trim()).toBe('726120300100');
+      expect(legacy[0]).toMatchObject({ CHR_UPLOAD: 'X', CHR_RPTNO_R3: '5000000001' });
       await writeSapGr(privateTx, { ...payload, idempotencyKey: 'RCP-261204-LEGACY',
         items: payload.items.map((item, index) => ({ ...item, qty: index === 0 ? 25 : 100 })) });
       const afterLegacy = (await tx.request().query(`
         SELECT CHR_PDS_NO,INT_SUM_RECQTY FROM #ARES_GR_L WHERE INT_PDS_PROCSEQ=3 ORDER BY INT_PDS_LINENO
       `)).recordset;
-      expect(afterLegacy).toMatchObject([
+      expect(afterLegacy.map(line => ({ ...line, CHR_PDS_NO: line.CHR_PDS_NO.trim() }))).toMatchObject([
         { CHR_PDS_NO: 'D26120300100', INT_SUM_RECQTY: 100 },
         { CHR_PDS_NO: 'D26120300100', INT_SUM_RECQTY: 425 },
       ]);
@@ -132,7 +134,8 @@ describe.runIf(process.env.STAGING_INTEGRATION_TEST === 'true')('GR writer SQL S
       await writeSapGr(privateTx, otherPlant);
       const otherHeader = (await tx.request().query("SELECT * FROM #ARES_GR_H WHERE CHR_REMARKS='ARES-GR:RCP-261204-PLANT'")).recordset;
       expect(otherHeader).toHaveLength(1);
-      expect(otherHeader[0]).toMatchObject({ CHR_PDS_NO: 'D26120300100', INT_PDS_PROCSEQ: 4 });
+      expect(otherHeader[0].CHR_PDS_NO.trim()).toBe('D26120300100');
+      expect(otherHeader[0]).toMatchObject({ INT_PDS_PROCSEQ: 4 });
       const otherLine = (await tx.request().query('SELECT * FROM #ARES_GR_L WHERE INT_PDS_PROCSEQ=4')).recordset;
       expect(otherLine).toHaveLength(1);
       expect(otherLine[0]).toMatchObject({ CHR_PONO_R3: '6100000012', INT_SUM_RECQTY: 15, INT_RECQTY: 15 });
