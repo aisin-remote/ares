@@ -259,8 +259,7 @@ export default async function DashboardPage({
       <Reveal>
         <DeliveryGantt
           schedules={summary.deliverySchedule}
-          start={summary.deliveryWindow.start}
-          end={summary.deliveryWindow.end}
+          today={summary.deliveryWindow.today}
           startDate={startDate}
           endDate={endDate}
           plants={[

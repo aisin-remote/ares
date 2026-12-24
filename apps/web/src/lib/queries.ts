@@ -405,6 +405,8 @@ export async function getDashboardSummary(schedule?: {
         cutoffAt: picklistHeaders.cutoffAt,
         deliveryDate: picklistHeaders.deliveryDate,
         arrivalTime: picklistHeaders.arrivalTime,
+        truckStation: vendors.truckStation,
+        receiving: sql<number>`exists(select 1 from ${receiptHeaders} where ${receiptHeaders.picklistId} = ${picklistHeaders.id} and ${receiptHeaders.status} <> 'CANCELLED')`,
         boxOrdered: sql<number>`(select coalesce(sum(case when ${picklistLines.usesKanban} then ${picklistLines.boxOrdered} else 0 end), 0) from ${picklistLines} where ${picklistLines.picklistId} = ${picklistHeaders.id})`,
       })
       .from(picklistHeaders)
@@ -481,7 +483,8 @@ export async function getDashboardSummary(schedule?: {
       arrivalAt,
       endAt: new Date(arrivalAt.getTime() + 120 * 60_000),
       boxOrdered: Number(row.boxOrdered),
-      truckStation: null,
+      truckStation: row.truckStation,
+      receiving: Boolean(Number(row.receiving)),
     };
   });
   const picklistHariIni = Object.fromEntries(
@@ -505,7 +508,7 @@ export async function getDashboardSummary(schedule?: {
       (a, b) =>
         a.vendorName.localeCompare(b.vendorName) || a.arrivalAt.getTime() - b.arrivalAt.getTime(),
     ),
-    deliveryWindow: { start: awalJadwal, end: akhirJadwalEksklusif },
+    deliveryWindow: { start: awalJadwal, end: akhirJadwalEksklusif, today: hariIniJakarta() },
   };
 }
 

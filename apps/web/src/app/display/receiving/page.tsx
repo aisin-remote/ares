@@ -35,7 +35,7 @@ export default async function ReceivingDisplayPage({
     </header>
 
     <DeliveryGantt schedules={summary.deliverySchedule}
-      start={summary.deliveryWindow.start} end={summary.deliveryWindow.end}
+      today={summary.deliveryWindow.today}
       startDate={startDate} endDate={endDate} interactive={false} />
   </main>;
 }
