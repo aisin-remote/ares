@@ -22,6 +22,7 @@ export const JOBS = {
   COLLECT_SAP_OUTBOX: 'collect-sap-outbox',
   FLUSH_SAP_OUTBOX: 'flush-sap-outbox',
   // PDF picklist & kanban dirender di worker.
+  RENDER_KANBAN: 'render-kanban',
   RENDER_PDF: 'render-pdf',
   // Delivery Sheet terbit setelah konfirmasi kirim (F-30) dan dirender ulang bila PPIC mengoreksi (6.3.4).
   RENDER_DELIVERY_SHEET: 'render-delivery-sheet',

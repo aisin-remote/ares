@@ -102,6 +102,7 @@ export default async function RiwayatPage({
                     </Link>
                     {p.status !== 'CANCELLED' ? (
                       <UnduhDokumen
+                        kanban={p.shippedAt !== null && p.boxOrdered > 0}
                         picklistId={p.publicId}
                         siap={p.pdfReadyAt !== null}
                         deliverySheet={p.shippedAt !== null}
@@ -168,6 +169,7 @@ export default async function RiwayatPage({
                       <Td align="center" sticky="right" className="whitespace-nowrap">
                         {p.status !== 'CANCELLED' ? (
                           <UnduhDokumen
+                            kanban={p.shippedAt !== null && p.boxOrdered > 0}
                             picklistId={p.publicId}
                             siap={p.pdfReadyAt !== null}
                             deliverySheet={p.shippedAt !== null}

@@ -6,6 +6,7 @@ import { AlertCircle, AlertTriangle, Loader2, Truck } from 'lucide-react';
 import { confirmShipmentAction } from '@/app/(portal)/portal/actions';
 import { Table, Th, Td, Tr } from '../ui/table';
 import { cn } from '../ui/cn';
+import { unduhSetelahSiap } from './download-ready';
 import { useFeedback } from '../ui/feedback-provider';
 
 const INPUT =
@@ -23,31 +24,6 @@ interface Line {
   uom: string;
 }
 
-/**
- * Delivery Sheet dirender worker sesudah konfirmasi, jadi beberapa detik
- * pertama API menjawab 404 "belum selesai dibuat". Coba tiap detik sampai
- * siap lalu unduh. Fungsi lepas, bukan state komponen: tetap jalan walau
- * form hilang setelah halaman di-refresh.
- * ponytail: maksimal 20 detik; lewat dari itu supplier memakai tombol unduh.
- */
-async function unduhSetelahSiap(url: string, percobaan = 20): Promise<boolean> {
-  for (let i = 0; i < percobaan; i++) {
-    const res = await fetch(url, { cache: 'no-store' }).catch(() => null);
-    if (res?.ok) {
-      const nama = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'delivery-sheet.pdf';
-      const href = URL.createObjectURL(await res.blob());
-      const a = Object.assign(document.createElement('a'), { href, download: nama });
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(href), 10_000);
-      return true;
-    }
-    if (res && res.status !== 404) return false;
-    await new Promise((r) => setTimeout(r, 1000));
-  }
-  return false;
-}
 
 /**
  * Konfirmasi kirim supplier (F-30, 6.3).
@@ -62,11 +38,13 @@ export function ConfirmShipmentForm({
   picklistId,
   lines,
   defaultEta,
+  earlyPrint,
 }: {
   picklistId: string;
   lines: Line[];
   /** Tanggal + jam kedatangan picklist sebagai nilai awal ETA (datetime-local). */
   defaultEta: string;
+  earlyPrint: boolean;
 }) {
   const [shipped, setShipped] = useState<Record<number, string>>(
     Object.fromEntries(lines.map((l) => [l.id, String(l.boxOrdered)])),
@@ -81,6 +59,7 @@ export function ConfirmShipmentForm({
   const feedback = useFeedback();
 
   const angka = (id: number) => Number(shipped[id] ?? 0);
+  const totalCards = lines.reduce((n, l) => n + (l.usesKanban ? angka(l.id) : 0), 0);
   const totalKurang = lines.reduce((n, l) => n + Math.max(0, l.boxOrdered - angka(l.id)), 0);
   const cacat = lines.find(
     (l) => !Number.isInteger(angka(l.id)) || angka(l.id) < 0 || angka(l.id) > l.boxOrdered,
@@ -213,7 +192,11 @@ export function ConfirmShipmentForm({
         <p className="mx-6 mb-4 flex items-start gap-2 rounded-card border border-warn/40 bg-warn/10 px-4 py-3 text-[14px] text-warn">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden />
           <span>
-            Ada barang yang dikirim kurang dari order. Kekurangan diteruskan ke Order Sheet recovery.
+            Jumlah kirim kurang dari order. Sisa pengiriman diproses terpisah.
+            {earlyPrint && lines.some((l) => l.usesKanban && angka(l.id) < l.boxOrdered) && (
+              <> Untuk tiap part, gunakan kanban mulai dari serial terkecil sesuai jumlah box yang dikirim.
+                Pisahkan kartu sisanya. Jika ada order recovery, gunakan cetakan recovery dan musnahkan kartu lama yang tersisa.</>
+            )}
           </span>
         </p>
       ) : null}
@@ -226,7 +209,9 @@ export function ConfirmShipmentForm({
           </p>
         ) : (
           <p className="text-[13px] text-ink-muted">
-            Pastikan kanban sudah ditempel di tiap box sebelum truk berangkat.
+            {totalCards > 0 && !cacat
+              ? 'Setelah konfirmasi, PDF kanban akan berisi ' + totalCards + ' kartu sesuai jumlah box yang dikirim.'
+              : 'Periksa kembali jumlah barang sebelum konfirmasi kirim.'}
           </p>
         )}
         <button

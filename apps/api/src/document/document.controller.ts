@@ -1,5 +1,5 @@
 import { userActor, plantScope } from '../auth/plant-scope';
-import { BadRequestException, Controller, Get, Param, Req, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Body, Put, Controller, Get, Param, Req, StreamableFile } from '@nestjs/common';
 import type { Request } from 'express';
 import { createReadStream } from 'node:fs';
 import { RequirePermission } from '../auth/permissions.guard';
@@ -32,6 +32,13 @@ export class DocumentController {
     private readonly documents: DocumentService,
     private readonly picklists: PicklistService,
   ) {}
+
+  @Put('settings/kanban-print')
+  @RequirePermission('setting.write')
+  setPrintTiming(@Body('value') value: unknown, @Req() req: Request) {
+    if (value !== 'ON_ISSUE' && value !== 'AFTER_CONFIRMATION') throw new BadRequestException('Waktu cetak tidak valid');
+    return this.documents.setPrintTiming(value, userActor(req).userId);
+  }
 
   @Get(':id/pdf')
   @RequirePermission('picklist.read')

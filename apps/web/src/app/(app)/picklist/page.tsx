@@ -93,7 +93,7 @@ export default async function PicklistPage({
           <StatCard
             label="Diunduh"
             value={hitungan.diunduh}
-            hint="kanban sudah dicetak"
+            hint="menunggu konfirmasi kirim"
             icon={Download}
           />
         </StaggerItem>

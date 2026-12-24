@@ -143,7 +143,7 @@ export default async function ReceivingPage({
                   <Th>Order Sheet</Th>
                   <Th>Supplier</Th>
                   <Th>Dibuka</Th>
-                  <Th align="right">Box discan</Th>
+                  <Th align="right">Box discan / dikirim</Th>
                   <Th>Sesi</Th>
                   <Th>Order Sheet</Th>
                   <Th>Aksi</Th>
@@ -178,7 +178,7 @@ export default async function ReceivingPage({
                       <Td>{r.vendorName}</Td>
                       <Td className="tabular whitespace-nowrap">{waktu(r.openedAt)}</Td>
                       <Td align="right" className="tabular">
-                        {r.boxScanned} / {r.boxOrdered}
+                        {r.boxScanned} / {r.boxTarget}
                       </Td>
                       <Td>
                         <span

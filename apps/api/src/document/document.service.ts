@@ -1,5 +1,9 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { QueueService } from '../queue/queue.service';
+import { QUEUES, JOBS } from '../queue/queue.constants';
+import { writeAudit } from '../common/audit';
+import { mkdir, readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -7,7 +11,7 @@ import {
   asc,
   eq,
   ne,
-  kanbans,
+  kanbans, settings, KANBAN_PRINT_KEY, canPrintBeforeShipment,
   parts,
   picklistHeaders,
   picklistLines,
@@ -38,7 +42,7 @@ import type {
   DeliverySheetData,
   DocKind,
   ReceiptSheetData,
-  KanbanCardData,
+  KanbanCardData, KanbanDocData,
   PicklistDocData,
   PicklistDocLine,
 } from './document.types';
@@ -56,7 +60,49 @@ import { buildZip } from './zip';
 export class DocumentService {
   private readonly logger = new Logger(DocumentService.name);
 
-  constructor(@InjectDb() private readonly db: Database) {}
+  constructor(@InjectDb() private readonly db: Database, private readonly queue: QueueService) {}
+
+  async setPrintTiming(value: 'ON_ISSUE' | 'AFTER_CONFIRMATION', userId: number) {
+    await this.db.transaction(async (tx) => {
+      const [old] = await tx.select().from(settings).where(eq(settings.key, KANBAN_PRINT_KEY)).for('update');
+      await tx.insert(settings).values({ key: KANBAN_PRINT_KEY, value }).onDuplicateKeyUpdate({ set: { value } });
+      await writeAudit(tx, 'TM_SETTING', KANBAN_PRINT_KEY, 'UPDATE', userId, { value: old?.value ?? null }, { value });
+    });
+    return { value };
+  }
+
+  // Revisi dan daftar ID membedakan cetakan awal, kiriman parsial, dan koreksi PPIC.
+  private cardPath(no: string, revision: number, ids: string[]) {
+    const version = createHash('sha256').update(JSON.stringify(ids)).digest('hex');
+    return join(this.dir(), no + '-r' + revision + '-kanban-' + version + '.pdf');
+  }
+
+  private async saveCards(doc: KanbanDocData) {
+    if (!doc.cards.length) return;
+    const path = this.cardPath(doc.picklistNo, doc.revision, doc.cards.map(c => c.kanbanId));
+    if (existsSync(path)) return;
+    const pdf = await reactPdf();
+    const qr = new Map<string, Buffer>();
+    for (const c of doc.cards) {
+      qr.set(c.kanbanId, await qrPng(formatKanbanQr({ id: c.kanbanId, partNo: c.partNo, qtyPerBox: c.qtyPerBox })));
+    }
+    const bytes = await pdf.renderToBuffer(kanbanDocument(pdf, doc, qr));
+    await mkdir(this.dir(), { recursive: true });
+    const temp = path + '.' + randomUUID();
+    try {
+      await writeFile(temp, bytes);
+      await rename(temp, path);
+    } finally {
+      await rm(temp, { force: true });
+    }
+  }
+
+  async renderCards(picklistId: number) {
+    const data = await this.dataFor(picklistId);
+    if (data.status !== 'CANCELLED' && (data.shippedAt || await canPrintBeforeShipment(this.db))) {
+      await this.saveCards(data.kanban);
+    }
+  }
 
   private dir(): string {
     return join(process.env.STORAGE_DIR ?? './storage', 'picklist');
@@ -113,26 +159,13 @@ export class DocumentService {
         revision: data.picklist.revision,
       }),
     );
-    // Semua QR dibuat lebih dulu: bwip-js asinkron, sedangkan komponen
-    // react-pdf dirender sinkron dan tidak bisa menunggu di tengah jalan.
-    const qr = new Map<string, Buffer>();
-    for (const kartu of data.kanban.cards) {
-      qr.set(
-        kartu.kanbanId,
-        await qrPng(formatKanbanQr({ id: kartu.kanbanId, partNo: kartu.partNo, qtyPerBox: kartu.qtyPerBox })),
-      );
-    }
-
-    const [isiPicklist, isiKanban] = await Promise.all([
-      pdf.renderToBuffer(picklistDocument(pdf, data.picklist, barcode, picklistQr, sekarang)),
-      pdf.renderToBuffer(kanbanDocument(pdf, data.kanban, qr)),
-    ]);
+    const isiPicklist = await pdf.renderToBuffer(picklistDocument(pdf, data.picklist, barcode, picklistQr, sekarang));
     const isiCsv = orderSheetCsv(data.picklist);
 
     await mkdir(this.dir(), { recursive: true });
     const { picklistNo, revision } = data.picklist;
     await writeFile(this.path(picklistNo, revision, 'picklist'), isiPicklist);
-    await writeFile(this.path(picklistNo, revision, 'kanban'), isiKanban);
+    if (data.shippedAt || await canPrintBeforeShipment(this.db)) await this.saveCards(data.kanban);
     await writeFile(this.path(picklistNo, revision, 'csv'), isiCsv);
 
     await this.db
@@ -141,7 +174,7 @@ export class DocumentService {
       .where(eq(picklistHeaders.id, picklistId));
 
     this.logger.log(
-      `Dokumen ${picklistNo} rev ${revision} selesai: PDF ${isiPicklist.length} + ${isiKanban.length}, CSV ${isiCsv.length} byte, ${data.kanban.cards.length} kartu`,
+      `Dokumen ${picklistNo} rev ${revision} selesai: PDF ${isiPicklist.length}, CSV ${isiCsv.length} byte, ${data.kanban.cards.length} kartu`,
     );
     return { picklistNo, kanbanCount: data.kanban.cards.length };
   }
@@ -182,6 +215,7 @@ export class DocumentService {
     await mkdir(this.dir(), { recursive: true });
     await writeFile(this.path(picklistNo, revision, 'delivery'), isi);
 
+    await this.saveCards(data.kanban);
     const doNo = orderSheetDisplayNo(picklistNo, revision);
     this.logger.log(`Delivery Sheet ${doNo} selesai: ${isi.length} byte, ${ringkas.totalBoxShipped} box`);
     return { doNo };
@@ -360,7 +394,21 @@ export class DocumentService {
       );
     }
 
-    const path = this.path(row.picklistNo, row.revision, kind);
+    let path = this.path(row.picklistNo, row.revision, kind);
+    if (kind === 'kanban') {
+      if (!row.shippedAt && !(await canPrintBeforeShipment(this.db))) {
+        throw new NotFoundException('Kanban bisa dicetak setelah konfirmasi kirim.');
+      }
+      const cards = await this.cardsFor(picklistId, !!row.shippedAt);
+      if (!cards.length) throw new NotFoundException('Tidak ada kanban untuk pengiriman ini.');
+      path = this.cardPath(row.picklistNo, row.revision, cards.map(c => c.id));
+      if (!existsSync(path)) {
+        // Dokumen lama atau kebijakan baru diaktifkan. Jangan pernah memakai PDF lama tanpa versi.
+        await this.queue.add(QUEUES.DOCUMENT, JOBS.RENDER_KANBAN, { picklistId }, {
+          jobId: 'cards-' + picklistId, removeOnComplete: true, removeOnFail: true,
+        });
+      }
+    }
     if (!existsSync(path)) {
       const label = { picklist: 'Order Sheet', kanban: 'kanban', csv: 'CSV', delivery: 'Delivery Sheet' }[kind];
       throw new NotFoundException(
@@ -377,6 +425,23 @@ export class DocumentService {
    * dokumen butuh kolom yang tidak dipakai layar (alamat supplier, pabrik
    * tujuan, UOM, tipe box) dan layar tidak perlu ikut menanggung join-nya.
    */
+  private async cardsFor(picklistId: number, confirmed: boolean) {
+    const rows = await this.db.select({
+      boxShipped: picklistLines.boxShipped, id: kanbans.id, picklistLineId: kanbans.picklistLineId, serial: kanbans.serial,
+    }).from(kanbans)
+      .innerJoin(picklistLines, eq(kanbans.picklistLineId, picklistLines.id))
+      .where(and(eq(picklistLines.picklistId, picklistId), eq(picklistLines.usesKanban, true),
+        ne(kanbans.status, 'CANCELLED'), confirmed ? ne(kanbans.status, 'PRINTED') : undefined))
+      .orderBy(asc(picklistLines.id), asc(kanbans.serial));
+    if (!confirmed) return rows;
+    const counts = new Map<number, number>();
+    return rows.filter(row => {
+      const count = (counts.get(row.picklistLineId) ?? 0) + 1;
+      counts.set(row.picklistLineId, count);
+      return count <= (row.boxShipped ?? 0);
+    });
+  }
+
   private async dataFor(picklistId: number) {
     const [header] = await this.db
       .select({
@@ -432,16 +497,7 @@ export class DocumentService {
 
     // Kanban yang dibatalkan tidak ikut dicetak, dan rentang serial per baris
     // diambil dari daftar yang sama supaya tidak ada query keempat.
-    const kanbanRows = await this.db
-      .select({
-        id: kanbans.id,
-        picklistLineId: kanbans.picklistLineId,
-        serial: kanbans.serial,
-      })
-      .from(kanbans)
-      .innerJoin(picklistLines, eq(kanbans.picklistLineId, picklistLines.id))
-      .where(and(eq(picklistLines.picklistId, picklistId), ne(kanbans.status, 'CANCELLED')))
-      .orderBy(asc(picklistLines.id), asc(kanbans.serial));
+    const kanbanRows = await this.cardsFor(picklistId, !!header.shippedAt);
 
     const lines: PicklistDocLine[] = lineRows.map((l, i) => {
       const serial = kanbanRows.filter((k) => k.picklistLineId === l.id).map((k) => k.serial);

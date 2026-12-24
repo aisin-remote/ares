@@ -14,7 +14,7 @@ import {
   Share2,
   Truck,
 } from 'lucide-react';
-import { PICKLIST_STATUSES, type PicklistStatus } from '@ares/contracts';
+import { OrderOverview } from '@/components/dashboard/order-overview';
 import {
   countUnconfirmedReceipts,
   getDashboardSummary,
@@ -25,9 +25,9 @@ import {
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { Card, CardDivider, CardHeader } from '@/components/ui/card';
-import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
+import { Table, Th, Td, Tr } from '@/components/ui/table';
 import { Stagger, StaggerItem, Reveal } from '@/components/motion/reveal';
-import { STATUS_LABEL, STATUS_TONE, hariCutoff } from '@/components/picklist/status';
+import { hariCutoff } from '@/components/picklist/status';
 import { cn } from '@/components/ui/cn';
 import { DeliveryGantt } from '@/components/dashboard/delivery-gantt';
 import { requirePermission, userPlantScope } from '@/lib/session';
@@ -234,7 +234,7 @@ export default async function DashboardPage({
           <StatCard
             label="Belum dikonfirmasi"
             value={belumKonfirmasi}
-            hint="sudah diunduh"
+            hint="pengingat konfirmasi"
             icon={ClipboardList}
           />
         </StaggerItem>
@@ -270,82 +270,9 @@ export default async function DashboardPage({
         />
       </Reveal>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-2">
-        <Reveal>
-          <Card>
-            <CardHeader
-              icon={ClipboardList}
-              title="Order Sheet terbit hari ini"
-              subtitle={`${summary.totalPicklistHariIni} Order Sheet`}
-            />
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Status</Th>
-                  <Th align="right">Jumlah</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {(PICKLIST_STATUSES as readonly PicklistStatus[]).map((status) => (
-                  <Tr key={status}>
-                    <Td>
-                      <span
-                        className={cn(
-                          'inline-flex rounded-full border px-2.5 py-1 text-[12px] font-semibold',
-                          STATUS_TONE[status] ?? 'border-line',
-                        )}
-                      >
-                        {STATUS_LABEL[status] ?? status}
-                      </span>
-                    </Td>
-                    <Td align="right" className="tabular font-semibold">
-                      {summary.picklistHariIni[status] ?? 0}
-                    </Td>
-                  </Tr>
-                ))}
-              </tbody>
-            </Table>
-          </Card>
-        </Reveal>
-
-        <Reveal delayMs={60}>
-          <Card>
-            <CardHeader
-              icon={Share2}
-              title="Supplier perlu tindak lanjut"
-              subtitle="Order Sheet aktif yang belum diunduh atau dikonfirmasi"
-            />
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Supplier</Th>
-                  <Th align="right">Belum unduh</Th>
-                  <Th align="right">Belum konfirmasi</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {summary.supplierTertinggal.length === 0 ? (
-                  <EmptyState colSpan={3}>
-                    Semua supplier sudah menindaklanjuti Order Sheet aktif.
-                  </EmptyState>
-                ) : (
-                  summary.supplierTertinggal.map((row) => (
-                    <Tr key={row.vendorId}>
-                      <Td strong>{row.vendorName}</Td>
-                      <Td align="right" className="tabular">
-                        {row.belumUnduh}
-                      </Td>
-                      <Td align="right" className="tabular">
-                        {row.belumKonfirmasi}
-                      </Td>
-                    </Tr>
-                  ))
-                )}
-              </tbody>
-            </Table>
-          </Card>
-        </Reveal>
-      </div>
+      <Reveal className="mt-5">
+        <OrderOverview summary={summary} />
+      </Reveal>
 
       {summary.blockedQueues.length > 0 ? (
         <Reveal className="mt-5">

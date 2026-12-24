@@ -7,7 +7,7 @@ import {
   ClipboardList,
   Clock3,
   Download,
-  Send,
+  ClipboardCheck,
   Truck,
 } from 'lucide-react';
 import { orderSheetDisplayNo } from '@ares/domain';
@@ -26,8 +26,14 @@ import { cn } from '@/components/ui/cn';
 export const dynamic = 'force-dynamic';
 
 const PER_PAGE = 25;
+const portalStatus = {
+  SHIPPED: 'Dikirim',
+  PARTIAL: 'Diterima sebagian',
+  ISSUED: 'Belum diunduh',
+  DOWNLOADED: 'Menunggu konfirmasi kirim',
+};
 
-/** Order yang masih berjalan — yang sudah selesai pindah ke halaman riwayat. */
+const statusLabels: Record<string, string> = { ...STATUS_LABEL, ...portalStatus };
 const AKTIF = ['ISSUED', 'DOWNLOADED', 'SHIPPED', 'PARTIAL'] as const;
 
 /** Dashboard portal supplier (F-28). */
@@ -58,41 +64,45 @@ export default async function PortalPage({
   const tautanHalaman = (nomor: number) =>
     status ? `/portal?status=${status}&page=${nomor}` : `/portal?page=${nomor}`;
   const now = new Date();
+  const totalAktif = hitungan.terbit + hitungan.diunduh + hitungan.jalan;
+  const emptyMessage = status
+    ? `Tidak ada order dengan status “${portalStatus[status]}”.`
+    : 'Belum ada order aktif. Anda akan menerima email saat PPIC menerbitkan order baru.';
 
   return (
     <>
       <PageHeader
         crumbs={[{ label: 'Order aktif' }]}
         title="Order dari Aisin"
-        description={`${meta.total} order aktif — buka detail untuk unduh dokumen dan konfirmasi pengiriman`}
+        description={`${totalAktif} order aktif · Setiap order dihitung sekali sesuai status terkini.`}
       />
 
       <Stagger className="mb-5 grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <StaggerItem>
           <StatCard
-            label="Order baru"
+            label={portalStatus.ISSUED}
             value={hitungan.terbit}
-            hint="belum Anda unduh"
-            icon={Send}
-          />
-        </StaggerItem>
-        <StaggerItem>
-          <StatCard
-            label="Sudah diunduh"
-            value={hitungan.diunduh}
-            hint="kanban siap dicetak"
+            hint="Unduh dokumen order"
             icon={Download}
           />
         </StaggerItem>
         <StaggerItem>
-          <StatCard label="Dikirim" value={hitungan.jalan} hint="menunggu diterima" icon={Truck} />
+          <StatCard
+            label={portalStatus.DOWNLOADED}
+            value={hitungan.diunduh}
+            hint="Sudah diunduh, belum dikonfirmasi"
+            icon={ClipboardCheck}
+          />
+        </StaggerItem>
+        <StaggerItem>
+          <StatCard label={portalStatus.SHIPPED} value={hitungan.dikirim} hint="Menunggu penerimaan" icon={Truck} />
         </StaggerItem>
         <StaggerItem>
           <StatCard
-            label="Lewat tanggal kirim"
-            value={hitungan.terlambat}
-            hint="belum dikonfirmasi kirim"
-            icon={AlertTriangle}
+            label={portalStatus.PARTIAL}
+            value={hitungan.sebagian}
+            hint="Sebagian barang sudah diterima"
+            icon={Boxes}
           />
         </StaggerItem>
       </Stagger>
@@ -113,7 +123,7 @@ export default async function PortalPage({
           <CardHeader
             icon={ClipboardList}
             title="Order aktif"
-            subtitle={`${meta.total} dokumen — buka detail untuk melihat dan memproses order`}
+            subtitle={status ? `${meta.total} dari ${totalAktif} order aktif` : `${meta.total} dokumen · Buka detail untuk memproses order`}
             actions={
               <div className="hidden flex-wrap gap-1.5 md:flex">
                 {[undefined, ...AKTIF].map((item) => (
@@ -127,7 +137,7 @@ export default async function PortalPage({
                         : 'border-line text-ink-muted hover:border-ink hover:text-ink',
                     )}
                   >
-                    {item ? (STATUS_LABEL[item] ?? item) : 'Semua'}
+                    {item ? (portalStatus[item] ?? item) : 'Semua'}
                   </Link>
                 ))}
               </div>
@@ -144,15 +154,14 @@ export default async function PortalPage({
                   status === item ? 'border-ink bg-surface text-ink' : 'border-line text-ink-muted',
                 )}
               >
-                {item ? (STATUS_LABEL[item] ?? item) : 'Semua'}
+                {item ? (portalStatus[item] ?? item) : 'Semua'}
               </Link>
             ))}
           </div>
 
           {data.length === 0 ? (
             <div className="border-t border-line px-5 py-10 text-center text-[14px] leading-6 text-ink-muted md:hidden">
-              Belum ada order aktif. Order baru muncul setelah diterbitkan PPIC dan Anda akan
-              menerima email pemberitahuan.
+              {emptyMessage}
             </div>
           ) : (
             <div className="divide-y divide-line border-t border-line md:hidden">
@@ -183,7 +192,7 @@ export default async function PortalPage({
                           STATUS_TONE[p.status] ?? 'border-line',
                         )}
                       >
-                        {STATUS_LABEL[p.status] ?? p.status}
+                        {statusLabels[p.status] ?? p.status}
                       </span>
                     </div>
 
@@ -241,8 +250,7 @@ export default async function PortalPage({
               <tbody>
                 {data.length === 0 ? (
                   <EmptyState colSpan={8}>
-                    Belum ada order aktif. Order baru muncul di sini begitu PPIC menerbitkannya,
-                    dan Anda akan menerima email pemberitahuan.
+                    {emptyMessage}
                   </EmptyState>
                 ) : (
                   data.map((p) => (
@@ -287,7 +295,7 @@ export default async function PortalPage({
                             STATUS_TONE[p.status] ?? 'border-line',
                           )}
                         >
-                          {STATUS_LABEL[p.status] ?? p.status}
+                          {statusLabels[p.status] ?? p.status}
                         </span>
                       </Td>
                       <Td align="center" sticky="right" className="whitespace-nowrap">

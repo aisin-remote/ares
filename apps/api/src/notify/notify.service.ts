@@ -229,14 +229,14 @@ export class NotifyService {
       job.kind === 'PICKLIST_REVISED'
         ? `Order Sheet ${nomor} direvisi: baris berikut adalah sisa yang belum terkirim.`
         : job.kind === 'REMINDER_NOT_DOWNLOADED'
-          ? `Order Sheet ${nomor} belum diunduh. Mohon unduh dokumen Order Sheet dan kanban.`
+          ? `Order Sheet ${nomor} belum diunduh. Mohon unduh dokumen Order Sheet.`
           : job.kind === 'REMINDER_NOT_CONFIRMED'
             ? `Pengiriman Order Sheet ${nomor} belum dikonfirmasi. Mohon perbarui jumlah box dan ETA.`
             : `Order Sheet ${nomor} sudah terbit.`,
       `Tanggal kirim : ${pl.deliveryDate} jam ${String(pl.arrivalTime).slice(0, 5)}`,
       `Isi           : ${Number(pl.lineCount)} part, ${Number(pl.boxOrdered)} box`,
       '',
-      `Unduh Order Sheet dan kanban, lalu konfirmasi kirim di portal: ${portal}`,
+      `Unduh Order Sheet, lalu konfirmasi kirim di portal: ${portal}`,
       '',
       'Email ini dikirim otomatis oleh ARES e-Kanban.',
     ].join('\n');

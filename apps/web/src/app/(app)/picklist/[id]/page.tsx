@@ -1,3 +1,4 @@
+import { canPrintBeforeShipment, getReadDb } from '@ares/db';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
@@ -59,6 +60,9 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
 
   const totalKanban = picklist.lines.reduce((n, l) => n + l.kanbanCount, 0);
   const orderNo = orderSheetDisplayNo(picklist.picklistNo, picklist.revision);
+  const earlyPrint = await canPrintBeforeShipment(getReadDb());
+  const showKanban = picklist.lines.some(l => l.usesKanban && l.kanbanCount > 0 &&
+    (picklist.shippedAt ? (l.boxShipped ?? 0) > 0 : earlyPrint));
   const penanda = penandaKedatangan(picklist.deliveryDate, picklist.arrivalTime, picklist.status);
   // Boleh dibatalkan atau tidak ditentukan tabel transisi di domain (6.6.3),
   // bukan daftar status yang ditulis ulang di layar.
@@ -73,6 +77,7 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
         actions={
           picklist.pdfReadyAt && picklist.status !== 'CANCELLED' ? (
             <UnduhDokumen
+              kanban={showKanban}
               picklistId={picklist.publicId}
               siap
               deliverySheet={picklist.shippedAt !== null}

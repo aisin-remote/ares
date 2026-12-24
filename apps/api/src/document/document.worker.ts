@@ -40,6 +40,7 @@ export class DocumentWorker implements OnModuleInit, OnModuleDestroy {
           if (!picklistId) throw new Error('job render-delivery-sheet tanpa picklistId');
           return this.documents.renderDeliverySheet(picklistId);
         }
+        if (job.name === JOBS.RENDER_KANBAN && picklistId) return this.documents.renderCards(picklistId);
         if (job.name !== JOBS.RENDER_PDF) return undefined;
         if (!picklistId) throw new Error('job render-pdf tanpa picklistId');
         return this.documents.render(picklistId);

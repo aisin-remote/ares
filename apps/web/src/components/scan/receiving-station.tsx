@@ -192,9 +192,9 @@ export function ReceivingStation({
   const lineOf = (id: number | undefined) => lines.find((l) => l.id === id);
   const scanLines = lines.filter((line) => line.usesKanban);
   const manualLines = lines.filter((line) => !line.usesKanban);
-  const totalOrdered = scanLines.reduce((n, l) => n + l.boxOrdered, 0);
+  const totalTarget = scanLines.reduce((n, l) => n + (l.boxShipped ?? l.boxOrdered), 0);
   const totalScanned = scanLines.reduce((n, l) => n + l.boxScanned, 0);
-  const selesai = totalOrdered > 0 && totalScanned >= totalOrdered;
+  const selesai = totalTarget > 0 && scanLines.every((l) => l.boxScanned >= (l.boxShipped ?? l.boxOrdered));
   const manualForm = manualLines.length > 0 ? (
     <ManualReceiptLines receiptId={session.publicId} lines={manualLines} canEdit={canInputManual}
       onPendingChange={setManualPending}
@@ -369,7 +369,7 @@ export function ReceivingStation({
                       OK
                     </div>
                     <div className="tabular text-[18px] font-bold @[1280px]:text-[20px]">
-                      Kanban {result.kanbanSerial ?? '?'} / {totalOrdered}
+                      Serial kanban {result.kanbanSerial ?? '?'}
                     </div>
                     <div className="text-[15px] text-ink-soft">
                       <span className="font-extrabold text-ink">
@@ -418,16 +418,16 @@ export function ReceivingStation({
             </AnimatePresence>
           </div>
 
-          {/* Progres sesi menempel pada hasil: satu pandangan, dua jawaban. */}
+          {/* Progres scan menempel pada hasil: satu pandangan, dua jawaban. */}
           <div className="flex items-baseline justify-between border-t border-line/60 px-4 py-2.5 @[1280px]:px-6">
             <span className="text-[12px] font-semibold uppercase tracking-wide text-ink-muted">
-              Progres sesi
+              Progres scan
             </span>
             <span className="tabular text-[15px] text-ink-muted">
               <span className={cn('text-[22px] font-extrabold', selesai ? 'text-ok' : 'text-ink')}>
                 {totalScanned}
               </span>{' '}
-              / {totalOrdered} box
+              / {totalTarget} box
               {rejected > 0 ? <span className="text-ng"> · {rejected} ditolak</span> : null}
             </span>
           </div>
@@ -443,8 +443,9 @@ export function ReceivingStation({
           {manualForm}
           <ul className="divide-y divide-line">
             {scanLines.map((l) => {
-              const done = l.boxScanned >= l.boxOrdered;
-              const pct = l.boxOrdered > 0 ? Math.min(100, (l.boxScanned / l.boxOrdered) * 100) : 0;
+              const target = l.boxShipped ?? l.boxOrdered;
+              const done = target > 0 && l.boxScanned >= target;
+              const pct = target > 0 ? Math.min(100, (l.boxScanned / target) * 100) : 0;
               const aktif = result?.result !== 'REJECTED' && result?.line?.id === l.id;
               return (
                 <li
@@ -483,9 +484,9 @@ export function ReceivingStation({
                     >
                       {l.boxScanned}
                     </span>
-                    <span className="text-[15px] text-ink-muted"> / {l.boxOrdered}</span>
-                    {l.boxShipped != null ? (
-                      <div className="mt-1 text-[12px] text-ink-muted">dikirim {l.boxShipped}</div>
+                    <span className="text-[15px] text-ink-muted"> / {target}</span>
+                    {target !== l.boxOrdered ? (
+                      <div className="mt-1 text-[12px] text-ink-muted">{target === 0 ? 'Tidak dikirim' : 'Order awal ' + l.boxOrdered + ' box'}</div>
                     ) : null}
                   </div>
                 </li>

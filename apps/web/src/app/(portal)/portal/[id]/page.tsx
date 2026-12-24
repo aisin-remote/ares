@@ -1,3 +1,4 @@
+import { canPrintBeforeShipment, getReadDb } from '@ares/db';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { CalendarClock, ClipboardList, Download, FileText, Layers, Truck } from 'lucide-react';
@@ -45,9 +46,11 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
   const neighbors = await getPicklistNeighbors(sesi.vendorId, picklist.id, sesi.plantId);
   const activity = await getOrderHistory(picklist.publicId, sesi.plantId, sesi.vendorId);
 
-  const totalKanban = picklist.lines.reduce((n, l) => n + l.kanbanCount, 0);
   const orderNo = orderSheetDisplayNo(picklist.picklistNo, picklist.revision);
-  const totalBox = picklist.lines.reduce((n, l) => n + (l.usesKanban ? l.boxOrdered : 0), 0);
+  const totalBox = picklist.lines.reduce((n, l) => n + (l.usesKanban ? (l.boxShipped ?? l.boxOrdered) : 0), 0);
+  const earlyPrint = await canPrintBeforeShipment(getReadDb());
+  const showKanban = picklist.lines.some(l => l.usesKanban && l.kanbanCount > 0 &&
+    (picklist.shippedAt ? (l.boxShipped ?? 0) > 0 : earlyPrint));
   const penanda = penandaKedatangan(picklist.deliveryDate, picklist.arrivalTime, picklist.status);
   // F-29: form konfirmasi baru muncul setelah dokumen diunduh; 6.3.4: sesudah
   // SHIPPED angkanya beku di layar ini.
@@ -60,18 +63,11 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
       </span>
     ) : picklist.status === 'ISSUED' ? (
       <UnduhDokumen
+        kanban={showKanban}
         picklistId={picklist.publicId}
         siap={picklist.pdfReadyAt !== null}
       />
-    ) : picklist.status === 'DOWNLOADED' ? (
-      <a
-        href="#konfirmasi-kirim"
-        className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft"
-      >
-        <Truck className="size-[18px]" strokeWidth={2.2} aria-hidden />
-        Konfirmasi kirim
-      </a>
-    ) : picklist.status === 'SHIPPED' ? (
+    ) : bisaKonfirmasi ? null : picklist.status === 'SHIPPED' ? (
       // F-30: lembar yang dibawa bersama barang dan discan gudang (F-34).
       <a
         href={`/api/picklist/${picklist.publicId}/delivery`}
@@ -113,13 +109,14 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
                 title="Unduh dokumen"
                 subtitle={
                   sudahKirim
-                    ? 'Delivery Sheet untuk dibawa bersama barang, Order Sheet, kartu Kanban, dan CSV'
-                    : 'Order Sheet, kartu Kanban, dan data CSV untuk order ini'
+                    ? showKanban ? 'Cetak ' + totalBox + ' kanban sesuai jumlah box yang dikirim.' : 'Bawa Delivery Sheet bersama barang.'
+                    : !earlyPrint && totalBox > 0 ? 'Kanban tersedia setelah konfirmasi kirim sesuai jumlah box yang dikirim.' : 'Unduh dokumen untuk order ini.'
                 }
               />
               <CardDivider />
               <CardBody>
                 <UnduhDokumen
+                  kanban={showKanban}
                   picklistId={picklist.publicId}
                   siap={picklist.pdfReadyAt !== null}
                   deliverySheet={sudahKirim}
@@ -153,7 +150,7 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
               {picklist.cycle}
             </InfoRow>
             <InfoRow icon={Layers} label="Muatan">
-              {picklist.lines.length} part · {totalBox} box · {totalKanban} kanban
+              {picklist.lines.length} part · {totalBox} box {sudahKirim ? 'dikirim' : 'dipesan'}
             </InfoRow>
             <InfoRow icon={FileText} label="Diunduh">
               {picklist.downloadedAt ? waktu(picklist.downloadedAt) : 'Belum pernah diunduh'}
@@ -184,12 +181,13 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
                   : sudahKirim
                     ? 'Jumlah kirim sudah dikonfirmasi dan tidak bisa diubah dari portal; perubahan lewat PPIC'
                     : picklist.status === 'ISSUED'
-                      ? 'Unduh Order Sheet dan kanban dulu; form konfirmasi kirim muncul setelahnya'
+                      ? 'Unduh Order Sheet untuk membuka form konfirmasi kirim.'
                       : 'Satu kanban per box — tempelkan kartunya pada box yang sesuai'
               }
             />
             {bisaKonfirmasi ? (
               <ConfirmShipmentForm
+                earlyPrint={earlyPrint}
                 picklistId={picklist.publicId}
                 lines={picklist.lines.map((l) => ({
                   id: l.id,

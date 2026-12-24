@@ -313,7 +313,7 @@ export async function getDashboardSummary(schedule?: {
   const akhirJadwalEksklusif = new Date(akhirJadwal.getTime() + 86_400_000);
   const [
     statusHariIni,
-    supplierTertinggal,
+    reminderOrders,
     outboxPending,
     grFailed,
     blockedQueues,
@@ -337,23 +337,30 @@ export async function getDashboardSummary(schedule?: {
       .select({
         vendorId: vendors.id,
         vendorName: vendors.name,
-        belumUnduh: sql<number>`sum(case when ${picklistHeaders.downloadReminderAt} is not null then 1 else 0 end)`,
-        belumKonfirmasi: sql<number>`sum(case when ${picklistHeaders.confirmReminderAt} is not null then 1 else 0 end)`,
+        publicId: picklistHeaders.publicId,
+        picklistNo: picklistHeaders.picklistNo,
+        revision: picklistHeaders.revision,
+        deliveryDate: picklistHeaders.deliveryDate,
+        arrivalTime: picklistHeaders.arrivalTime,
+        status: picklistHeaders.status,
+        downloadedAt: picklistHeaders.downloadedAt,
+        downloadReminderAt: picklistHeaders.downloadReminderAt,
+        confirmReminderAt: picklistHeaders.confirmReminderAt,
       })
       .from(picklistHeaders)
       .innerJoin(vendors, eq(picklistHeaders.vendorId, vendors.id))
       .where(
         and(
           inArray(picklistHeaders.status, ['ISSUED', 'DOWNLOADED']),
+          isNull(picklistHeaders.shippedAt),
           or(
-            isNotNull(picklistHeaders.downloadReminderAt),
+            and(eq(picklistHeaders.status, 'ISSUED'), isNull(picklistHeaders.downloadedAt), isNotNull(picklistHeaders.downloadReminderAt)),
             isNotNull(picklistHeaders.confirmReminderAt),
           ),
           schedule?.plantId ? eq(picklistHeaders.plantId, schedule.plantId) : undefined,
         ),
       )
-      .groupBy(vendors.id, vendors.name)
-      .orderBy(asc(vendors.name)),
+      .orderBy(asc(vendors.name), asc(picklistHeaders.deliveryDate), asc(picklistHeaders.arrivalTime), asc(picklistHeaders.id)),
     db
       .select({ value: count() })
       .from(sapOutbox)
@@ -465,6 +472,24 @@ export async function getDashboardSummary(schedule?: {
         ),
       ),
   ]);
+  // Satu hasil baca untuk angka dashboard dan rincian kedua pengingat (F-08).
+  type Document = { publicId: string; number: string; deliveryDate: string; arrivalTime: string; pendingDownload: boolean; pendingConfirmation: boolean };
+  const byVendor = new Map<number, { vendorId: number; vendorName: string; orders: Document[]; belumUnduh: number; belumKonfirmasi: number }>();
+  for (const row of reminderOrders) {
+    let vendor = byVendor.get(row.vendorId);
+    if (!vendor) {
+      vendor = { vendorId: row.vendorId, vendorName: row.vendorName, orders: [], belumUnduh: 0, belumKonfirmasi: 0 };
+      byVendor.set(row.vendorId, vendor);
+    }
+    const pendingDownload = row.status === 'ISSUED' && !row.downloadedAt && !!row.downloadReminderAt;
+    const pendingConfirmation = !!row.confirmReminderAt;
+    if (pendingDownload) vendor.belumUnduh++;
+    if (pendingConfirmation) vendor.belumKonfirmasi++;
+    vendor.orders.push({
+      publicId: row.publicId, number: orderSheetDisplayNo(row.picklistNo, row.revision),
+      deliveryDate: row.deliveryDate, arrivalTime: row.arrivalTime, pendingDownload, pendingConfirmation,
+    });
+  }
   const recurringInstances = expandRecurringSchedules(
     recurringSchedule,
     startDate,
@@ -493,11 +518,7 @@ export async function getDashboardSummary(schedule?: {
   return {
     picklistHariIni,
     totalPicklistHariIni: statusHariIni.reduce((sum, row) => sum + Number(row.value), 0),
-    supplierTertinggal: supplierTertinggal.map((row) => ({
-      ...row,
-      belumUnduh: Number(row.belumUnduh),
-      belumKonfirmasi: Number(row.belumKonfirmasi),
-    })),
+    supplierTertinggal: [...byVendor.values()],
     outboxPending: outboxPending[0]?.value ?? 0,
     grFailed: grFailed[0]?.value ?? 0,
     /** Tarik MES/outbound staging terakhir yang berhasil; null = belum pernah berjalan. */
@@ -962,6 +983,8 @@ export async function getPicklistCounts(scope: VendorScope, plantId: number | un
     // Sedang berjalan di jalan atau baru diterima sebagian — sama-sama "belum
     // beres", jadi dijadikan satu angka.
     jalan: per('SHIPPED') + per('PARTIAL'),
+    dikirim: per('SHIPPED'),
+    sebagian: per('PARTIAL'),
     selesai: per('COMPLETE') + per('RECOVERED'),
     dibatalkan: per('CANCELLED'),
     terlambat: terlambatRows[0]?.value ?? 0,
@@ -1376,7 +1399,7 @@ export async function listReceipts(opts: {
         grStatus: sql<
           string | null
         >`(select so.STATUS from TT_SAP_OUTBOX so where so.SOURCE_TABLE = 'TT_RECEIPT_H' and so.SOURCE_ID = TT_RECEIPT_H.ID and so.DOC_TYPE = 'GR' limit 1)`,
-        boxOrdered: sql<number>`(select coalesce(sum(case when l.USES_KANBAN then l.BOX_ORDERED else 0 end),0) from TT_PICKLIST_L l where l.PICKLIST_ID = TT_PICKLIST_H.ID)`,
+        boxTarget: sql<number>`(select coalesce(sum(case when l.USES_KANBAN then coalesce(l.BOX_SHIPPED, l.BOX_ORDERED) else 0 end),0) from TT_PICKLIST_L l where l.PICKLIST_ID = TT_PICKLIST_H.ID)`,
         boxScanned: sql<number>`(select count(*) from TM_KANBAN k where k.RECEIPT_ID = TT_RECEIPT_H.ID and k.STATUS = 'RECEIVED')`,
         unconfirmed: sql<number>`${RECEIPT_UNCONFIRMED}`,
       })
@@ -1391,7 +1414,7 @@ export async function listReceipts(opts: {
   return {
     data: rows.map((r) => ({
       ...r,
-      boxOrdered: Number(r.boxOrdered),
+      boxTarget: Number(r.boxTarget),
       boxScanned: Number(r.boxScanned),
       unconfirmed: Boolean(Number(r.unconfirmed)),
     })),

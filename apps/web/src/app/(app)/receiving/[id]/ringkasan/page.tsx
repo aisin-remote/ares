@@ -33,7 +33,7 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
   const r = await getReceiptDetail(id, plantId);
   if (!r) notFound();
 
-  const totalOrdered = r.lines.reduce((n, l) => n + (l.usesKanban ? l.boxOrdered : 0), 0);
+  const totalTarget = r.lines.reduce((n, l) => n + (l.usesKanban ? (l.boxShipped ?? l.boxOrdered) : 0), 0);
   const totalScanned = r.lines.reduce((n, l) => n + l.boxScanned, 0);
   const totalMissing = r.lines.reduce((n, l) => n + l.boxMissing, 0);
   const qtyByUnit = new Map<string, number>();
@@ -82,7 +82,7 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
             <dt className="text-[11px] text-ink-muted">Box diterima</dt>
             <dd className="tabular mt-1 text-[24px] font-extrabold text-ok">
               {totalScanned}
-              <span className="text-[12px] font-normal text-ink-muted"> / {totalOrdered}</span>
+              <span className="text-[12px] font-normal text-ink-muted"> / {totalTarget}</span>
             </dd>
           </div>
           <div className="rounded-2xl border border-line bg-card p-3">
@@ -115,8 +115,8 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
               <p className="mt-1 break-words text-[13px] text-ink-muted">{line.partName}</p>
               <dl className="mt-3 grid grid-cols-3 gap-2 text-[12px]">
                 <div>
-                  <dt className="text-ink-muted">Diorder</dt>
-                  <dd className="tabular mt-1 font-bold">{line.boxOrdered} {line.usesKanban ? 'box' : line.uom}</dd>
+                  <dt className="text-ink-muted">Dikirim</dt>
+                  <dd className="tabular mt-1 font-bold">{line.boxShipped ?? line.boxOrdered} {line.usesKanban ? 'box' : line.uom}</dd>
                 </div>
                 <div>
                   <dt className="text-ink-muted">Diterima</dt>
@@ -150,7 +150,7 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
         description={
           r.status === 'OPEN'
             ? 'Sesi masih terbuka — belum ada receipt'
-            : `${totalScanned} dari ${totalOrdered} box diterima · ${receivedSummary} masuk stok WH`
+            : `${totalScanned} dari ${totalTarget} box diterima · ${receivedSummary} masuk stok WH`
         }
         actions={
           r.status === 'OPEN' ? (
