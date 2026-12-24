@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { getReceiptDetail } from '@/lib/queries';
-import { requirePermission } from '@/lib/session';
+import { requirePermission, userPlantScope } from '@/lib/session';
 import { ReceivingStation } from '@/components/scan/receiving-station';
 
 export const dynamic = 'force-dynamic';
@@ -21,13 +21,12 @@ export default async function ReceivingStationPage({
   const { id } = await params;
   // Izin dicek di sini juga: halaman dirender paralel dengan layout.
   const user = await requirePermission('receipt.read');
-  if (user.plantId == null) notFound();
-  const session = await getReceiptDetail(id, user.plantId);
+  const session = await getReceiptDetail(id, userPlantScope(user));
   if (!session) notFound();
   if (session.status !== 'OPEN') redirect(`/receiving/${session.publicId}/ringkasan`);
 
   return <ReceivingStation session={session} userName={user.name} npk={user.npk}
     canInputManual={user.permissions.includes('receipt.manual')}
-    canScan={user.permissions.includes('receipt.scan')}
+    canScan={user.role === 'warehouse' && user.permissions.includes('receipt.scan')}
     canClose={user.permissions.includes('receipt.close')} />;
 }

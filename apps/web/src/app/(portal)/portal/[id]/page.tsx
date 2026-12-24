@@ -187,6 +187,7 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
             />
             {bisaKonfirmasi ? (
               <ConfirmShipmentForm
+                orderNo={orderNo}
                 earlyPrint={earlyPrint}
                 picklistId={picklist.publicId}
                 lines={picklist.lines.map((l) => ({

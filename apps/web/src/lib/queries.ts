@@ -1369,10 +1369,29 @@ export async function listReceipts(opts: {
   perPage: number;
   plantId: number | undefined;
   status?: ReceiptStatus | 'UNCONFIRMED';
+  q?: string;
 }) {
   const db = getDb();
+  const escaped = (opts.q ?? '').replace(/[\\%_]/g, '\\$&');
+  const pattern = '%' + escaped + '%';
+  // Samakan nomor recovery dengan orderSheetDisplayNo yang terlihat di daftar.
+  const orderNo = sql<string>`case
+    when ${picklistHeaders.picklistNo} regexp '^[789][0-9]{11}$'
+      then concat(left(${picklistHeaders.picklistNo}, 10), lpad(${picklistHeaders.revision}, 2, '0'))
+    when ${picklistHeaders.revision} > 0 and ${picklistHeaders.picklistNo} not like 'claim-%'
+      then concat(${picklistHeaders.picklistNo}, ' rev ', ${picklistHeaders.revision})
+    else ${picklistHeaders.picklistNo} end`;
+  const search = opts.q ? or(
+    like(receiptHeaders.receiptNo, pattern),
+    inArray(receiptHeaders.picklistId, db.select({ id: picklistHeaders.id }).from(picklistHeaders)
+      .innerJoin(vendors, eq(picklistHeaders.vendorId, vendors.id))
+      .where(or(like(orderNo, pattern), like(vendors.name, pattern), like(vendors.sapVendorNo, pattern)))),
+    inArray(receiptHeaders.picklistId, db.select({ id: picklistLines.picklistId }).from(picklistLines)
+      .where(like(picklistLines.sapPoNo, pattern))),
+  ) : undefined;
   const where = and(
     (opts.plantId == null ? undefined : eq(receiptHeaders.plantId, opts.plantId)),
+    search,
     opts.status === 'UNCONFIRMED' ? RECEIPT_UNCONFIRMED
       : opts.status ? eq(receiptHeaders.status, opts.status) : undefined,
   );

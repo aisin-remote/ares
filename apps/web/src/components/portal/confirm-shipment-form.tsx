@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, AlertTriangle, Loader2, Truck } from 'lucide-react';
 import { confirmShipmentAction } from '@/app/(portal)/portal/actions';
@@ -29,17 +29,19 @@ interface Line {
  * Konfirmasi kirim supplier (F-30, 6.3).
  *
  * Box dikirim per line diisi langsung di tabel muatan, bawaan = box diorder:
- * pada hari biasa supplier cukup mengecek ETA lalu menekan satu tombol.
+ * supplier memeriksa ringkasan sebelum menyimpan pengiriman.
  * Kurang dari order boleh, lebih tidak (6.3.1) — dibatasi di input dan
  * ditolak lagi oleh API. Apa yang terjadi pada sisa (dibatalkan atau jadi
  * revisi) diputuskan kebijakan supplier di pabrik, bukan di layar ini.
  */
 export function ConfirmShipmentForm({
+  orderNo,
   picklistId,
   lines,
   defaultEta,
   earlyPrint,
 }: {
+  orderNo: string;
   picklistId: string;
   lines: Line[];
   /** Tanggal + jam kedatangan picklist sebagai nilai awal ETA (datetime-local). */
@@ -57,6 +59,7 @@ export function ConfirmShipmentForm({
   const [pending, startTransition] = useTransition();
   const router = useRouter();
   const feedback = useFeedback();
+  const dialog = useRef<HTMLDialogElement>(null);
 
   const angka = (id: number) => Number(shipped[id] ?? 0);
   const totalCards = lines.reduce((n, l) => n + (l.usesKanban ? angka(l.id) : 0), 0);
@@ -65,12 +68,21 @@ export function ConfirmShipmentForm({
     (l) => !Number.isInteger(angka(l.id)) || angka(l.id) < 0 || angka(l.id) > l.boxOrdered,
   );
 
-  async function kirim() {
+  function review() {
     setError(null);
     if (cacat) {
-      setError(`Box dikirim ${cacat.partNo} harus 0 sampai ${cacat.boxOrdered}.`);
+      setError(`Jumlah kirim ${cacat.partNo} harus bilangan bulat dari 0 sampai ${cacat.boxOrdered}.`);
       return;
     }
+    if (!lines.some(l => angka(l.id) > 0)) {
+      setError('Isi jumlah kirim untuk minimal satu part.');
+      return;
+    }
+    dialog.current?.showModal();
+  }
+
+  async function kirim() {
+    if (sibuk || pending || !dialog.current?.open) return;
     setSibuk(true);
     const res = await confirmShipmentAction(picklistId, {
       lines: lines.map((l) => ({ picklistLineId: l.id, boxShipped: angka(l.id) })),
@@ -78,6 +90,7 @@ export function ConfirmShipmentForm({
       vehicleNo: vehicleNo.trim() || undefined,
       note: note.trim() || undefined,
     });
+    dialog.current?.close();
     setSibuk(false);
     if ('error' in res) {
       setError(res.error);
@@ -216,7 +229,8 @@ export function ConfirmShipmentForm({
         )}
         <button
           type="button"
-          onClick={() => void kirim()}
+          onClick={review}
+          aria-haspopup="dialog"
           disabled={sibuk || pending}
           className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft disabled:cursor-not-allowed disabled:opacity-50"
         >
@@ -228,6 +242,55 @@ export function ConfirmShipmentForm({
           {sibuk ? 'Sedang menyimpan…' : 'Konfirmasi kirim'}
         </button>
       </div>
+      <dialog
+        ref={dialog}
+        aria-labelledby="shipment-review-title"
+        onCancel={event => { if (sibuk) event.preventDefault(); }}
+        className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto rounded-card border border-line bg-card p-0 text-ink shadow-shell backdrop:bg-black/50 backdrop:backdrop-blur-[2px]"
+      >
+        <div className="space-y-4 p-5 sm:p-6">
+          <div>
+            <h2 id="shipment-review-title" className="text-xl font-bold">Konfirmasi pengiriman?</h2>
+            <p className="mt-1 text-sm text-ink-muted">Order Sheet {orderNo}</p>
+          </div>
+          <div className="text-sm">
+            <div className="flex justify-between gap-3 pb-2 text-ink-muted">
+              <span>Part</span><span>Dikirim / dipesan</span>
+            </div>
+            {lines.map(l => {
+              const qty = angka(l.id);
+              const unit = l.usesKanban ? 'box' : l.uom;
+              return (
+                <div key={l.id} className="flex justify-between gap-3 border-t border-line py-2.5">
+                  <div className="min-w-0 break-words">
+                    <div className="font-semibold">{l.partNo}</div>
+                    <div className="text-xs text-ink-muted">{l.partName}</div>
+                  </div>
+                  <div className="tabular shrink-0 text-right">
+                    <strong>{qty} / {l.boxOrdered} {unit}</strong>
+                    {qty < l.boxOrdered && <div className="text-xs text-warn">Sisa {l.boxOrdered - qty} {unit}</div>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="space-y-1 rounded-2xl bg-surface p-4 text-sm">
+            {eta && <p>Perkiraan tiba {new Date(eta).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
+            {vehicleNo.trim() && <p>Kendaraan {vehicleNo.trim().toUpperCase()}</p>}
+            {totalCards > 0 && <p className="font-semibold">{totalCards} kanban untuk pengiriman ini</p>}
+          </div>
+          {totalKurang > 0 && <p className="text-sm text-warn">Pengiriman sebagian. Sisa barang akan diproses terpisah.</p>}
+          <p className="text-sm text-ink-soft">Pastikan jumlahnya sesuai muatan. Setelah konfirmasi, Anda tidak bisa mengubahnya sendiri.</p>
+        </div>
+        <div className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-line bg-card p-4">
+          <button type="button" disabled={sibuk} onClick={() => dialog.current?.close()}
+            className="h-11 rounded-full border border-line px-5 text-sm font-semibold hover:border-ink">Kembali</button>
+          <button type="button" disabled={sibuk || pending} onClick={() => void kirim()}
+            className="h-11 rounded-full bg-accent px-5 text-sm font-semibold text-white hover:bg-accent-soft disabled:opacity-50">
+            {sibuk ? 'Menyimpan…' : 'Ya, konfirmasi kirim'}
+          </button>
+        </div>
+      </dialog>
     </div>
   );
 }

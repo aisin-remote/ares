@@ -1,6 +1,7 @@
 import { userActor, plantScope } from '../auth/plant-scope';
 import {
   BadRequestException,
+  ForbiddenException,
   Body,
   Controller,
   Get,
@@ -30,6 +31,12 @@ import { ReceivingService } from './receiving.service';
 /** Sesi scan dijalankan operator gudang yang login (keyboard-wedge di browser, PRD §9). */
 const actorOf = userActor;
 
+function scanOperator(req: Request) {
+  const actor = actorOf(req);
+  if (actor.role !== 'warehouse') throw new ForbiddenException('Gunakan akun Receiving untuk membuka sesi dan scan.');
+  return actor;
+}
+
 @Controller('receipts')
 export class ReceivingController {
   constructor(private readonly receiving: ReceivingService) {}
@@ -54,7 +61,7 @@ export class ReceivingController {
     @Body(new ZodValidationPipe(openReceiptSchema)) body: OpenReceiptInput,
     @Req() req: Request,
   ) {
-    return this.receiving.open(body.code, actorOf(req));
+    return this.receiving.open(body.code, scanOperator(req));
   }
 
   /** F-35: progres per line. */
@@ -73,7 +80,7 @@ export class ReceivingController {
     @Body(new ZodValidationPipe(scanReceiptSchema)) body: ScanReceiptInput,
     @Req() req: Request,
   ) {
-    const actor = actorOf(req);
+    const actor = scanOperator(req);
     const out = await this.receiving.scan(
       await this.receiving.resolveId(reference, plantScope(actor)), body.code, actor,
     );

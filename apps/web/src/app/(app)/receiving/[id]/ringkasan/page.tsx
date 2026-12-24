@@ -161,27 +161,15 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
               <ScanLine className="size-[18px]" strokeWidth={2.2} aria-hidden />
               Lanjutkan sesi
             </Link>
-          ) : (
-            <>
-              {r.status === 'CLOSED' ? (
-                // Dirender worker saat sesi ditutup; tautan biasa supaya "buka di tab baru" tetap jalan.
-                <a
-                  href={`/api/receipt/${r.publicId}/sheet`}
-                  className="inline-flex h-11 items-center gap-2 rounded-full border border-line bg-card px-5 text-[14px] font-semibold transition-colors hover:border-ink"
-                >
-                  <Printer className="size-[18px]" strokeWidth={2} aria-hidden />
-                  Receipt Sheet
-                </a>
-              ) : null}
-              <Link
-                href={`/picklist/${r.picklistPublicId}`}
-                className="inline-flex h-11 items-center gap-2 rounded-full border border-line bg-card px-5 text-[14px] font-semibold transition-colors hover:border-ink"
-              >
-                <ClipboardList className="size-[18px]" strokeWidth={2} aria-hidden />
-                Order Sheet<span className="hidden sm:inline"> {orderNo}</span>
-              </Link>
-            </>
-          )
+          ) : r.status === 'CLOSED' ? (
+            <a
+              href={`/api/receipt/${r.publicId}/sheet`}
+              className="inline-flex h-11 items-center gap-2 rounded-full border border-line bg-card px-5 text-[14px] font-semibold transition-colors hover:border-ink"
+            >
+              <Printer className="size-[18px]" strokeWidth={2} aria-hidden />
+              Receipt Sheet
+            </a>
+          ) : null
         }
       />
 

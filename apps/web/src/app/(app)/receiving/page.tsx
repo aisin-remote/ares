@@ -1,15 +1,14 @@
 import Link from 'next/link';
 import { orderSheetDisplayNo, receiptCancelMode } from '@ares/domain';
-import { notFound } from 'next/navigation';
 import { Boxes, CheckCircle2, ScanLine, Truck } from 'lucide-react';
 import { RECEIPT_STATUSES, type ReceiptStatus } from '@ares/contracts';
 import { getReceiptCounts, listReceipts } from '@/lib/queries';
 import { PageHeader } from '@/components/ui/page-header';
+import { LiveSearch } from '@/components/ui/live-search';
 import { StatCard } from '@/components/ui/stat-card';
-import { Card, CardHeader, CardBody, CardDivider } from '@/components/ui/card';
+import { Card, CardHeader } from '@/components/ui/card';
 import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
 import { Reveal, Stagger, StaggerItem } from '@/components/motion/reveal';
-import { OpenSessionForm } from '@/components/scan/open-session-form';
 import { STATUS_LABEL, STATUS_TONE, waktu } from '@/components/picklist/status';
 import { cn } from '@/components/ui/cn';
 import { CancelReceipt } from '@/components/scan/cancel-receipt';
@@ -43,13 +42,14 @@ const SESI_TONE: Record<ReceiptStatus, string> = {
 export default async function ReceivingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; status?: string }>;
+  searchParams: Promise<{ page?: string; status?: string; q?: string }>;
 }) {
   const [sp, user] = await Promise.all([searchParams, requirePermission('receipt.read')]);
   const plantId = userPlantScope(user);
   if (user.role === 'warehouse') return <WarehouseReceiving />;
 
   const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
+  const q = typeof sp.q === 'string' ? sp.q.trim().slice(0, 100) : '';
   const status = sp.status ?? 'ALL';
   const filter = (FILTERS as readonly string[]).includes(status)
     ? (status as ReceiptFilter)
@@ -57,11 +57,15 @@ export default async function ReceivingPage({
 
   const [hitungan, { data, meta }] = await Promise.all([
     getReceiptCounts(plantId),
-    listReceipts({ page, perPage: PER_PAGE, plantId: plantId, status: filter }),
+    listReceipts({ page, perPage: PER_PAGE, plantId, status: filter, q }),
   ]);
 
-  const tautanHalaman = (p: number) =>
-    `/receiving?status=${filter ?? 'ALL'}&page=${p}`;
+  const link = (status: string, page = 1) => {
+    const params = new URLSearchParams({ status, page: String(page) });
+    if (q) params.set('q', q);
+    return '/receiving?' + params;
+  };
+  const tautanHalaman = (p: number) => link(filter ?? 'ALL', p);
 
   return (
     <>
@@ -71,13 +75,8 @@ export default async function ReceivingPage({
         description={`${hitungan.terbuka} sesi scan sedang berjalan · ${hitungan.boxHariIni} box diterima hari ini`}
       />
 
-      {/*
-       * Di handheld yang datang ke halaman ini hanya untuk menembak barcode
-       * picklist, form dibuat paling atas; kartu angka menyusul di bawahnya.
-       * Mulai lg susunannya kembali ke pola halaman daftar (PRD §10.3).
-       */}
       <div className="flex flex-col gap-5">
-        <Stagger className="order-2 grid gap-5 sm:grid-cols-3 lg:order-1">
+        <Stagger className="grid gap-5 sm:grid-cols-3">
           <StaggerItem>
             <StatCard
               label="Sesi terbuka"
@@ -99,42 +98,38 @@ export default async function ReceivingPage({
           </StaggerItem>
         </Stagger>
 
-        <Reveal className="order-1 lg:order-2">
-          <Card>
-            <CardHeader
-              icon={ScanLine}
-              title="Buka penerimaan"
-              subtitle="Scan atau ketik kode Delivery Sheet untuk mulai menerima barang"
-            />
-            <CardDivider />
-            <CardBody>
-              <OpenSessionForm />
-            </CardBody>
-          </Card>
-        </Reveal>
-
-        <Reveal delayMs={60} className="order-3">
+        <Reveal delayMs={60}>
           <Card>
             <CardHeader
               icon={Truck}
-              title="Sesi scan"
+              title="Daftar penerimaan"
               subtitle={`${meta.total} sesi`}
             />
-            <div className="flex flex-wrap gap-1.5 px-6 pb-5">
-              {(['ALL', ...FILTERS] as const).map((s) => (
-                <Link
-                  key={s}
-                  href={`/receiving?status=${s}`}
-                  className={cn(
-                    'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
-                    status === s
-                      ? 'border-ink bg-surface text-ink'
-                      : 'border-line text-ink-muted hover:border-ink hover:text-ink',
-                  )}
-                >
-                  {s === 'ALL' ? 'Semua' : s === 'UNCONFIRMED' ? BELUM_DIKONFIRMASI : SESI_LABEL[s]}
-                </Link>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-6 pb-5">
+              <LiveSearch
+                query={q}
+                path="/receiving"
+                status={filter}
+                placeholder="Cari receipt, Order Sheet, PO, atau supplier"
+                maxLength={100}
+                width="sm:w-96"
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {(['ALL', ...FILTERS] as const).map((s) => (
+                  <Link
+                    key={s}
+                    href={link(s)}
+                    className={cn(
+                      'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
+                      status === s
+                        ? 'border-ink bg-surface text-ink'
+                        : 'border-line text-ink-muted hover:border-ink hover:text-ink',
+                    )}
+                  >
+                    {s === 'ALL' ? 'Semua' : s === 'UNCONFIRMED' ? BELUM_DIKONFIRMASI : SESI_LABEL[s]}
+                  </Link>
+                ))}
+              </div>
             </div>
             <Table>
               <thead>
@@ -145,15 +140,14 @@ export default async function ReceivingPage({
                   <Th>Dibuka</Th>
                   <Th align="right">Box discan / dikirim</Th>
                   <Th>Sesi</Th>
-                  <Th>Order Sheet</Th>
+                  <Th>Status order</Th>
                   <Th>Aksi</Th>
                 </tr>
               </thead>
               <tbody>
                 {data.length === 0 ? (
                   <EmptyState colSpan={8}>
-                    Belum ada sesi scan pada filter ini. Scan barcode Delivery Sheet di atas untuk
-                    membuka sesi pertama.
+                    {q ? 'Tidak ada penerimaan yang cocok. Coba kata kunci atau filter lain.' : 'Belum ada penerimaan pada filter ini.'}
                   </EmptyState>
                 ) : (
                   data.map((r) => (
