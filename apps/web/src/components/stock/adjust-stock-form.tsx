@@ -73,7 +73,7 @@ export function AdjustStockForm({ partId, uom }: { partId: number; uom: string }
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           maxLength={255}
-          placeholder="Hasil stock opname 21 Sep, box rusak, dsb."
+          placeholder="Hasil stock opname 21 Sep, kemasan rusak, dsb."
           className={`${INPUT} w-full`}
         />
       </div>

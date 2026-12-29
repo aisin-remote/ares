@@ -139,7 +139,7 @@ export function ManualOrderForm({
         (!Number.isInteger(Number(boxesByPart[part.id])) || Number(boxesByPart[part.id]) < 0),
     );
     if (cacat >= 0) {
-      setError(`${vendor.parts[cacat]!.partNo}: jumlah box harus bilangan bulat, minimal 0.`);
+      setError(`${vendor.parts[cacat]!.partNo}: jumlah pesanan harus bilangan bulat, minimal 0.`);
       return;
     }
 
@@ -150,7 +150,7 @@ export function ManualOrderForm({
       }))
       .filter((line) => line.boxes > 0);
     if (isi.length === 0) {
-      setError('Isi jumlah box minimal 1 pada komponen yang ingin diorder.');
+      setError('Isi jumlah pesanan minimal 1 untuk part yang ingin diorder.');
       return;
     }
     if (partDipilihBermasalah.length > 0) {
@@ -287,7 +287,7 @@ export function ManualOrderForm({
             </div>
           </> : <p className="mt-0.5 opacity-85">
             {partTanpaPo.length > 0
-                ? `Tanggal kirim ${deliveryDate} memakai PO bulan ${deliveryDate.slice(0, 7)}. Part tanpa PO, PO habis, atau sisa kurang dari satu box tetap diisi 0.`
+                ? `Tanggal kirim ${deliveryDate} memakai PO bulan ${deliveryDate.slice(0, 7)}. Part tanpa PO, PO habis, atau sisa kurang dari satu kanban tetap diisi 0.`
                 : 'Master supplier, cutoff, part supplier, dan PO sudah tersedia untuk tanggal kirim ini.'}
           </p>}
         </div>
@@ -300,11 +300,11 @@ export function ManualOrderForm({
               Part dan qty order<span className="ml-1 text-ng">*</span>
             </span>
             <p className="text-[13px] text-ink-muted">
-              Isi box untuk part berkanban, atau qty satuan untuk part tanpa kanban. Biarkan 0 jika tidak ikut order.
+              Isi jumlah kanban atau qty sesuai satuan part. Biarkan 0 jika tidak ikut order.
             </p>
           </div>
           <span className="rounded-full border border-line bg-surface px-3 py-1.5 text-[12px] font-semibold text-ink-soft">
-            {jumlahDipilih} part · {totalBox} box
+            {jumlahDipilih} part · {totalBox} kanban
           </span>
         </div>
 
@@ -320,7 +320,7 @@ export function ManualOrderForm({
                     Back no
                   </th>
                   <th scope="col" className="w-[14%] px-4 py-3 text-right">
-                    Isi per box
+                    Isi per kanban
                   </th>
                   <th scope="col" className="w-[18%] px-4 py-3">
                     Kesiapan
@@ -338,7 +338,7 @@ export function ManualOrderForm({
                   const entered = Number(boxesByPart[part.id] ?? 0);
                   const invalid = !Number.isSafeInteger(entered) || entered < 0;
                   const overLimit = Boolean(selectedPoNo) && entered > maxQty;
-                  const unit = part.usesKanban ? 'box' : part.uom;
+                  const unit = part.usesKanban ? 'kanban' : part.uom;
                   const qtyError = invalid ? 'Isi angka bulat minimal 0.' : overLimit ? `Melebihi sisa PO. Maksimal ${maxQty.toLocaleString('id-ID')} ${unit}.` : null;
                   const pcsDipilih = (Number(boxesByPart[part.id] ?? 0) || 0) * part.qtyPerBox;
                   const poCukup = maxQty > 0 && !invalid && !overLimit;
@@ -373,7 +373,7 @@ export function ManualOrderForm({
                             ? 'Tidak ada di PO pilihan'
                             : po.sisa <= 0
                               ? `PO habis · 0 / ${po.qtyPo} ${part.uom}`
-                              : maxQty === 0 && part.usesKanban ? 'Sisa kurang dari 1 box'
+                              : maxQty === 0 && part.usesKanban ? 'Sisa kurang dari 1 kanban'
                               : pcsDipilih > po.sisa
                                 ? `PO kurang · sisa ${po.sisa} ${part.uom}`
                                 : `Sisa PO · ${po.sisa} / ${po.qtyPo} ${part.uom}`}
@@ -381,7 +381,7 @@ export function ManualOrderForm({
                       </td>
                       <td className="min-w-60 px-5 py-3 text-right">
                         <input
-                          aria-label={`Qty order ${part.partNo} (${part.usesKanban ? 'box' : part.uom})`}
+                          aria-label={`Qty order ${part.partNo} (${part.usesKanban ? 'kanban' : part.uom})`}
                           type="number"
                           inputMode="numeric"
                           min={0}
@@ -396,7 +396,7 @@ export function ManualOrderForm({
                           className={cn('h-10 w-28 rounded-xl border bg-field px-3 text-right text-[15px] font-semibold tabular outline-none transition-colors focus:border-accent focus:bg-card disabled:opacity-50', qtyError ? 'border-ng' : 'border-line')}
                         />
                         <div id={`qty-help-${part.id}`} className="mt-2 text-xs leading-5 text-ink-muted">
-                          {poReady && !selectedPoNo ? 'Pilih nomor PO untuk melihat sisa qty.' : poReady ? <><span className="block">Sisa PO {po.sisa.toLocaleString('id-ID')} {part.uom}{part.usesKanban ? ` · ${part.qtyPerBox.toLocaleString('id-ID')} ${part.uom}/box` : ''}</span><span className="block font-semibold text-ink-soft">Maksimal {maxQty.toLocaleString('id-ID')} {unit}</span></> : 'Menunggu pemeriksaan PO'}
+                          {poReady && !selectedPoNo ? 'Pilih nomor PO untuk melihat sisa qty.' : poReady ? <><span className="block">Sisa PO {po.sisa.toLocaleString('id-ID')} {part.uom}{part.usesKanban ? ` · ${part.qtyPerBox.toLocaleString('id-ID')} ${part.uom}/kanban` : ''}</span><span className="block font-semibold text-ink-soft">Maksimal {maxQty.toLocaleString('id-ID')} {unit}</span></> : 'Menunggu pemeriksaan PO'}
                           {qtyError && <p role="alert" className="mt-1 text-ng">{qtyError}</p>}
                         </div>
                       </td>
@@ -443,7 +443,7 @@ export function ManualOrderForm({
           <div><p className="text-ink-muted">Supplier</p><p className="mt-1 font-semibold">{vendor?.name ?? '—'} · {vendorKey}</p></div>
           <div><p className="text-ink-muted">Nomor PO</p><p className="mt-1 font-semibold">{poBusy ? 'Memeriksa…' : poError ? 'Belum terverifikasi' : selectedPoNo || 'Belum dipilih'}</p></div>
           <div><p className="text-ink-muted">Tanggal / jam datang</p><p className="mt-1 font-semibold">{deliveryDate || '—'} · {vendor?.cutoffs[0]?.arrivalTime.slice(0, 5) ?? '—'} WIB</p></div>
-          <div><p className="text-ink-muted">Total dipilih</p><p className="mt-1 font-semibold">{jumlahDipilih} part · {totalBox.toLocaleString('id-ID')} box · {qtySummary}</p></div>
+          <div><p className="text-ink-muted">Total dipilih</p><p className="mt-1 font-semibold">{jumlahDipilih} part · {totalBox.toLocaleString('id-ID')} kanban · {qtySummary}</p></div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
         <button

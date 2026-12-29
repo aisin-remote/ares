@@ -45,7 +45,7 @@ export default async function PortalVendorPartPage() {
             <thead>
               <tr>
                 <Th>Part</Th>
-                <Th align="right">Qty/box</Th>
+                <Th align="right">Qty/kanban</Th>
                 <Th>Back number</Th>
                 <Th>Rak</Th>
                 <Th>Tipe box</Th>
@@ -67,7 +67,7 @@ export default async function PortalVendorPartPage() {
       </Reveal>
 
       <p className="mt-5 text-[14px] text-ink-muted">
-        Qty per box, daftar part, dan status aktif diatur PPIC — hubungi PPIC bila kemasan Anda
+        Qty per kanban, daftar part, dan status aktif diatur PPIC — hubungi PPIC bila kemasan Anda
         berubah isinya, bukan hanya penandaannya.
       </p>
     </>

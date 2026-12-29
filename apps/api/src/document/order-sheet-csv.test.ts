@@ -20,6 +20,7 @@ describe('orderSheetCsv', () => {
     const rows = out.subarray(2).toString('utf16le').trimEnd().split('\r\n');
     expect(rows).toHaveLength(2);
     expect(rows[0]!.split('\t')).toHaveLength(ORDER_SHEET_CSV_HEADERS.length);
+    expect(rows[0]).toContain('Qty per kanban');
     const cells = rows[1]!.split('\t');
     expect(cells).toHaveLength(36);
     expect(cells[24]).toBe('"\'2026/09/23"');

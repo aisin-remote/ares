@@ -48,11 +48,11 @@ export default async function StockLedgerPage({ params }: { params: Promise<{ pa
         </StaggerItem>
         <StaggerItem>
           <StatCard
-            label="Ekuivalen box"
+            label="Ekuivalen kanban"
             value={Math.floor(ledger.boxes ?? 0)}
             hint={
               ledger.qtyPerBox
-                ? `${ledger.qtyPerBox} ${ledger.part.uom}/box`
+                ? `${ledger.qtyPerBox} ${ledger.part.uom}/kanban`
                 : 'belum ada part supplier'
             }
             icon={Package}
@@ -68,7 +68,7 @@ export default async function StockLedgerPage({ params }: { params: Promise<{ pa
           <CardHeader
             icon={Building2}
             title="Supplier & kemasan"
-            subtitle="Qty/box dari part supplier aktif; ekuivalen box memakai yang terkecil"
+            subtitle="Qty/kanban dari part supplier aktif; ekuivalen kanban memakai yang terkecil"
           />
           <CardDivider />
           {ledger.vendorParts.length === 0 ? (
@@ -79,7 +79,7 @@ export default async function StockLedgerPage({ params }: { params: Promise<{ pa
             <InfoRowPair>
               {ledger.vendorParts.map((v) => (
                 <InfoRow key={`${v.vendorName}-${v.backNo}`} icon={Building2} label={v.vendorName}>
-                  {v.qtyPerBox} {ledger.part.uom}/box · back no {v.backNo}
+                  {v.qtyPerBox} {ledger.part.uom}/kanban · back no {v.backNo}
                 </InfoRow>
               ))}
             </InfoRowPair>

@@ -101,7 +101,7 @@ function Timeline({ rows, date, now }: { rows: Row[]; date: string; now: number 
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-soft">
             <span className="inline-flex items-center gap-1.5"><span className={cn('size-2 rounded-full', r.tone.dot)} />{r.status}</span>
             <span>{r.kind === 'PLANNED' ? r.truckStation : r.ref}</span>
-            {r.boxOrdered ? <span>{r.boxOrdered} box</span> : null}
+            {r.boxOrdered ? <span>{r.boxOrdered} kanban</span> : null}
             {duration < .8 && <strong>{r.time}</strong>}
           </div>
         </div>
@@ -131,7 +131,7 @@ function ArrivalList({ rows }: { rows: Row[] }) {
         <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 py-3.5">
           <span className="min-w-0">
             <strong className="block text-sm font-semibold">{r.vendorName}</strong>
-            <span className="mt-1 block text-xs text-ink-soft">{[r.truckStation, r.ref, r.boxOrdered ? r.boxOrdered + ' box' : null].filter(Boolean).join(' · ')}</span>
+            <span className="mt-1 block text-xs text-ink-soft">{[r.truckStation, r.ref, r.boxOrdered ? r.boxOrdered + ' kanban' : null].filter(Boolean).join(' · ')}</span>
           </span>
           <span className={cn('rounded-full px-3 py-1 text-xs font-medium', r.tone.fill)}>{r.status}</span>
         </span>

@@ -72,7 +72,7 @@ export default async function ReceivingPage({
       <PageHeader
         crumbs={[{ label: 'Penerimaan' }]}
         title="Penerimaan"
-        description={`${hitungan.terbuka} sesi scan sedang berjalan · ${hitungan.boxHariIni} box diterima hari ini`}
+        description={`${hitungan.terbuka} sesi scan sedang berjalan · ${hitungan.boxHariIni} kanban diterima hari ini`}
       />
 
       <div className="flex flex-col gap-5">
@@ -94,7 +94,7 @@ export default async function ReceivingPage({
             />
           </StaggerItem>
           <StaggerItem>
-            <StatCard label="Box diterima hari ini" value={hitungan.boxHariIni} icon={Boxes} />
+            <StatCard label="Kanban diterima hari ini" value={hitungan.boxHariIni} icon={Boxes} />
           </StaggerItem>
         </Stagger>
 
@@ -138,7 +138,7 @@ export default async function ReceivingPage({
                   <Th>Order Sheet</Th>
                   <Th>Supplier</Th>
                   <Th>Dibuka</Th>
-                  <Th align="right">Box discan / dikirim</Th>
+                  <Th align="right">Kanban discan / dikirim</Th>
                   <Th>Sesi</Th>
                   <Th>Status order</Th>
                   <Th>Aksi</Th>

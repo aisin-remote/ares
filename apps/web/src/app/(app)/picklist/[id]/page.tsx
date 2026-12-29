@@ -246,13 +246,13 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
                       <span className="text-ink-muted"> / {l.sapPoItem}</span>
                     </Td>
                     <Td align="right" className="tabular">
-                      {l.boxOrdered} {l.usesKanban ? 'box' : l.uom}
+                      {l.boxOrdered} {l.usesKanban ? 'kanban' : l.uom}
                     </Td>
                     <Td align="right" className="tabular">
-                      {l.boxShipped ?? '—'} {l.usesKanban ? 'box' : l.uom}
+                      {l.boxShipped ?? '—'} {l.usesKanban ? 'kanban' : l.uom}
                     </Td>
                     <Td align="right" className="tabular">
-                      {l.usesKanban ? l.boxReceived : l.qtyReceived} {l.usesKanban ? 'box' : l.uom}
+                      {l.usesKanban ? l.boxReceived : l.qtyReceived} {l.usesKanban ? 'kanban' : l.uom}
                     </Td>
                     <Td align="right" className="tabular">
                       {l.pcs} {l.uom}

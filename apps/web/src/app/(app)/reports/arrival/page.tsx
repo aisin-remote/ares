@@ -141,7 +141,7 @@ export default async function SupplierPerformancePage({ searchParams }: { search
           <CardBody className="space-y-3 border-t border-line text-[13px] leading-6 text-ink-muted">
             <p><strong className="text-ink">Kedatangan:</strong> scan kanban pertama dari sesi receiving yang tidak dibatalkan, dibanding jadwal order asal + {period.toleranceMinutes} menit. Diukur dari proses receiving, bukan jam truk masuk.</p>
             <p><strong className="text-ink">Tepat waktu:</strong> order yang tiba tepat waktu dibanding seluruh order yang sudah jatuh tempo. Order yang belum tiba tetap dihitung; order mendatang dan yang dibatalkan tidak dinilai.</p>
-            <p><strong className="text-ink">Kelengkapan:</strong> pcs yang diterima sampai batas penilaian, termasuk recovery, dibanding kebutuhan order asal per part. Kelebihan satu part tidak menutup kekurangan part lain; box pada sesi yang masih terbuka belum dihitung.</p>
+            <p><strong className="text-ink">Kelengkapan:</strong> pcs yang diterima sampai batas penilaian, termasuk recovery, dibanding kebutuhan order asal per part. Kelebihan satu part tidak menutup kekurangan part lain; kanban pada sesi yang masih terbuka belum dihitung.</p>
             <p><strong className="text-ink">Konfirmasi:</strong> rata-rata waktu dari order terbit sampai supplier konfirmasi kirim. Konfirmasi otomatis dari receiving tidak ikut dihitung.</p>
           </CardBody>
         </Card>

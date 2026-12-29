@@ -44,8 +44,8 @@ export function CreateClaim({ reference, lines }: { reference: string; lines: Li
             <label key={line.id} className="rounded-2xl border border-line bg-surface p-4">
               <span className="block text-[13px] font-semibold text-ink">{line.partNo}</span>
               <span className="block text-[12px] text-ink-muted">
-                Back no. {line.backNo} · diterima {line.boxReceived} box ({line.qtyPerBox}
-                /box)
+                Back no. {line.backNo} · diterima {line.boxReceived} kanban ({line.qtyPerBox}
+                /kanban)
               </span>
               <input
                 type="number"
@@ -58,7 +58,7 @@ export function CreateClaim({ reference, lines }: { reference: string; lines: Li
                 }
                 className="mt-3 h-10 w-full rounded-xl border border-line bg-card px-3 text-right font-semibold tabular outline-none focus:border-line-strong"
               />
-              <span className="mt-1 block text-right text-[11px] text-ink-muted">box rusak</span>
+              <span className="mt-1 block text-right text-[11px] text-ink-muted">klaim (kanban)</span>
             </label>
           ))}
         </div>
@@ -140,7 +140,7 @@ export function ReceiveClaim({
             <label key={line.id} className="rounded-2xl border border-line bg-surface p-4">
               <span className="block text-[13px] font-semibold text-ink">{line.partNo}</span>
               <span className="block text-[12px] text-ink-muted">
-                Claim {line.boxOrdered} box · sisa {sisa(line)} box
+                Claim {line.boxOrdered} kanban · sisa {sisa(line)} kanban
               </span>
               <input
                 type="number"
@@ -153,7 +153,7 @@ export function ReceiveClaim({
                 }
                 className="mt-3 h-10 w-full rounded-xl border border-line bg-card px-3 text-right font-semibold tabular outline-none focus:border-line-strong"
               />
-              <span className="mt-1 block text-right text-[11px] text-ink-muted">box diterima</span>
+              <span className="mt-1 block text-right text-[11px] text-ink-muted">kanban diterima</span>
             </label>
           ))}
         </div>

@@ -238,10 +238,10 @@ export class NotifyService {
         : job.kind === 'REMINDER_NOT_DOWNLOADED'
           ? `Order Sheet ${nomor} belum diunduh. Mohon unduh dokumen Order Sheet.`
           : job.kind === 'REMINDER_NOT_CONFIRMED'
-            ? `Pengiriman Order Sheet ${nomor} belum dikonfirmasi. Mohon perbarui jumlah box dan ETA.`
+            ? `Pengiriman Order Sheet ${nomor} belum dikonfirmasi. Mohon perbarui jumlah kanban dan ETA.`
             : `Order Sheet ${nomor} sudah terbit.`,
       `Tanggal kirim : ${pl.deliveryDate} jam ${String(pl.arrivalTime).slice(0, 5)}`,
-      `Isi           : ${Number(pl.lineCount)} part, ${Number(pl.boxOrdered)} box`,
+      `Isi           : ${Number(pl.lineCount)} part, ${Number(pl.boxOrdered)} kanban`,
       '',
       earlyPrint ? 'Unduh Order Sheet, lalu konfirmasi kirim di ' + portal
         : 'Konfirmasi jumlah kirim untuk mengunduh dokumen di ' + portal,

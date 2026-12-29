@@ -141,7 +141,7 @@ export function VendorPartRow({ row }: { row: Row }) {
               <div className="scroll-slim flex-1 space-y-5 overflow-y-auto px-6 py-6">
                 <div className="rounded-2xl border border-line bg-surface px-4 py-3">
                   <p className="text-[12px] font-semibold uppercase tracking-wide text-ink-muted">
-                    Qty per box
+                    Qty per kanban
                   </p>
                   <p className="mt-1 font-semibold tabular text-ink">
                     {row.qtyPerBox} {row.uom}

@@ -68,7 +68,7 @@ export default async function PicklistPage({
       <PageHeader
         crumbs={[{ label: 'Order Sheet' }]}
         title="Order Sheet"
-        description={`${meta.total} order ke supplier, masing-masing dengan kanban satu per box`}
+        description={`${meta.total} order ke supplier, dengan rincian jumlah kanban`}
         actions={
           <Link
             href="/picklist/baru"
@@ -152,7 +152,7 @@ export default async function PicklistPage({
                 <Th>Tanggal kirim</Th>
                 <Th>Jam datang</Th>
                 <Th align="right">Line</Th>
-                <Th align="right">Box</Th>
+                <Th align="right">Kanban</Th>
                 <Th sticky="right">Status</Th>
               </tr>
             </thead>

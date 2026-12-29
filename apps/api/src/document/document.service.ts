@@ -223,7 +223,7 @@ export class DocumentService {
 
     await this.saveCards(data.kanban);
     const doNo = orderSheetDisplayNo(picklistNo, revision);
-    this.logger.log(`Delivery Sheet ${doNo} selesai: ${isi.length} byte, ${ringkas.totalBoxShipped} box`);
+    this.logger.log(`Delivery Sheet ${doNo} selesai: ${isi.length} byte, ${ringkas.totalBoxShipped} kanban`);
     return { doNo };
   }
 

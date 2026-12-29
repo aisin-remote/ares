@@ -10,7 +10,7 @@ export const ORDER_SHEET_CSV_HEADERS = [
   'Upper limit', 'Lower limit', 'Spec', 'Master Data Category',
   'Kan/Ordering instructions Category', 'Back Number', 'Shipping Date',
   'Shipping Time', 'Delivery Date', 'Delivery Time', 'Truck No.', 'Order by type',
-  'Box Qty', 'Order unit minimum order quantity', 'UOM', 'Ordering Quantity',
+  'Qty per kanban', 'Order unit minimum order quantity', 'UOM', 'Ordering Quantity',
   '# of Kanban', 'DO#',
 ] as const;
 

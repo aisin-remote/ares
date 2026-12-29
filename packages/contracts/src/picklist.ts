@@ -15,7 +15,7 @@ export const issueManualPicklistSchema = z.object({
     .array(
       z.object({
         vendorPartId: idSchema,
-        boxes: z.number().int().min(1, 'Minimal 1 box'),
+        boxes: z.number().int().min(1, 'Minimal 1 kanban'),
       }),
     )
     .min(1, 'Minimal satu baris')

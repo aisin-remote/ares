@@ -70,7 +70,7 @@ export async function getOrderHistory(reference: string, plantId: number | undef
       title: 'Sesi receiving ditutup', detail: `${receipt.receiptNo} · berdasarkan waktu penutupan sesi` });
   }
   for (const scan of scans) events.push({ id: `scan-${scan.sessionId}-${scan.actorId}`, at: new Date(scan.at),
-    actor: scan.actor ?? 'Operator', title: `${scan.boxes} box dipindai`,
+    actor: scan.actor ?? 'Operator', title: `${scan.boxes} kanban dipindai`,
     detail: `${scan.receiptNo} · waktu scan terakhir operator` });
   return events.sort((a, b) => b.at.getTime() - a.at.getTime());
 }

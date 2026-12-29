@@ -145,7 +145,7 @@ export function CloseSession({
                   <span className="text-ink-muted"> · {l.backNo}</span>
                 </span>
                 <span className="tabular shrink-0 text-ink-soft">
-                  {received(l)} / {expected(l)} {l.usesKanban ? 'box' : l.uom}
+                  {received(l)} / {expected(l)} {l.usesKanban ? 'kanban' : l.uom}
                 </span>
                 <span className="tabular shrink-0 font-bold text-warn">
                   −{expected(l) - received(l)}
@@ -174,7 +174,7 @@ export function CloseSession({
               onChange={(e) => setReason(e.target.value)}
               maxLength={255}
               rows={2}
-              placeholder="Contoh: truk datang kurang 2 box, supplier konfirmasi menyusul besok"
+              placeholder="Contoh: truk datang kurang 2 kanban, supplier konfirmasi menyusul besok"
               className="w-full rounded-2xl border border-line bg-field px-4 py-3 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card"
             />
           </div>

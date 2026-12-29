@@ -464,7 +464,7 @@ export class ReceivingService {
           pl,
           recoveryItems,
           {
-            note: `Recovery dari ${s.receiptNo}: box kurang saat diterima`,
+            note: `Recovery dari ${s.receiptNo}: kanban kurang saat diterima`,
             actorUserId: actor.userId,
             createdById: actor.userId,
             reissueKanban: true,
@@ -791,7 +791,7 @@ export class ReceivingService {
         const now = new Date();
         for (const line of lines) {
           const total = line.totalReceived - line.boxReceived;
-          if (total < 0) throw new ConflictException('Jumlah box receipt tidak cocok dengan Order Sheet');
+          if (total < 0) throw new ConflictException('Jumlah kanban receipt tidak cocok dengan Order Sheet');
           await tx.insert(stockMutations).values({
             plantId: receipt.plantId, partId: line.partId, sloc: this.sloc,
             deltaPcs: -line.pcsReceived, type: 'ADJUST', refTable: 'TT_RECEIPT_L', refId: line.id,

@@ -22,8 +22,8 @@ export function deliverySheetDocument(
   const poNo = data.poNumbers.join(', ') || '-';
   const s = orderSheetStyles(pdf);
   const w = [4, 7, 20, 8, 6, 6, 8, 9, 8, 7, 17] as const;
-  const heads = ['No', 'Dock Code', 'AISIN Part # / Supplier Part #', 'Back number', 'Box qty',
-    'Order unit', 'Order qty', 'Undelivered qty', 'Shipping qty', '# of Box', 'PO / item'];
+  const heads = ['No', 'Dock Code', 'AISIN Part # / Supplier Part #', 'Back number', 'Qty per kanban',
+    'Order unit', 'Order qty', 'Undelivered qty', 'Shipping qty', 'Kanban', 'PO / item'];
 
   return (
     <Document title={`Delivery Sheet ${doNo}`} author="ARES" subject={`Kiriman ${data.vendorName}`}>
@@ -40,7 +40,7 @@ export function deliverySheetDocument(
             <View style={[s.cell, { width: '30%' }]}><Text style={s.label}>Supplier</Text><Text style={s.value}>{data.vendorName}</Text><Text>{data.sapVendorNo}{data.vendorAddress ? ` · ${data.vendorAddress}` : ''}</Text></View>
             <View style={[s.cell, { width: '15%' }]}><Text style={s.label}>DO#</Text><Text style={s.value}>{doNo}</Text></View>
             <View style={[s.cell, { width: '17%' }]}><Text style={s.label}>PO#</Text><Text style={s.value}>{poNo}</Text></View>
-            <View style={[s.cell, { width: '13%', borderRightWidth: 0 }]}><Text style={s.label}>Total boxes</Text><Text style={[s.value, { fontSize: 12 }]}>{data.totalBoxShipped}</Text></View>
+            <View style={[s.cell, { width: '13%', borderRightWidth: 0 }]}><Text style={s.label}>Total kanban</Text><Text style={[s.value, { fontSize: 12 }]}>{data.totalBoxShipped}</Text></View>
           </View>
           <View style={s.row}>
             <View style={[s.cell, { width: '25%', borderBottomWidth: 0 }]}><Text style={s.label}>Shipping date / time</Text><Text style={s.value}>{tanggalJamPabrik(data.shippedAt)}</Text></View>

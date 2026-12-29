@@ -55,11 +55,11 @@ export function overrideShippedBoxes(
 }> {
   const result = lines.map((line) => {
     if (!Number.isInteger(line.boxShipped) || line.boxShipped < 0) {
-      throw new ShipmentError(`Box dikirim line ${line.picklistLineId} harus bilangan bulat ≥ 0`);
+      throw new ShipmentError(`Kanban dikirim line ${line.picklistLineId} harus bilangan bulat ≥ 0`);
     }
     if (line.boxShipped > line.boxOrdered) {
       throw new ShipmentError(
-        `Box dikirim line ${line.picklistLineId} (${line.boxShipped}) melebihi box diorder (${line.boxOrdered})`,
+        `Kanban dikirim line ${line.picklistLineId} (${line.boxShipped}) melebihi kanban diorder (${line.boxOrdered})`,
       );
     }
     const boxShort = line.boxOrdered - line.boxShipped;
@@ -71,7 +71,7 @@ export function overrideShippedBoxes(
     };
   });
   if (result.every((line) => line.boxShipped === 0)) {
-    throw new ShipmentError('Koreksi pengiriman tanpa satu pun box yang dikirim');
+    throw new ShipmentError('Koreksi pengiriman tanpa satu pun kanban yang dikirim');
   }
   return result;
 }
@@ -83,11 +83,11 @@ export function confirmShipment(
   const results = lines.map((line): ShipmentLineResult => {
     const n = line.boxShipped;
     if (!Number.isInteger(n) || n < 0) {
-      throw new ShipmentError(`Box dikirim line ${line.picklistLineId} harus bilangan bulat ≥ 0`);
+      throw new ShipmentError(`Kanban dikirim line ${line.picklistLineId} harus bilangan bulat ≥ 0`);
     }
     if (n > line.boxOrdered) {
       throw new ShipmentError(
-        `Box dikirim line ${line.picklistLineId} (${n}) melebihi box diorder (${line.boxOrdered})`,
+        `Kanban dikirim line ${line.picklistLineId} (${n}) melebihi kanban diorder (${line.boxOrdered})`,
       );
     }
 
@@ -101,7 +101,7 @@ export function confirmShipment(
     const toShip = n - received;
     if (toShip < 0) {
       throw new ShipmentError(
-        `Box dikirim line ${line.picklistLineId} (${n}) kurang dari yang sudah diterima pabrik (${received})`,
+        `Kanban dikirim line ${line.picklistLineId} (${n}) kurang dari yang sudah diterima pabrik (${received})`,
       );
     }
     const shipped = printed.slice(0, toShip);
@@ -119,7 +119,7 @@ export function confirmShipment(
   });
 
   if (results.every((r) => r.boxShipped === 0)) {
-    throw new ShipmentError('Konfirmasi tanpa satu pun box yang dikirim');
+    throw new ShipmentError('Konfirmasi tanpa satu pun kanban yang dikirim');
   }
 
   const shortLines = results.filter((r) => r.boxShort > 0);

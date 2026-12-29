@@ -5,7 +5,7 @@ describe('ringkasan aktivitas order', () => {
   it('merangkum receiving parsial tanpa membocorkan snapshot', () => {
     const result = describeOrderActivity('TT_RECEIPT_H', 'CLOSE', null,
       { boxReceived: 2, missingKanbanIds: ['a'], reason: 'Menyusul', passwordHash: 'secret' });
-    expect(result).toEqual({ title: 'Receiving selesai', detail: '2 box diterima · 1 box belum diterima · Menyusul' });
+    expect(result).toEqual({ title: 'Receiving selesai', detail: '2 kanban diterima · 1 kanban belum diterima · Menyusul' });
     expect(JSON.stringify(result)).not.toContain('secret');
   });
   it('menampilkan revisi dan mengabaikan entitas/aksi di luar order', () => {

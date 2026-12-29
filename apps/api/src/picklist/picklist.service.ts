@@ -740,7 +740,7 @@ export class PicklistService {
       if (created) await recordSapOrder(tx, created.id);
       return created ?? {
         status: 'SKIPPED',
-        reason: 'Tidak ada antrean yang mencapai satu box; sisa dibawa ke cutoff berikutnya',
+        reason: 'Tidak ada antrean yang mencapai satu kanban; sisa dibawa ke cutoff berikutnya',
         queueCount: rows.length,
       };
     });
@@ -1039,7 +1039,7 @@ export class PicklistService {
       const domainLines: ShipmentLineInput[] = lines.map((l) => {
         const boxShipped = shippedByLine.get(l.id);
         if (boxShipped === undefined) {
-          throw new UnprocessableEntityException('Masih ada baris yang belum diisi jumlah box dikirim');
+          throw new UnprocessableEntityException('Masih ada baris yang belum diisi jumlah kanban dikirim');
         }
         return {
           picklistLineId: l.id,

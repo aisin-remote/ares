@@ -15,8 +15,8 @@ export function picklistDocument(
   const no = nomorRevisi(data.picklistNo, data.revision);
   const s = orderSheetStyles(pdf);
   const w = [4, 8, 21, 9, 7, 7, 8, 7, 10, 9, 10] as const;
-  const heads = ['No', 'Dock Code', 'AISIN Part # / Supplier Part #', 'Back number', 'Box qty',
-    'Order unit', 'Order qty', '# of Box', 'Confirmed qty', 'Shipping completed', 'PO / item'];
+  const heads = ['No', 'Dock Code', 'AISIN Part # / Supplier Part #', 'Back number', 'Qty per kanban',
+    'Order unit', 'Order qty', 'Kanban', 'Confirmed qty', 'Shipping completed', 'PO / item'];
 
   return (
     <Document title={`Order Sheet ${no}`} author="ARES" subject={`Order ke ${data.vendorName}`}>
@@ -32,7 +32,7 @@ export function picklistDocument(
             <View style={[s.cell, { width: '25%' }]}><Text style={s.label}>Customer / Plant</Text><Text style={s.value}>{data.plantName}</Text><Text>{data.plantCode}</Text></View>
             <View style={[s.cell, { width: '40%' }]}><Text style={s.label}>Supplier</Text><Text style={s.value}>{data.vendorName}</Text><Text>{data.sapVendorNo}{data.vendorAddress ? ` · ${data.vendorAddress}` : ''}</Text></View>
             <View style={[s.cell, { width: '20%' }]}><Text style={s.label}>Delivery order no.</Text><Text style={s.value}>{no}</Text></View>
-            <View style={[s.cell, { width: '15%', borderRightWidth: 0 }]}><Text style={s.label}>Total boxes</Text><Text style={[s.value, { fontSize: 12 }]}>{data.totalBox}</Text></View>
+            <View style={[s.cell, { width: '15%', borderRightWidth: 0 }]}><Text style={s.label}>Total kanban</Text><Text style={[s.value, { fontSize: 12 }]}>{data.totalBox}</Text></View>
           </View>
           <View style={s.row}>
             <View style={[s.cell, { width: '25%', borderBottomWidth: 0 }]}><Text style={s.label}>Shipping date / time</Text><Text style={s.value}>{tanggalJamPabrik(data.cutoffAt)}</Text></View>

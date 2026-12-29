@@ -65,16 +65,7 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
         picklistId={picklist.publicId}
         siap={picklist.pdfReadyAt !== null}
       />
-    ) : bisaKonfirmasi ? null : picklist.status === 'SHIPPED' ? (
-      // F-30: lembar yang dibawa bersama barang dan discan gudang (F-34).
-      <a
-        href={`/api/picklist/${picklist.publicId}/delivery`}
-        className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft"
-      >
-        <Truck className="size-[18px]" strokeWidth={2.2} aria-hidden />
-        Unduh Delivery Sheet
-      </a>
-    ) : (
+    ) : bisaKonfirmasi || picklist.status === 'SHIPPED' ? null : (
       <a
         href="#pengiriman"
         className="inline-flex h-11 items-center rounded-full border border-line bg-card px-5 text-[14px] font-semibold transition-colors hover:border-ink"
@@ -107,7 +98,7 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
                 title="Unduh dokumen"
                 subtitle={
                   sudahKirim
-                    ? showKanban ? 'Cetak ' + totalBox + ' kanban sesuai jumlah box yang dikirim.' : 'Bawa Delivery Sheet bersama barang.'
+                    ? showKanban ? 'Cetak ' + totalBox + ' kanban sesuai konfirmasi kirim.' : 'Bawa Delivery Sheet bersama barang.'
                     : 'Unduh dokumen untuk order ini.'
                 }
               />
@@ -148,7 +139,7 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
               {picklist.cycle}
             </InfoRow>
             <InfoRow icon={Layers} label="Muatan">
-              {picklist.lines.length} part · {totalBox} box {sudahKirim ? 'dikirim' : 'dipesan'}
+              {picklist.lines.length} part · {totalBox} kanban {sudahKirim ? 'dikirim' : 'dipesan'}
             </InfoRow>
             <InfoRow icon={FileText} label="Diunduh">
               {picklist.downloadedAt ? waktu(picklist.downloadedAt) : 'Belum pernah diunduh'}
@@ -180,7 +171,7 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
                     ? 'Jumlah kirim sudah dikonfirmasi dan tidak bisa diubah dari portal; perubahan lewat PPIC'
                     : picklist.status === 'ISSUED'
                       ? 'Unduh Order Sheet untuk membuka form konfirmasi kirim.'
-                      : 'Satu kanban per box — tempelkan kartunya pada box yang sesuai'
+                      : 'Tempelkan kartu kanban pada kemasan yang sesuai'
               }
             />
             {bisaKonfirmasi ? (
@@ -206,7 +197,7 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
                   <tr>
                     <Th sticky="left">Part</Th>
                     <Th>Back no</Th>
-                    <Th align="right">Qty/box</Th>
+                    <Th align="right">Qty/kanban</Th>
                     <Th align="right">Diorder</Th>
                     <Th align="right">Dikirim</Th>
                     <Th align="right">Qty aktual</Th>
@@ -230,7 +221,7 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
                           {l.usesKanban ? l.qtyPerBox : '—'}
                         </Td>
                         <Td align="right" className="tabular">
-                          {l.boxOrdered} {l.usesKanban ? 'box' : l.uom}
+                          {l.boxOrdered} {l.usesKanban ? 'kanban' : l.uom}
                         </Td>
                         <Td
                           align="right"
@@ -241,7 +232,7 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
                               : 'text-ink',
                           )}
                         >
-                          {l.boxShipped ?? '—'} {l.usesKanban ? 'box' : l.uom}
+                          {l.boxShipped ?? '—'} {l.usesKanban ? 'kanban' : l.uom}
                         </Td>
                         <Td align="right" className="tabular">
                           {(l.boxShipped ?? l.boxOrdered) * l.qtyPerBox} {l.uom}

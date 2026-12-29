@@ -133,7 +133,7 @@ export function ConfirmShipmentForm({
                 </Td>
                 <Td className="tabular">{l.backNo}</Td>
                 <Td align="right" className="tabular">
-                  {l.boxOrdered} {l.usesKanban ? 'box' : l.uom}
+                  {l.boxOrdered} {l.usesKanban ? 'kanban' : l.uom}
                 </Td>
                 <Td align="right">
                   <input
@@ -144,7 +144,7 @@ export function ConfirmShipmentForm({
                     step={1}
                     value={shipped[l.id] ?? ''}
                     onChange={(e) => setShipped((old) => ({ ...old, [l.id]: e.target.value }))}
-                    aria-label={`Qty dikirim ${l.partNo} (${l.usesKanban ? 'box' : l.uom})`}
+                    aria-label={`Qty dikirim ${l.partNo} (${l.usesKanban ? 'kanban' : l.uom})`}
                     className={cn(
                       'tabular h-10 w-24 rounded-2xl border bg-field px-3 text-right text-[15px] font-semibold outline-none transition-colors focus:bg-card',
                       kurang ? 'border-warn text-warn' : 'border-line focus:border-line-strong',
@@ -207,7 +207,7 @@ export function ConfirmShipmentForm({
           <span>
             Jumlah kirim kurang dari order. Sisa pengiriman diproses terpisah.
             {earlyPrint && lines.some((l) => l.usesKanban && angka(l.id) < l.boxOrdered) && (
-              <> Untuk tiap part, gunakan kanban mulai dari serial terkecil sesuai jumlah box yang dikirim.
+              <> Untuk tiap part, gunakan kanban mulai dari serial terkecil sesuai jumlah kirim.
                 Pisahkan kartu sisanya. Jika ada order recovery, gunakan cetakan recovery dan musnahkan kartu lama yang tersisa.</>
             )}
           </span>
@@ -223,7 +223,7 @@ export function ConfirmShipmentForm({
         ) : (
           <p className="text-[13px] text-ink-muted">
             {totalCards > 0 && !cacat
-              ? 'Setelah konfirmasi, PDF kanban akan berisi ' + totalCards + ' kartu sesuai jumlah box yang dikirim.'
+              ? 'Setelah konfirmasi, PDF kanban akan berisi ' + totalCards + ' kartu sesuai jumlah kirim.'
               : 'Periksa kembali jumlah barang sebelum konfirmasi kirim.'}
           </p>
         )}
@@ -259,7 +259,7 @@ export function ConfirmShipmentForm({
             </div>
             {lines.map(l => {
               const qty = angka(l.id);
-              const unit = l.usesKanban ? 'box' : l.uom;
+              const unit = l.usesKanban ? 'kanban' : l.uom;
               return (
                 <div key={l.id} className="flex justify-between gap-3 border-t border-line py-2.5">
                   <div className="min-w-0 break-words">

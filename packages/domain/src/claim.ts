@@ -56,15 +56,15 @@ export function planClaim(
     }
     seen.add(line.picklistLineId);
     if (!Number.isInteger(line.damagedBox) || line.damagedBox < 0) {
-      throw new ClaimError(`Box rusak line ${line.picklistLineId} harus bilangan bulat ≥ 0`);
+      throw new ClaimError(`Jumlah kanban yang diklaim pada baris ${line.picklistLineId} harus bilangan bulat ≥ 0`);
     }
     const sisa = src.boxReceived - src.boxClaimed;
     if (line.damagedBox > sisa) {
       throw new ClaimError(
-        `Box rusak line ${line.picklistLineId} (${line.damagedBox}) melebihi yang masih bisa diklaim (${sisa})`,
+        `Jumlah kanban yang diklaim pada baris ${line.picklistLineId} (${line.damagedBox}) melebihi yang masih bisa diklaim (${sisa})`,
       );
     }
-    if (src.qtyPerBox < 1) throw new ClaimError(`Qty per box line ${line.picklistLineId} tidak valid`);
+    if (src.qtyPerBox < 1) throw new ClaimError(`Qty per kanban line ${line.picklistLineId} tidak valid`);
     result.push({
       picklistLineId: line.picklistLineId,
       boxOrdered: line.damagedBox,
@@ -72,7 +72,7 @@ export function planClaim(
     });
   }
 
-  if (result.length === 0) throw new ClaimError('Claim tanpa satu pun box rusak');
+  if (result.length === 0) throw new ClaimError('Isi minimal satu kanban untuk klaim barang rusak');
   return result;
 }
 
@@ -104,12 +104,12 @@ export function receiveClaim(
   const rows = lines.map((line): ClaimReceiptResult => {
     const box = requested.get(line.picklistLineId) ?? 0;
     if (!Number.isInteger(box) || box < 0) {
-      throw new ClaimError(`Box diterima line ${line.picklistLineId} harus bilangan bulat ≥ 0`);
+      throw new ClaimError(`Kanban diterima line ${line.picklistLineId} harus bilangan bulat ≥ 0`);
     }
     const total = line.boxReceived + box;
     if (total > line.boxOrdered) {
       throw new ClaimError(
-        `Box diterima line ${line.picklistLineId} (${total}) melebihi box claim (${line.boxOrdered})`,
+        `Kanban diterima line ${line.picklistLineId} (${total}) melebihi kanban claim (${line.boxOrdered})`,
       );
     }
     return {
@@ -120,7 +120,7 @@ export function receiveClaim(
     };
   });
   if (rows.every((row) => row.boxReceived === 0)) {
-    throw new ClaimError('Penerimaan claim tanpa satu pun box');
+    throw new ClaimError('Penerimaan claim tanpa satu pun kanban');
   }
   return { lines: rows, complete: rows.every((row) => row.complete) };
 }

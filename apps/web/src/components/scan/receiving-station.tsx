@@ -215,7 +215,7 @@ export function ReceivingStation({
           {scanLines.length > 0 && <section className="rounded-card border border-line bg-card p-5">
             <h2 className="font-bold">Part dengan kanban</h2>
             <p className="mt-1 text-sm text-ink-muted">Scan dilakukan oleh petugas gudang.</p>
-            {scanLines.map((line) => <p key={line.id} className="mt-3 text-sm">{line.partNo} · {line.boxScanned} / {line.boxShipped ?? line.boxOrdered} box</p>)}
+            {scanLines.map((line) => <p key={line.id} className="mt-3 text-sm">{line.partNo} · {line.boxScanned} / {line.boxShipped ?? line.boxOrdered} kanban</p>)}
           </section>}
           {manualLines.some((line) => line.manualQty === null) && <p className="text-sm text-warn">Penerimaan dapat ditutup setelah PPIC mengisi seluruh qty tanpa kanban.</p>}
         </main>
@@ -427,7 +427,7 @@ export function ReceivingStation({
               <span className={cn('text-[22px] font-extrabold', selesai ? 'text-ok' : 'text-ink')}>
                 {totalScanned}
               </span>{' '}
-              / {totalTarget} box
+              / {totalTarget} kanban
               {rejected > 0 ? <span className="text-ng"> · {rejected} ditolak</span> : null}
             </span>
           </div>
@@ -486,7 +486,7 @@ export function ReceivingStation({
                     </span>
                     <span className="text-[15px] text-ink-muted"> / {target}</span>
                     {target !== l.boxOrdered ? (
-                      <div className="mt-1 text-[12px] text-ink-muted">{target === 0 ? 'Tidak dikirim' : 'Order awal ' + l.boxOrdered + ' box'}</div>
+                      <div className="mt-1 text-[12px] text-ink-muted">{target === 0 ? 'Tidak dikirim' : 'Order awal ' + l.boxOrdered + ' kanban'}</div>
                     ) : null}
                   </div>
                 </li>

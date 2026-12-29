@@ -94,8 +94,8 @@ export const ENTITY_DEFS: Record<MasterEntity, EntityDef> = {
       { name: 'partId', label: 'Part', kind: 'reference', refEntity: 'parts', required: true, inList: true, readOnly: true },
       { name: 'vendorId', label: 'Supplier', kind: 'reference', refEntity: 'vendors', required: true, inList: true, readOnly: true },
       { name: 'usesKanban', label: 'Menggunakan kanban', kind: 'boolean', defaultValue: true, inList: true,
-        hint: 'Matikan untuk part seperti ingot. Jumlah per box otomatis 1, order memakai satuan part, dan qty diterima diisi PPIC.' },
-      { name: 'qtyPerBox', label: 'Jumlah per box', kind: 'number', required: true, min: 1, numeric: true, inList: true },
+        hint: 'Matikan untuk part seperti ingot. Jumlah per kanban otomatis 1, order memakai satuan part, dan qty diterima diisi PPIC.' },
+      { name: 'qtyPerBox', label: 'Jumlah per kanban', kind: 'number', required: true, min: 1, numeric: true, inList: true },
       { name: 'backNo', label: 'Back number', kind: 'text', required: true, max: 32, inList: true,
         vendorEditable: true },
       { name: 'rack', label: 'Rak', kind: 'text', max: 32, nullable: true, inList: true,
@@ -134,7 +134,7 @@ export const ENTITY_DEFS: Record<MasterEntity, EntityDef> = {
   },
   vendorCutoffs: {
     key: 'vendorCutoffs', label: 'Cutoff Supplier', singular: 'Jadwal Cutoff', icon: 'Clock',
-    description: 'Hari cutoff, lead time, kedatangan, dan pembulatan box — satu jadwal per supplier', searchFields: ['workdays'],
+    description: 'Hari cutoff, lead time, kedatangan, dan pembulatan kanban — satu jadwal per supplier', searchFields: ['workdays'],
     defaultSort: 'vendorId', fields: [
       { name: 'vendorId', label: 'Supplier', kind: 'reference', refEntity: 'vendors', required: true, inList: true },
       { name: 'workdays', label: 'Hari cutoff', kind: 'text', required: true, max: 16, defaultValue: '1,2,3,4,5', inList: true,
@@ -142,7 +142,7 @@ export const ENTITY_DEFS: Record<MasterEntity, EntityDef> = {
       { name: 'leadDays', label: 'Lead time (hari kerja)', kind: 'number', required: true, min: 0, numeric: true, defaultValue: 1, inList: true },
       { name: 'arrivalTime', label: 'Jam datang', kind: 'time', required: true, inList: true },
       { name: 'holidayShift', label: 'Geser saat libur', kind: 'select', options: HOLIDAY_SHIFTS, defaultValue: 'BEFORE', inList: true },
-      { name: 'rounding', label: 'Pembulatan box', kind: 'select', options: ROUNDINGS, defaultValue: 'FLOOR', inList: true },
+      { name: 'rounding', label: 'Pembulatan kanban', kind: 'select', options: ROUNDINGS, defaultValue: 'FLOOR', inList: true },
       { name: 'downloadWarningHours', label: 'Peringatan belum unduh (jam)', kind: 'number', required: true, min: 0, numeric: true, defaultValue: 2,
         hint: 'Kirim pengingat jika Order Sheet belum diunduh setelah N jam.' },
       { name: 'confirmWarningHours', label: 'Peringatan belum konfirmasi (jam)', kind: 'number', required: true, min: 0, numeric: true, defaultValue: 3,

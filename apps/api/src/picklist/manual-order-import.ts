@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs';
 
 const MAX_ROWS = 500;
-const HEADERS = ['NOMOR_MATERIAL_SAP', 'JUMLAH_BOX'] as const;
+const HEADERS = ['NOMOR_MATERIAL_SAP', 'JUMLAH_KANBAN'] as const;
 
 export interface ManualOrderWorkbook {
   sapVendorNo: string;
@@ -32,6 +32,7 @@ export async function parseManualOrderWorkbook(buffer: Buffer): Promise<ManualOr
   }
 
   const headers = HEADERS.map((_, index) => text(sheet.getRow(8).getCell(index + 1).value).toUpperCase());
+  if (headers[1] === 'JUMLAH_BOX') headers[1] = 'JUMLAH_KANBAN';
   if (headers.some((value, index) => value !== HEADERS[index])) {
     throw new ManualOrderImportError('Format template tidak dikenali. Unduh dan gunakan template Order Manual terbaru');
   }
@@ -56,7 +57,7 @@ export async function parseManualOrderWorkbook(buffer: Buffer): Promise<ManualOr
     if (!sapMaterialNo) throw new ManualOrderImportError(`Baris ${rowNumber}: NOMOR_MATERIAL_SAP wajib diisi`);
     if (sapMaterialNo.length > 40) throw new ManualOrderImportError(`Baris ${rowNumber}: nomor material maksimal 40 karakter`);
     if (!Number.isSafeInteger(boxes) || boxes < 1) {
-      throw new ManualOrderImportError(`Baris ${rowNumber}: JUMLAH_BOX harus bilangan bulat minimal 1`);
+      throw new ManualOrderImportError(`Baris ${rowNumber}: JUMLAH_KANBAN harus bilangan bulat minimal 1`);
     }
     const duplicateAt = seen.get(sapMaterialNo);
     if (duplicateAt) {

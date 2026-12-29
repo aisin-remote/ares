@@ -89,7 +89,7 @@ export default async function RiwayatPage({
                     />
                     <RiwayatInfo icon={Clock3} label="Jam datang" value={jam(p.arrivalTime)} />
                     <RiwayatInfo icon={FileText} label="Jumlah part" value={String(p.lineCount)} />
-                    <RiwayatInfo icon={Boxes} label="Jumlah box" value={String(p.boxOrdered)} />
+                    <RiwayatInfo icon={Boxes} label="Jumlah kanban" value={String(p.boxOrdered)} />
                   </div>
 
                   <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -123,7 +123,7 @@ export default async function RiwayatPage({
                   <Th>Tanggal kirim</Th>
                   <Th>Jam datang</Th>
                   <Th align="right">Line</Th>
-                  <Th align="right">Box</Th>
+                  <Th align="right">Kanban</Th>
                   <Th>Status</Th>
                   {/* Paling kanan, sama dengan daftar order aktif. */}
                   <Th align="center" sticky="right">

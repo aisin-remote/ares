@@ -21,8 +21,8 @@ export function receiptSheetDocument(
   const ulang = String(data.repeatNo).padStart(2, '0');
   const s = orderSheetStyles(pdf);
   const w = [4, 7, 20, 8, 6, 6, 8, 9, 8, 7, 17] as const;
-  const heads = ['No', 'Dock Code', 'AISIN Part # / Supplier Part #', 'Back number', 'Box qty',
-    'Unit of measure', 'Order qty', 'Undelivered qty', 'Received qty', '# of Box', 'PO / item'];
+  const heads = ['No', 'Dock Code', 'AISIN Part # / Supplier Part #', 'Back number', 'Qty per kanban',
+    'Unit of measure', 'Order qty', 'Undelivered qty', 'Received qty', 'Kanban', 'PO / item'];
 
   return (
     <Document title={`Receipt Sheet ${data.receiptNo}`} author="ARES" subject={`Penerimaan DO ${doNo}`}>
@@ -39,7 +39,7 @@ export function receiptSheetDocument(
             <View style={[s.cell, { width: '30%' }]}><Text style={s.label}>Supplier</Text><Text style={s.value}>{data.vendorName}</Text><Text>{data.sapVendorNo}{data.vendorAddress ? ` · ${data.vendorAddress}` : ''}</Text></View>
             <View style={[s.cell, { width: '15%' }]}><Text style={s.label}>Delivery order #</Text><Text style={s.value}>{doNo}</Text></View>
             <View style={[s.cell, { width: '17%' }]}><Text style={s.label}>PO#</Text><Text style={s.value}>{poNo}</Text></View>
-            <View style={[s.cell, { width: '13%', borderRightWidth: 0 }]}><Text style={s.label}>Total boxes</Text><Text style={[s.value, { fontSize: 12 }]}>{data.totalBoxReceived}</Text></View>
+            <View style={[s.cell, { width: '13%', borderRightWidth: 0 }]}><Text style={s.label}>Total kanban</Text><Text style={[s.value, { fontSize: 12 }]}>{data.totalBoxReceived}</Text></View>
           </View>
           <View style={s.row}>
             <View style={[s.cell, { width: '25%', borderBottomWidth: 0 }]}><Text style={s.label}>Delivery date / time</Text><Text style={s.value}>{tanggalCetak(data.deliveryDate)} · {jamCetak(data.arrivalTime)}</Text></View>

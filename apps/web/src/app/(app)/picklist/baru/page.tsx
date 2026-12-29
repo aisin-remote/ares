@@ -37,7 +37,7 @@ export default async function PicklistBaruPage({ searchParams }: { searchParams:
       <PageHeader
         crumbs={[{ label: 'Order Sheet', href: '/picklist' }, { label: 'Order manual' }]}
         title="Order manual"
-        description="Terbitkan Order Sheet di luar cutoff — kanban dibuat satu per box"
+        description="Terbitkan Order Sheet di luar cutoff"
         actions={<Link className="inline-flex min-h-11 items-center rounded-full border border-line px-5 text-sm font-semibold hover:bg-surface" href="/suppliers/readiness">Kesiapan Supplier</Link>}
       />
 

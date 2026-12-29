@@ -36,7 +36,7 @@ describe('overrideShippedBoxes (6.3.4)', () => {
     expect(() => overrideShippedBoxes([{ picklistLineId: 1, boxOrdered: 2, boxShipped: 1.5 }])).toThrow();
     expect(() => overrideShippedBoxes([{ picklistLineId: 1, boxOrdered: 2, boxShipped: 3 }])).toThrow();
     expect(() => overrideShippedBoxes([{ picklistLineId: 1, boxOrdered: 2, boxShipped: 0 }])).toThrow(
-      /tanpa satu pun box/,
+      /tanpa satu pun kanban/,
     );
   });
 });

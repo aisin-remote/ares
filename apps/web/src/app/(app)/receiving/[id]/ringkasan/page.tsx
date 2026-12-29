@@ -79,14 +79,14 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
         </Card>
         <dl className="grid grid-cols-3 gap-2">
           <div className="rounded-2xl border border-line bg-card p-3">
-            <dt className="text-[11px] text-ink-muted">Box diterima</dt>
+            <dt className="text-[11px] text-ink-muted">Kanban diterima</dt>
             <dd className="tabular mt-1 text-[24px] font-extrabold text-ok">
               {totalScanned}
               <span className="text-[12px] font-normal text-ink-muted"> / {totalTarget}</span>
             </dd>
           </div>
           <div className="rounded-2xl border border-line bg-card p-3">
-            <dt className="text-[11px] text-ink-muted">Box kurang</dt>
+            <dt className="text-[11px] text-ink-muted">Kanban kurang</dt>
             <dd className="tabular mt-1 text-[24px] font-extrabold text-warn">{totalMissing}</dd>
           </div>
           <div className="rounded-2xl border border-line bg-card p-3">
@@ -116,15 +116,15 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
               <dl className="mt-3 grid grid-cols-3 gap-2 text-[12px]">
                 <div>
                   <dt className="text-ink-muted">Dikirim</dt>
-                  <dd className="tabular mt-1 font-bold">{line.boxShipped ?? line.boxOrdered} {line.usesKanban ? 'box' : line.uom}</dd>
+                  <dd className="tabular mt-1 font-bold">{line.boxShipped ?? line.boxOrdered} {line.usesKanban ? 'kanban' : line.uom}</dd>
                 </div>
                 <div>
                   <dt className="text-ink-muted">Diterima</dt>
-                  <dd className="tabular mt-1 font-bold text-ok">{line.usesKanban ? line.boxScanned : line.pcsReceived} {line.usesKanban ? 'box' : line.uom}</dd>
+                  <dd className="tabular mt-1 font-bold text-ok">{line.usesKanban ? line.boxScanned : line.pcsReceived} {line.usesKanban ? 'kanban' : line.uom}</dd>
                 </div>
                 <div>
                   <dt className="text-ink-muted">Kurang</dt>
-                  <dd className="tabular mt-1 font-bold text-warn">{line.usesKanban ? line.boxMissing : missingManual(line)} {line.usesKanban ? 'box' : line.uom}</dd>
+                  <dd className="tabular mt-1 font-bold text-warn">{line.usesKanban ? line.boxMissing : missingManual(line)} {line.usesKanban ? 'kanban' : line.uom}</dd>
                 </div>
               </dl>
             </Card>
@@ -150,7 +150,7 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
         description={
           r.status === 'OPEN'
             ? 'Sesi masih terbuka — belum ada receipt'
-            : `${totalScanned} dari ${totalTarget} box diterima · ${receivedSummary} masuk stok WH`
+            : `${totalScanned} dari ${totalTarget} kanban diterima · ${receivedSummary} masuk stok WH`
         }
         actions={
           r.status === 'OPEN' ? (
@@ -211,7 +211,7 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
           {r.note ? (
             <>
               <CardDivider />
-              <InfoRow icon={AlertTriangle} label="Alasan box kurang">
+              <InfoRow icon={AlertTriangle} label="Alasan kanban kurang">
                 {r.note}
               </InfoRow>
             </>
@@ -251,10 +251,10 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
                   </Td>
                   <Td className="font-extrabold text-ink">{l.backNo}</Td>
                   <Td align="right" className="tabular">
-                    {l.boxOrdered} {l.usesKanban ? 'box' : l.uom}
+                    {l.boxOrdered} {l.usesKanban ? 'kanban' : l.uom}
                   </Td>
                   <Td align="right" className="tabular">
-                    {l.boxShipped ?? '—'} {l.usesKanban ? 'box' : l.uom}
+                    {l.boxShipped ?? '—'} {l.usesKanban ? 'kanban' : l.uom}
                   </Td>
                   <Td
                     align="right"
@@ -263,7 +263,7 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
                       l.boxScanned > 0 ? 'text-ok' : 'text-ink-muted',
                     )}
                   >
-                    {l.usesKanban ? l.boxScanned : l.pcsReceived} {l.usesKanban ? 'box' : l.uom}
+                    {l.usesKanban ? l.boxScanned : l.pcsReceived} {l.usesKanban ? 'kanban' : l.uom}
                   </Td>
                   <Td align="right" className="tabular">
                     {l.pcsReceived} {l.uom}
@@ -275,7 +275,7 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
                       l.boxMissing > 0 ? 'text-warn' : 'text-ink-muted',
                     )}
                   >
-                    {l.usesKanban ? l.boxMissing : missingManual(l)} {l.usesKanban ? 'box' : l.uom}
+                    {l.usesKanban ? l.boxMissing : missingManual(l)} {l.usesKanban ? 'kanban' : l.uom}
                   </Td>
                 </Tr>
               ))}

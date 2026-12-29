@@ -819,7 +819,7 @@ async function seedFlowContoh(plantId: number): Promise<void> {
       shippedAt: ago(150),
       eta: later(120),
       vehicleNo: 'B 9456 DEM',
-      note: '[DEMO 4/7] Kirim parsial 2 dari 4 box; sisa menjadi recovery rev 1',
+      note: '[DEMO 4/7] Kirim parsial 2 dari 4 kanban; sisa menjadi recovery rev 1',
       lines: [
         {
           vendorPartId: vpA1.id,
@@ -847,7 +847,7 @@ async function seedFlowContoh(plantId: number): Promise<void> {
       shippedAt: null,
       eta: null,
       vehicleNo: null,
-      note: '[DEMO 4/7] Order Sheet recovery — sisa 2 box dari revisi 0',
+      note: '[DEMO 4/7] Order Sheet recovery — sisa 2 kanban dari revisi 0',
       lines: [
         {
           vendorPartId: vpA1.id,
@@ -1000,7 +1000,7 @@ async function seedFlowContoh(plantId: number): Promise<void> {
       receiptNo: 'RCP-261020-9006',
       status: 'CLOSED',
       closedAt: ago(60),
-      note: '1 box belum tiba; tindak lanjut supplier',
+      note: '1 kanban belum tiba; tindak lanjut supplier',
       picklist: seeded.get(7)!,
     },
     plantId,

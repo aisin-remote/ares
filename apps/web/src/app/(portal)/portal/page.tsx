@@ -209,7 +209,7 @@ export default async function PortalPage({
                         label="Cycle / part"
                         value={`${p.cycle} / ${p.lineCount}`}
                       />
-                      <MobileInfo icon={Boxes} label="Jumlah box" value={String(p.boxOrdered)} />
+                      <MobileInfo icon={Boxes} label="Jumlah kanban" value={String(p.boxOrdered)} />
                     </div>
 
                     <ArrivalIndicator
@@ -243,7 +243,7 @@ export default async function PortalPage({
                   <Th>Jam datang</Th>
                   <Th align="right">Cycle</Th>
                   <Th align="right">Line</Th>
-                  <Th align="right">Box</Th>
+                  <Th align="right">Kanban</Th>
                   <Th>Status</Th>
                   <Th align="center" sticky="right">Aksi</Th>
                 </tr>

@@ -11,7 +11,7 @@ export function PrintPolicy({ early }: { early: boolean }) {
     <section className="mb-7 rounded-card border border-line bg-card p-5">
       <h2 className="text-lg font-bold">Waktu cetak dokumen</h2>
       <p className="mt-1 text-sm text-ink-muted">
-        Berlaku untuk semua supplier, termasuk order aktif dan recovery. Setelah konfirmasi, jumlah kartu mengikuti jumlah box yang dikirim.
+        Berlaku untuk semua supplier, termasuk order aktif dan recovery. Setelah konfirmasi, jumlah kanban mengikuti jumlah kirim.
       </p>
       <fieldset disabled={pending} className="my-4 grid gap-3 md:grid-cols-2">
         <legend className="sr-only">Dokumen dapat dicetak mulai</legend>

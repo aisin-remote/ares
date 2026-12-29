@@ -67,7 +67,7 @@ export function OverrideShipment({ id, lines }: { id: string; lines: Line[] }) {
             <label key={line.id} className="rounded-2xl border border-line bg-surface p-4">
               <span className="block text-[13px] font-semibold text-ink">{line.partNo}</span>
               <span className="block text-[12px] text-ink-muted">
-                Back no. {line.backNo} · order {line.boxOrdered} {line.usesKanban ? 'box' : line.uom}
+                Back no. {line.backNo} · order {line.boxOrdered} {line.usesKanban ? 'kanban' : line.uom}
               </span>
               <input
                 type="number"

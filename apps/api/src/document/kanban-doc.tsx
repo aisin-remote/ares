@@ -104,7 +104,7 @@ export function kanbanDocument(
                       <Text style={s.value}>{data.preview ? '-' : no}</Text>
                     </View>
                     <View style={[s.cell, s.last, { width: inLeft(52) }]}>
-                      <Text style={s.label}>Box qty / UOM</Text>
+                      <Text style={s.label}>Qty per kanban / UOM</Text>
                       <Text style={{ fontSize: 16, fontFamily: 'Helvetica-Bold' }}>{card.qtyPerBox} {card.uom}</Text>
                     </View>
                   </View>

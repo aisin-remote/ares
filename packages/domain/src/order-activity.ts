@@ -6,9 +6,9 @@ export function describeOrderActivity(entity: string, action: string, before: un
   if (entity === 'TT_RECEIPT_H') {
     if (action === 'OPEN') return { title: 'Sesi receiving dibuka', detail: text(next.receiptNo) };
     if (action === 'CLOSE') return { title: 'Receiving selesai', detail: [
-      typeof next.boxReceived === 'number' ? `${next.boxReceived} box diterima` : null,
+      typeof next.boxReceived === 'number' ? `${next.boxReceived} kanban diterima` : null,
       Array.isArray(next.missingKanbanIds) && next.missingKanbanIds.length
-        ? `${next.missingKanbanIds.length} box belum diterima` : null,
+        ? `${next.missingKanbanIds.length} kanban belum diterima` : null,
       text(next.reason),
       text(next.recoveryError) ? 'recovery belum terbit' : null,
     ].filter(Boolean).join(' · ') || null };
