@@ -1165,39 +1165,6 @@ export async function getOrderSapDelivery(orderId: number, plantId: number | und
   return row ?? null;
 }
 
-/** Tetangga mengikuti urutan daftar terbaru → terlama dan tetap dalam scope sesi. */
-export async function getPicklistNeighbors(scope: VendorScope, currentId: number, plantId: number | undefined) {
-  const db = getDb();
-  const columns = {
-    publicId: picklistHeaders.publicId,
-    picklistNo: picklistHeaders.picklistNo,
-    revision: picklistHeaders.revision,
-  };
-  const base = and((plantId == null ? undefined : eq(picklistHeaders.plantId, plantId)), scopeVendor(scope));
-  const [previousRows, nextRows] = await Promise.all([
-    db
-      .select(columns)
-      .from(picklistHeaders)
-      .where(and(base, lt(picklistHeaders.id, currentId)))
-      .orderBy(desc(picklistHeaders.id))
-      .limit(1),
-    db
-      .select(columns)
-      .from(picklistHeaders)
-      .where(and(base, gte(picklistHeaders.id, currentId + 1)))
-      .orderBy(asc(picklistHeaders.id))
-      .limit(1),
-  ]);
-  const map = (row: (typeof previousRows)[number] | undefined) =>
-    row
-      ? {
-          publicId: row.publicId,
-          label: orderSheetDisplayNo(row.picklistNo, row.revision),
-        }
-      : null;
-  return { previous: map(previousRows[0]), next: map(nextRows[0]) };
-}
-
 /**
  * Opsi form order manual: supplier aktif beserta cutoff dan part supplier-nya.
  *

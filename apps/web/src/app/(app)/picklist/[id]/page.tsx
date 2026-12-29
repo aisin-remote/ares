@@ -12,7 +12,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { canTransition, orderSheetDisplayNo } from '@ares/domain';
-import { getPicklistDetail, getPicklistNeighbors, getOrderSapDelivery } from '@/lib/queries';
+import { getPicklistDetail, getOrderSapDelivery } from '@/lib/queries';
 import { SapDeliveryStatus } from '@/components/sap/delivery-status';
 import { getOrderEmails, getOrderHistory } from '@/lib/order-history';
 import { OrderActivityCard } from '@/components/picklist/order-activity';
@@ -28,7 +28,6 @@ import { OverrideShipment } from '@/components/picklist/override-shipment';
 import { IssueRecovery } from '@/components/picklist/issue-recovery';
 import { CreateClaim, ReceiveClaim } from '@/components/picklist/claim-order';
 import { OrderStatusStepper } from '@/components/picklist/order-status-stepper';
-import { OrderNeighborNav } from '@/components/picklist/order-neighbor-nav';
 import { UnduhDokumen } from '@/components/portal/unduh-dokumen';
 import {
   LINE_STATUS_LABEL,
@@ -50,7 +49,6 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
   const plantId = userPlantScope(sesi);
   const picklist = await getPicklistDetail(sesi.vendorId ?? null, id, plantId);
   if (!picklist) notFound();
-  const neighbors = await getPicklistNeighbors(sesi.vendorId ?? null, picklist.id, plantId);
   const [activity, emails, sapDelivery] = await Promise.all([
     getOrderHistory(picklist.publicId, plantId, sesi.vendorId ?? null),
     sesi.vendorId === null ? getOrderEmails(picklist.publicId, plantId) : Promise.resolve([]),
@@ -98,8 +96,6 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
           )
         }
       />
-
-      <OrderNeighborNav {...neighbors} basePath="/picklist" />
 
       <Reveal className="mb-5">
         <OrderStatusStepper earlyPrint={earlyPrint} status={picklist.status} />
@@ -165,6 +161,8 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
       {picklist.recoveryReceiptId && sesi.vendorId === null ? (
         <Reveal>
           <IssueRecovery
+            orderNo={orderNo}
+            supplier={picklist.vendorName}
             receiptId={picklist.recoveryReceiptId}
             reference={picklist.publicId}
             reason={picklist.recoveryError ?? ''}

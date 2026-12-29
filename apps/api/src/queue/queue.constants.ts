@@ -21,6 +21,8 @@ export const JOBS = {
   // Outbox GR ke SAP.
   COLLECT_SAP_OUTBOX: 'collect-sap-outbox',
   FLUSH_SAP_OUTBOX: 'flush-sap-outbox',
+  // Sementara: menjalankan program VB yang memindahkan GR dari staging ke SAP.
+  SAP_RUN_VB: 'sap-run-vb',
   // PDF picklist & kanban dirender di worker.
   RENDER_KANBAN: 'render-kanban',
   RENDER_PDF: 'render-pdf',

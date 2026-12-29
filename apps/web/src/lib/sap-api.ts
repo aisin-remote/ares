@@ -1,4 +1,5 @@
 import 'server-only';
+import type { SapVbStatus } from '@ares/contracts';
 import { apiFetch } from './api';
 
 export interface SapSummary {
@@ -53,6 +54,11 @@ export async function getSapSummary(): Promise<SapSummary> {
     pengirimanAktif: raw.pengirimanAktif ?? false,
     gateway: raw.gateway ?? 'fake',
   };
+}
+
+/** Tombol sementara; API lama atau yang mati tidak boleh menjatuhkan halaman. */
+export async function getSapVb(): Promise<SapVbStatus> {
+  return apiFetch<SapVbStatus>('/sap/vb').catch(() => ({ enabled: false, pending: [], error: null }));
 }
 
 export async function listSapOutbox(options: {

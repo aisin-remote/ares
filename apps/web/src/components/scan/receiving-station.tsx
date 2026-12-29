@@ -27,6 +27,21 @@ import { cn } from '../ui/cn';
 
 type Line = ReceiptDetail['lines'][number];
 
+function scanQuantity(lines: Line[]) {
+  const totals = new Map<string, { scanned: number; target: number }>();
+  for (const line of lines) {
+    const unit = line.uom.trim().toUpperCase();
+    const label = unit === 'PC' || unit === 'PCS' ? 'pcs' : unit;
+    const qty = totals.get(label) ?? { scanned: 0, target: 0 };
+    qty.scanned += line.boxScanned * line.qtyPerBox;
+    qty.target += (line.boxShipped ?? line.boxOrdered) * line.qtyPerBox;
+    totals.set(label, qty);
+  }
+  return Array.from(totals, ([unit, qty]) =>
+    qty.scanned.toLocaleString('id-ID') + ' / ' + qty.target.toLocaleString('id-ID') + ' ' + unit
+  ).join(' · ');
+}
+
 /**
  * Layar stasiun receiving (PRD §10.4, F-35–F-38), disusun untuk scanner
  * handheld dulu.
@@ -189,7 +204,7 @@ export function ReceivingStation({
     if (res.result === 'REJECTED') setRejectedCodes((old) => (old.has(value) ? old : new Set(old).add(value)));
   }
 
-  const lineOf = (id: number | undefined) => lines.find((l) => l.id === id);
+  const scannedLine = result?.result === 'OK' ? lines.find(l => l.id === result.line?.id) : undefined;
   const scanLines = lines.filter((line) => line.usesKanban);
   const manualLines = lines.filter((line) => !line.usesKanban);
   const totalTarget = scanLines.reduce((n, l) => n + (l.boxShipped ?? l.boxOrdered), 0);
@@ -215,7 +230,7 @@ export function ReceivingStation({
           {scanLines.length > 0 && <section className="rounded-card border border-line bg-card p-5">
             <h2 className="font-bold">Part dengan kanban</h2>
             <p className="mt-1 text-sm text-ink-muted">Scan dilakukan oleh petugas gudang.</p>
-            {scanLines.map((line) => <p key={line.id} className="mt-3 text-sm">{line.partNo} · {line.boxScanned} / {line.boxShipped ?? line.boxOrdered} kanban</p>)}
+            {scanLines.map((line) => <p key={line.id} className="mt-3 text-sm">{line.partNo} · {line.boxScanned} / {line.boxShipped ?? line.boxOrdered} kanban<span className="block text-xs text-ink-muted">{scanQuantity([line])}</span></p>)}
           </section>}
           {manualLines.some((line) => line.manualQty === null) && <p className="text-sm text-warn">Penerimaan dapat ditutup setelah PPIC mengisi seluruh qty tanpa kanban.</p>}
         </main>
@@ -373,10 +388,15 @@ export function ReceivingStation({
                     </div>
                     <div className="text-[15px] text-ink-soft">
                       <span className="font-extrabold text-ink">
-                        {lineOf(result.line?.id)?.backNo}
+                        {scannedLine?.backNo}
                       </span>{' '}
-                      · {lineOf(result.line?.id)?.partNo}
+                      · {scannedLine?.partNo}
                     </div>
+                    {scannedLine && (
+                      <div className="tabular text-xs text-ink-muted">
+                        +{scannedLine.qtyPerBox.toLocaleString('id-ID')} {scannedLine.uom} · {scanQuantity([scannedLine])}
+                      </div>
+                    )}
                     {result.autoShipped ? (
                       <div className="text-[13px] text-warn">
                         Diterima tanpa konfirmasi kirim supplier
@@ -423,12 +443,13 @@ export function ReceivingStation({
             <span className="text-[12px] font-semibold uppercase tracking-wide text-ink-muted">
               Progres scan
             </span>
-            <span className="tabular text-[15px] text-ink-muted">
+            <span className="tabular text-right text-[15px] text-ink-muted">
               <span className={cn('text-[22px] font-extrabold', selesai ? 'text-ok' : 'text-ink')}>
                 {totalScanned}
               </span>{' '}
               / {totalTarget} kanban
               {rejected > 0 ? <span className="text-ng"> · {rejected} ditolak</span> : null}
+              <span className="block text-xs">{scanQuantity(scanLines)}</span>
             </span>
           </div>
         </section>
@@ -485,6 +506,7 @@ export function ReceivingStation({
                       {l.boxScanned}
                     </span>
                     <span className="text-[15px] text-ink-muted"> / {target}</span>
+                    <div className="mt-1 text-xs text-ink-muted">{scanQuantity([l])}</div>
                     {target !== l.boxOrdered ? (
                       <div className="mt-1 text-[12px] text-ink-muted">{target === 0 ? 'Tidak dikirim' : 'Order awal ' + l.boxOrdered + ' kanban'}</div>
                     ) : null}

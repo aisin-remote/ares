@@ -177,6 +177,11 @@ outbox PENDING (GR 101, key RCP-260921-0010) dalam 15 detik.)
 
 ## 4. Utang kecil yang sengaja ditunda
 
+- [ ] **Tombol VB di `/sap` hanya sementara.** Kartu "Kirim penerimaan ke SAP"
+      menjalankan `VB_AIIA_RECEIPT.exe` dari `SAP_VB_EXE`, jadi hanya hidup bila
+      API berjalan di Windows. Setelah SAP mengambil GR dari staging sendiri,
+      hapus `sap-vb.*`, `vb-runner.tsx`, job `SAP_RUN_VB`, dan `SAP_VB_EXE`.
+
 - [ ] **Ekuivalen box memakai qty/box terkecil** bila satu part dipasok beberapa
       supplier dengan kemasan berbeda (`listStock`, `getStockLedger`). Kalau PPIC
       butuh per supplier, tampilkan per vendor part — datanya sudah ada di kartu

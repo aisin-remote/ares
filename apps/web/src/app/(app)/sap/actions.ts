@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { notFound, unstable_rethrow } from 'next/navigation';
 import { apiFetch, ApiRequestError } from '@/lib/api';
-import type { MasterSyncJob } from '@ares/contracts';
+import type { MasterSyncJob, SapVbDoc, SapVbJob } from '@ares/contracts';
 import { requirePermission } from '@/lib/session';
 
 /** F-01/F-02: tarik master dari staging SAP lewat worker. */
@@ -53,6 +53,27 @@ export async function collectNowAction(): Promise<
     }>('/sap/collect', { method: 'POST' });
     revalidatePath('/sap');
     return res;
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: toMessage(err) };
+  }
+}
+
+/** Sementara: jalankan program VB untuk penerimaan yang tampil di layar. */
+export async function runVbAction(docs: SapVbDoc[]): Promise<{ jobId?: string } | { error: string }> {
+  await requireSapAdmin('outbox.retry');
+  try {
+    return await apiFetch<{ jobId?: string }>('/sap/vb', { method: 'POST', body: JSON.stringify({ docs }) });
+  } catch (err) {
+    unstable_rethrow(err);
+    return { error: toMessage(err) };
+  }
+}
+
+export async function vbJobAction(jobId: string): Promise<SapVbJob | { error: string }> {
+  await requireSapAdmin('outbox.read');
+  try {
+    return await apiFetch<SapVbJob>(`/sap/vb/jobs/${encodeURIComponent(jobId)}`);
   } catch (err) {
     unstable_rethrow(err);
     return { error: toMessage(err) };

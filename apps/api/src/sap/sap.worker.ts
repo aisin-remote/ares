@@ -7,6 +7,7 @@ import { SapOutboxService } from './sap-outbox.service';
 import { SapWriterService } from './sap-writer.service';
 import { SapPoService } from './sap-po.service';
 import { SapMasterService } from './sap-master.service';
+import { SapVbService } from './sap-vb.service';
 import { readStagingConfig } from './staging.config';
 
 /** Sesering apa perpindahan barang dikumpulkan dan dikirim. */
@@ -32,6 +33,7 @@ export class SapWorker implements OnModuleInit, OnModuleDestroy {
     private readonly writer: SapWriterService,
     private readonly po: SapPoService,
     private readonly master: SapMasterService,
+    private readonly vb: SapVbService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -39,6 +41,7 @@ export class SapWorker implements OnModuleInit, OnModuleDestroy {
       QUEUES.SAP,
       async (job: Job) => {
         if (job.name === JOBS.SAP_SYNC_MASTER) return this.master.sync(job.data?.preview === true, Number(job.data?.userId));
+        if (job.name === JOBS.SAP_RUN_VB) return this.vb.run(job.data.docs, Number(job.data.userId));
         if (job.name === JOBS.SAP_SYNC_PO) {
           // Jadwal harian tidak membawa bulan: service memutuskan apakah hari ini tanggal tarik.
           return job.data?.month ? this.po.sync(job.data.month, job.data.preview === true) : this.po.runScheduled();

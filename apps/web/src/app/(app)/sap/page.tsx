@@ -10,12 +10,13 @@ import {
   LoaderCircle,
   Database,
 } from 'lucide-react';
-import { getSapSummary, listSapOutbox } from '@/lib/sap-api';
+import { getSapSummary, getSapVb, listSapOutbox } from '@/lib/sap-api';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
 import { Reveal } from '@/components/motion/reveal';
 import { OutboxActions } from '@/components/sap/outbox-actions';
+import { VbRunner } from '@/components/sap/vb-runner';
 import { cn } from '@/components/ui/cn';
 import { requirePermission } from '@/lib/session';
 
@@ -76,9 +77,10 @@ export default async function SapPage({
     return query ? `/sap?${query}` : '/sap';
   };
 
-  const [ringkas, { data, meta }] = await Promise.all([
+  const [ringkas, { data, meta }, vb] = await Promise.all([
     getSapSummary(),
     listSapOutbox({ page, perPage: 25, status, docType, from, to }),
+    getSapVb(),
   ]);
 
   const idGagal = data.filter((d) => d.status === 'FAILED').map((d) => d.id);
@@ -108,6 +110,8 @@ export default async function SapPage({
           FAKE-&lt;id&gt; tanpa menulis ke SAP.
         </p>
       ) : null}
+
+      {vb.enabled ? <VbRunner pending={vb.pending} error={vb.error} /> : null}
 
       <Reveal>
         <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">

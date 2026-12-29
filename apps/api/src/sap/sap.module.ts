@@ -12,10 +12,12 @@ import { SapMasterGateway } from './sap-master.gateway';
 import { SapMasterService } from './sap-master.service';
 import { SapKanbanService } from './sap-kanban.service';
 import { StagingMasterService } from './staging-master.service';
+import { SapVbController } from './sap-vb.controller';
+import { SapVbService } from './sap-vb.service';
 
 @Module({
   imports: [QueueModule],
-  controllers: [SapController],
+  controllers: [SapVbController, SapController],
   providers: [
     StagingDbService,
     SapPoGateway,
@@ -26,6 +28,7 @@ import { StagingMasterService } from './staging-master.service';
     StagingMasterService,
     SapOutboxService,
     SapWriterService,
+    SapVbService,
     SapWorker,
     {
       provide: SAP_GATEWAY,

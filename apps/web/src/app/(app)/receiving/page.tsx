@@ -165,9 +165,7 @@ export default async function ReceivingPage({
                         </Link>
                       </Td>
                       <Td className="tabular whitespace-nowrap">
-                        <Link href={`/picklist/${r.picklistPublicId}`} className="hover:underline">
-                          {orderSheetDisplayNo(r.picklistNo, r.revision)}
-                        </Link>
+                        {orderSheetDisplayNo(r.picklistNo, r.revision)}
                       </Td>
                       <Td>{r.vendorName}</Td>
                       <Td className="tabular whitespace-nowrap">{waktu(r.openedAt)}</Td>

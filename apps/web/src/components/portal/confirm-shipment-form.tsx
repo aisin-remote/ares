@@ -6,7 +6,6 @@ import { AlertCircle, AlertTriangle, Loader2, Truck } from 'lucide-react';
 import { confirmShipmentAction } from '@/app/(portal)/portal/actions';
 import { Table, Th, Td, Tr } from '../ui/table';
 import { cn } from '../ui/cn';
-import { unduhSetelahSiap } from './download-ready';
 import { useFeedback } from '../ui/feedback-provider';
 
 const INPUT =
@@ -100,13 +99,9 @@ export function ConfirmShipmentForm({
       'Konfirmasi pengiriman tersimpan',
       `${res.short && res.revision
         ? `Kekurangan dibuat menjadi Order Sheet recovery revisi ${res.revision.revision}. `
-        : ''}Delivery Sheet diunduh otomatis begitu selesai dibuat.`,
+        : ''}Pilih Delivery Sheet PDF di bagian Unduh dokumen untuk mencetaknya.`,
     );
     startTransition(() => router.refresh());
-    // F-30: supplier tidak perlu ingat mengunduh lembar yang discan gudang (F-34).
-    void unduhSetelahSiap(`/api/picklist/${picklistId}/delivery`).then((ok) => {
-      if (!ok) feedback.info('Delivery Sheet belum siap', 'Unduh dari tombol Delivery Sheet PDF beberapa saat lagi.');
-    });
   }
 
   return (

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { CalendarClock, ClipboardList, Download, FileText, Layers, Truck } from 'lucide-react';
 import { orderSheetDisplayNo } from '@ares/domain';
-import { getPicklistDetail, getPicklistNeighbors } from '@/lib/queries';
+import { getPicklistDetail } from '@/lib/queries';
 import { getOrderHistory } from '@/lib/order-history';
 import { OrderActivityCard } from '@/components/picklist/order-activity';
 import { getSessionUser } from '@/lib/session';
@@ -15,7 +15,6 @@ import { Reveal } from '@/components/motion/reveal';
 import { UnduhDokumen } from '@/components/portal/unduh-dokumen';
 import { ConfirmShipmentForm } from '@/components/portal/confirm-shipment-form';
 import { OrderStatusStepper } from '@/components/picklist/order-status-stepper';
-import { OrderNeighborNav } from '@/components/picklist/order-neighbor-nav';
 import { LINE_STATUS_LABEL } from '@/components/picklist/status';
 import {
   STATUS_LABEL,
@@ -43,7 +42,6 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
   const { id } = await params;
   const picklist = await getPicklistDetail(sesi.vendorId, id, sesi.plantId);
   if (!picklist) notFound();
-  const neighbors = await getPicklistNeighbors(sesi.vendorId, picklist.id, sesi.plantId);
   const activity = await getOrderHistory(picklist.publicId, sesi.plantId, sesi.vendorId);
 
   const orderNo = orderSheetDisplayNo(picklist.picklistNo, picklist.revision);
@@ -54,25 +52,6 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
   const penanda = penandaKedatangan(picklist.deliveryDate, picklist.arrivalTime, picklist.status);
   const bisaKonfirmasi = picklist.status === 'DOWNLOADED' || (!earlyPrint && picklist.status === 'ISSUED');
   const sudahKirim = picklist.shippedAt !== null;
-  const aksiUtama =
-    picklist.status === 'CANCELLED' ? (
-      <span className="inline-flex h-11 items-center rounded-full border border-line px-5 text-[14px] font-semibold text-ink-muted">
-        Order dibatalkan pabrik
-      </span>
-    ) : earlyPrint && picklist.status === 'ISSUED' ? (
-      <UnduhDokumen
-        kanban={showKanban}
-        picklistId={picklist.publicId}
-        siap={picklist.pdfReadyAt !== null}
-      />
-    ) : bisaKonfirmasi || picklist.status === 'SHIPPED' ? null : (
-      <a
-        href="#pengiriman"
-        className="inline-flex h-11 items-center rounded-full border border-line bg-card px-5 text-[14px] font-semibold transition-colors hover:border-ink"
-      >
-        Lihat status order
-      </a>
-    );
 
   return (
     <>
@@ -80,10 +59,7 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
         crumbs={[{ label: 'Order aktif', href: '/portal' }, { label: orderNo }]}
         title={orderNo}
         description={`Kirim ${tanggal(picklist.deliveryDate)} jam ${jam(picklist.arrivalTime)} · cycle ${picklist.cycle}${penanda ? ` · ${penanda.label}` : ''}`}
-        actions={aksiUtama}
       />
-
-      <OrderNeighborNav {...neighbors} basePath="/portal" />
 
       <Reveal className="mb-5">
         <OrderStatusStepper earlyPrint={earlyPrint} status={picklist.status} />

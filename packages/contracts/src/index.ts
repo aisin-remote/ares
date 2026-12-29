@@ -9,4 +9,5 @@ export * from './consumption';
 export * from './notification';
 export * from './sap-po';
 export * from './sap-kanban';
+export * from './sap-vb';
 export * from './staging-master';

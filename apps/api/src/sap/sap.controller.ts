@@ -21,7 +21,7 @@ function actorOf(req: Request): { userId: number; plantId: number } {
   return { userId: req.principal.sub, plantId: req.principal.plantId };
 }
 
-function outboxActorOf(req: Request): { userId: number; plantId?: number } {
+export function outboxActorOf(req: Request): { userId: number; plantId?: number } {
   if (req.principal?.kind !== 'user' || req.principal.role !== 'admin')
     throw new ForbiddenException('Status Pengiriman SAP hanya untuk Admin');
   return { userId: req.principal.sub };
