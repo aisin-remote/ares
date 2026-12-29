@@ -1,9 +1,9 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { PicklistMonthPicker } from '@/components/picklist/month-picker';
 import { ClipboardList, Plus, Send, Download, Truck, CheckCircle2 } from 'lucide-react';
 import { PICKLIST_STATUSES, type PicklistStatus } from '@ares/contracts';
 import { orderSheetDisplayNo } from '@ares/domain';
-import { getPicklistCounts, listPicklists } from '@/lib/queries';
+import { getPicklistCounts, listPicklists, picklistMonth } from '@/lib/queries';
 import { requirePermission, userPlantScope } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
@@ -23,12 +23,13 @@ const PER_PAGE = 25;
 export default async function PicklistPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; status?: string; type?: string }>;
+  searchParams: Promise<{ page?: string; status?: string; type?: string; month?: string }>;
 }) {
   const sp = await searchParams;
   const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
   // Filter datang dari URL, jadi tidak boleh dipercaya begitu saja.
-  const status = sp.status ?? 'ALL';
+  const period = picklistMonth(sp.month);
+  const status = sp.status ?? '';
   const filter = (PICKLIST_STATUSES as readonly string[]).includes(status)
     ? (status as PicklistStatus)
     : undefined;
@@ -45,19 +46,21 @@ export default async function PicklistPage({
   const scope = sesi.vendorId ?? null;
 
   const [hitungan, { data, meta }] = await Promise.all([
-    getPicklistCounts(scope, plantId),
+    getPicklistCounts(scope, plantId, period),
     listPicklists(scope, {
       page,
       perPage: PER_PAGE,
-      plantId: plantId,
+      plantId,
+      period,
       status: filter,
       type: hanyaClaim ? 'CLAIM' : undefined,
     }),
   ]);
   const now = new Date();
 
+  const base = '/picklist?month=' + period.month;
   const tautanHalaman = (p: number) => {
-    const q = new URLSearchParams({ page: String(p) });
+    const q = new URLSearchParams({ month: period.month, page: String(p) });
     if (filter) q.set('status', filter);
     if (hanyaClaim) q.set('type', 'CLAIM');
     return `/picklist?${q}`;
@@ -70,13 +73,16 @@ export default async function PicklistPage({
         title="Order Sheet"
         description={`${meta.total} order ke supplier, dengan rincian jumlah kanban`}
         actions={
-          <Link
-            href="/picklist/baru"
-            className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft"
-          >
-            <Plus className="size-[18px]" strokeWidth={2.2} aria-hidden />
-            Order manual
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <PicklistMonthPicker month={period.month} status={filter} claim={hanyaClaim} />
+            <Link
+              href="/picklist/baru"
+              className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft"
+            >
+              <Plus className="size-[18px]" strokeWidth={2.2} aria-hidden />
+              Order manual
+            </Link>
+          </div>
         }
       />
 
@@ -118,10 +124,12 @@ export default async function PicklistPage({
             subtitle={`${meta.total} dokumen`}
           />
           <div className="flex flex-wrap gap-1.5 px-6 pb-5">
-            {['ALL', ...PICKLIST_STATUSES].map((s) => (
+            {PICKLIST_STATUSES.map((s) => (
               <Link
                 key={s}
-                href={s === 'ALL' ? '/picklist' : `/picklist?status=${s}`}
+                href={!hanyaClaim && filter === s ? base : base + "&status=" + s}
+                aria-current={!hanyaClaim && filter === s ? "true" : undefined}
+                prefetch={false}
                 className={cn(
                   'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
                   !hanyaClaim && status === s
@@ -129,11 +137,13 @@ export default async function PicklistPage({
                     : 'border-line text-ink-muted hover:border-ink hover:text-ink',
                 )}
               >
-                {s === 'ALL' ? 'Semua' : (STATUS_LABEL[s] ?? s)}
+                {STATUS_LABEL[s] ?? s}
               </Link>
             ))}
             <Link
-              href="/picklist?type=CLAIM"
+              href={hanyaClaim ? base : base + '&type=CLAIM'}
+              aria-current={hanyaClaim ? 'true' : undefined}
+              prefetch={false}
               className={cn(
                 'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
                 hanyaClaim

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { orderSheetDisplayNo, receiptCancelMode } from '@ares/domain';
+import { orderSheetDisplayNo, receiptCancelMode, receiptMaterialDocument } from '@ares/domain';
 import { Boxes, CheckCircle2, ScanLine, Truck } from 'lucide-react';
 import { RECEIPT_STATUSES, type ReceiptStatus } from '@ares/contracts';
 import { getReceiptCounts, listReceipts } from '@/lib/queries';
@@ -37,6 +37,39 @@ const SESI_TONE: Record<ReceiptStatus, string> = {
   CLOSED: 'border-ok/40 bg-ok/10 text-ok',
   CANCELLED: 'border-line text-ink-muted',
 };
+
+type ReceiptRow = Awaited<ReturnType<typeof listReceipts>>['data'][number];
+
+const SAP_BADGES = {
+  PENDING: ['Dalam antrean', 'border-live/40 bg-live/10 text-live'],
+  PROCESSING: ['Sedang diproses', 'border-live/40 bg-live/10 text-live'],
+  STAGED: ['Menunggu GR SAP', 'border-warn/40 bg-warn/10 text-warn'],
+  POSTED: ['GR berhasil', 'border-ok/40 bg-ok/10 text-ok'],
+  FAILED: ['GR gagal', 'border-ng/40 bg-ng/10 text-ng'],
+  HELD: ['Perlu diperiksa', 'border-warn/40 bg-warn/10 text-warn'],
+  SKIPPED: ['Tidak perlu GR', 'border-line text-ink-muted'],
+  MISSING: ['Nomor GR belum valid', 'border-warn/40 bg-warn/10 text-warn'],
+  UNSENT: ['Belum dikirim', 'border-line text-ink-muted'],
+} as const;
+
+function SapStatus({ receipt: r }: { receipt: ReceiptRow }) {
+  if (r.status !== 'CLOSED') return <span className="text-ink-muted">—</span>;
+  const doc = receiptMaterialDocument(r.status, { status: r.grStatus, sapDocNumber: r.sapDocNumber });
+  const status = r.grStatus ?? (r.picklistType === 'CLAIM' ? 'SKIPPED' : 'UNSENT');
+  const [label, tone] = SAP_BADGES[status === 'POSTED' && !doc ? 'MISSING' : status];
+  return (
+    <div className="flex flex-col items-start gap-1 whitespace-nowrap">
+      <span className={cn('inline-flex rounded-full border px-2.5 py-1 text-[12px] font-semibold', tone)}>
+        {label}
+      </span>
+      {doc && (
+        <span className="tabular text-xs text-ink-soft" title="SAP Material Document">
+          <span className="sr-only">SAP Material Document </span>{doc}
+        </span>
+      )}
+    </div>
+  );
+}
 
 /** Penerimaan: daftar sesi scan (F-34) dan pintu masuk ke layar stasiun. */
 export default async function ReceivingPage({
@@ -141,7 +174,7 @@ export default async function ReceivingPage({
                   <Th align="right">Kanban discan / dikirim</Th>
                   <Th>Sesi</Th>
                   <Th>Status order</Th>
-                  <Th>Aksi</Th>
+                  <Th>Status SAP</Th>
                 </tr>
               </thead>
               <tbody>
@@ -163,6 +196,15 @@ export default async function ReceivingPage({
                         >
                           {r.receiptNo}
                         </Link>
+                        {r.status !== 'CANCELLED' && (user.role === 'admin' || user.role === 'ppic') &&
+                          receiptCancelMode(r.grStatus, REVERSAL_SUPPORTED) !== 'LOCKED' && (
+                            <div className="mt-1.5">
+                              <CancelReceipt
+                                id={r.publicId}
+                                reversal={receiptCancelMode(r.grStatus, REVERSAL_SUPPORTED) === 'REVERSAL'}
+                              />
+                            </div>
+                          )}
                       </Td>
                       <Td className="tabular whitespace-nowrap">
                         {orderSheetDisplayNo(r.picklistNo, r.revision)}
@@ -193,19 +235,7 @@ export default async function ReceivingPage({
                         </span>
                       </Td>
                       <Td>
-                        {r.status === 'CANCELLED' ||
-                        (user?.role !== 'admin' && user?.role !== 'ppic') ? (
-                          '—'
-                        ) : receiptCancelMode(r.grStatus, REVERSAL_SUPPORTED) === 'LOCKED' ? (
-                          <span className="whitespace-nowrap text-[12px] text-ink-muted">
-                            Sudah dikirim ke SAP
-                          </span>
-                        ) : (
-                          <CancelReceipt
-                            id={r.publicId}
-                            reversal={receiptCancelMode(r.grStatus, REVERSAL_SUPPORTED) === 'REVERSAL'}
-                          />
-                        )}
+                        <SapStatus receipt={r} />
                       </Td>
                     </Tr>
                   ))

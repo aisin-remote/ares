@@ -955,14 +955,34 @@ export async function getNavNotifications(opts: {
   return items.filter((item) => item.count > 0);
 }
 
+/** Rentang tanggal kirim untuk daftar internal. Portal tetap mengikuti cakupan statusnya. */
+export function picklistMonth(value?: string) {
+  const month = typeof value === 'string' && /^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(value) && value !== '9999-12'
+    ? value : hariIniJakarta().slice(0, 7);
+  const start = month + '-01';
+  const next = new Date(start + 'T00:00:00Z');
+  next.setUTCMonth(next.getUTCMonth() + 1);
+  return { month, start, end: next.toISOString().slice(0, 10) };
+}
+
+type PicklistMonth = ReturnType<typeof picklistMonth>;
+
+function deliveryPeriod(period?: PicklistMonth) {
+  return period && and(
+    gte(picklistHeaders.deliveryDate, period.start),
+    lt(picklistHeaders.deliveryDate, period.end),
+  );
+}
+
 /** Hitungan per status untuk kartu angka di halaman daftar dan portal. */
-export async function getPicklistCounts(scope: VendorScope, plantId: number | undefined) {
+export async function getPicklistCounts(scope: VendorScope, plantId: number | undefined, period?: PicklistMonth) {
   const db = getDb();
+  const where = and(scopeVendor(scope), plantId == null ? undefined : eq(picklistHeaders.plantId, plantId), deliveryPeriod(period));
   const [rows, terlambatRows] = await Promise.all([
     db
       .select({ status: picklistHeaders.status, value: count() })
       .from(picklistHeaders)
-      .where(and(scopeVendor(scope), (plantId == null ? undefined : eq(picklistHeaders.plantId, plantId))))
+      .where(where)
       .groupBy(picklistHeaders.status),
     // Terlambat konfirmasi: tanggal kirim sudah lewat tetapi supplier belum
     // menekan "konfirmasi kirim". Batas tanggalnya dihitung di sini, bukan
@@ -973,8 +993,7 @@ export async function getPicklistCounts(scope: VendorScope, plantId: number | un
       .from(picklistHeaders)
       .where(
         and(
-          scopeVendor(scope),
-          (plantId == null ? undefined : eq(picklistHeaders.plantId, plantId)),
+          where,
           isNull(picklistHeaders.shippedAt),
           lt(picklistHeaders.deliveryDate, hariIniJakarta()),
           inArray(picklistHeaders.status, ['ISSUED', 'DOWNLOADED']),
@@ -1015,6 +1034,7 @@ export async function listPicklists(
     perPage: number;
     plantId: number | undefined;
     status?: PicklistStatus;
+    period?: PicklistMonth;
     /** Beberapa status sekaligus, mis. daftar order aktif di portal. */
     statuses?: PicklistStatus[];
     /** Filter per jenis order, mis. hanya order claim. */
@@ -1025,6 +1045,7 @@ export async function listPicklists(
   const where = and(
     scopeVendor(scope),
     (opts.plantId == null ? undefined : eq(picklistHeaders.plantId, opts.plantId)),
+    deliveryPeriod(opts.period),
     opts.status ? eq(picklistHeaders.status, opts.status) : undefined,
     opts.type ? eq(picklistHeaders.type, opts.type) : undefined,
     opts.statuses && opts.statuses.length > 0
@@ -1390,9 +1411,9 @@ export async function listReceipts(opts: {
         revision: picklistHeaders.revision,
         picklistStatus: picklistHeaders.status,
         vendorName: vendors.name,
-        grStatus: sql<
-          string | null
-        >`(select so.STATUS from TT_SAP_OUTBOX so where so.SOURCE_TABLE = 'TT_RECEIPT_H' and so.SOURCE_ID = TT_RECEIPT_H.ID and so.DOC_TYPE = 'GR' limit 1)`,
+        picklistType: picklistHeaders.type,
+        grStatus: sapOutbox.status,
+        sapDocNumber: sapOutbox.sapDocNumber,
         boxTarget: sql<number>`(select coalesce(sum(case when l.USES_KANBAN then coalesce(l.BOX_SHIPPED, l.BOX_ORDERED) else 0 end),0) from TT_PICKLIST_L l where l.PICKLIST_ID = TT_PICKLIST_H.ID)`,
         boxScanned: sql<number>`(select count(*) from TM_KANBAN k where k.RECEIPT_ID = TT_RECEIPT_H.ID and k.STATUS = 'RECEIVED')`,
         unconfirmed: sql<number>`${RECEIPT_UNCONFIRMED}`,
@@ -1401,6 +1422,12 @@ export async function listReceipts(opts: {
       .innerJoin(receiptHeaders, eq(page.id, receiptHeaders.id))
       .innerJoin(picklistHeaders, eq(receiptHeaders.picklistId, picklistHeaders.id))
       .innerJoin(vendors, eq(picklistHeaders.vendorId, vendors.id))
+      .leftJoin(sapOutbox, and(
+        eq(sapOutbox.sourceTable, 'TT_RECEIPT_H'),
+        eq(sapOutbox.sourceId, receiptHeaders.id),
+        eq(sapOutbox.plantId, receiptHeaders.plantId),
+        eq(sapOutbox.docType, 'GR'),
+      ))
       .orderBy(...order),
     db.select({ value: count() }).from(receiptHeaders).where(where),
   ]);
