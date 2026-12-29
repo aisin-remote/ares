@@ -89,7 +89,7 @@ describe('tarik master SAP ke ARES (F-01, F-02)', () => {
     expect(await db.select().from(vendors).where(eq(vendors.sapVendorNo, V))).toHaveLength(0);
   });
 
-  it('sinkron membuat master; kemasan dari kanban supplier; tanpa qty per box dilewati dengan alasan', async () => {
+  it('sinkron membuat master; qty dari part dan rak dari kanban supplier; tanpa qty per box dilewati dengan alasan', async () => {
     read.mockResolvedValue(snapshot());
     const result = await service.sync(false, userId);
     expect(result.vendorParts).toEqual({ created: 1, existing: 0, skipped: 1 });
@@ -99,7 +99,7 @@ describe('tarik master SAP ke ARES (F-01, F-02)', () => {
     const [part] = await db.select().from(parts).where(eq(parts.sapMaterialNo, M1));
     expect(part).toMatchObject({ partNo: `${M1}-D`, name: 'PART SATU' });
     const [vp] = await db.select().from(vendorParts).where(eq(vendorParts.vendorId, vendor!.id));
-    expect(vp).toMatchObject({ qtyPerBox: 25, backNo: 'K1', rack: 'R9', partId: part!.id });
+    expect(vp).toMatchObject({ qtyPerBox: 10, backNo: 'K1', rack: 'R9', partId: part!.id });
   });
 
   it('sinkron ulang: identitas dan kemasan mengikuti staging, ID lama dipertahankan', async () => {
@@ -111,7 +111,7 @@ describe('tarik master SAP ke ARES (F-01, F-02)', () => {
     const [after] = await db.select().from(vendors).where(eq(vendors.id, vendor!.id));
     expect(after!.name).toBe('NAMA BARU');
     const [vp] = await db.select().from(vendorParts).where(eq(vendorParts.vendorId, vendor!.id));
-    expect(vp).toMatchObject({ qtyPerBox: 25, backNo: 'K1', source: 'SAP' });
+    expect(vp).toMatchObject({ qtyPerBox: 10, backNo: 'K1', source: 'SAP' });
   });
 
   it('pull false memblokir sinkron tapi pratinjau tetap boleh; permission khusus', async () => {

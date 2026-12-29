@@ -47,9 +47,8 @@ export function normalizeSapPart(row: SapPartRow) {
 }
 
 /**
- * Kemasan untuk vendor part BARU: kartu kanban SAP milik supplier itu lebih
- * dulu, lalu nilai di master part. Null bila qty per box atau back number
- * tidak ada — PPIC melengkapinya manual, ARES tidak menebak.
+ * Qty mengikuti master part, lalu kanban supplier bila qty part belum valid.
+ * Back number, kemasan dan rak tetap mengutamakan kartu supplier.
  */
 export function pickSapPackaging(
   supplierId: string,
@@ -57,7 +56,7 @@ export function pickSapPackaging(
   kanbans: readonly SapKanbanRow[],
 ): { qtyPerBox: number; backNo: string; boxType: string | null; rack: string | null } | null {
   const kanban = kanbans.find((k) => !isDeleted(k.deleted) && text(k.wcVendor) === supplierId && (k.qtyPerBox ?? 0) > 0);
-  const qtyPerBox = kanban?.qtyPerBox ?? part.qtyPerBox ?? 0;
+  const qtyPerBox = part.qtyPerBox && part.qtyPerBox > 0 ? part.qtyPerBox : kanban?.qtyPerBox ?? 0;
   const backNo = (kanban && text(kanban.backNo)) || text(part.backNo);
   if (!Number.isInteger(qtyPerBox) || qtyPerBox <= 0 || !backNo) return null;
   return {

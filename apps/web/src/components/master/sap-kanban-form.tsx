@@ -116,18 +116,18 @@ export function SapKanbanForm({ row, backHref }: { row: SapKanbanMasterRow; back
           <input id={backNoId} type="text" required maxLength={6} autoFocus value={backNo} disabled={busy}
             onChange={(event) => { setBackNo(event.target.value); setPreviewUrl(null); }} aria-describedby={`${backNoId}-hint`}
             className="mt-2 h-12 w-full rounded-input border border-line bg-field px-4 font-semibold focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50" />
-          <p id={`${backNoId}-hint`} className="mt-2 text-sm text-ink-muted">Isi maksimal 6 karakter. Back number dan qty dapat diubah kembali setelah disimpan.</p>
+          <p id={`${backNoId}-hint`} className="mt-2 text-sm text-ink-muted">Isi maksimal 6 karakter. Back number dapat diubah kembali setelah disimpan.</p>
         </div>
         <div>
           <label htmlFor={qtyId} className="block text-sm font-semibold">Jumlah per kanban <span className="text-ng">*</span></label>
           <div className="relative mt-2">
             <input id={qtyId} type="number" inputMode="numeric" required step={1} min={1} max={2_147_483_647}
-              value={value} disabled={busy} onChange={(event) => { setValue(event.target.value); setPreviewUrl(null); }}
+              value={value} readOnly={!!row.partQty} disabled={busy} onChange={(event) => { setValue(event.target.value); setPreviewUrl(null); }}
               aria-describedby={error ? errorId : undefined}
               className="h-12 w-full rounded-input border border-line bg-field pl-4 pr-16 text-lg font-semibold focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50" />
             <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm text-ink-muted">{row.uom ?? ''}</span>
           </div>
-          <p className="mt-2 text-sm text-ink-muted">Isi jumlah satuan part dalam satu kanban, dengan angka bulat minimal 1.</p>
+          <p className="mt-2 text-sm text-ink-muted">{row.partQty ? 'Jumlah mengikuti master Part SAP. Perubahan qty dilakukan di SAP.' : 'Isi jumlah satuan part dalam satu kanban, dengan angka bulat minimal 1.'}</p>
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
           <div><label htmlFor={rackId} className="block text-sm font-semibold">Rak</label>

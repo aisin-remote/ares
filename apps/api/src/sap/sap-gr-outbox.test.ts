@@ -1,3 +1,4 @@
+import { packagingFixture } from '../sap/packaging.fixture';
 import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { and, closeDb, eq, getDb, inArray, parts, picklistHeaders, picklistLines, plants, poHeaders, poLines,
@@ -23,7 +24,7 @@ const queue = { add: async (queue: string, job: string, data: unknown) => {
   jobs.push({ queue, job, data });
 } };
 const receiving = new ReceivingService(db, {} as never, queue as never,
-  new PicklistService(db, {} as never, queue as never, {} as never));
+  new PicklistService(db, {} as never, queue as never, {} as never, packagingFixture));
 
 beforeAll(async () => {
   plantId = (await db.insert(plants).values({ code: `G${stamp}`, name: 'Uji receiving ke staging' }).$returningId())[0]!.id;

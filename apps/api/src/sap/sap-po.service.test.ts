@@ -1,3 +1,4 @@
+import { packagingFixture } from '../sap/packaging.fixture';
 import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -81,7 +82,7 @@ describe('tarik PO SAP ke cache ARES', () => {
     expect(lines[0]).toMatchObject({ item: '00010', orderedQty: 10, openQty: 10, balanceVerified: true, sapPlantNo: '700' });
   });
   it('sisa PO = qty PO − pesanan ARES; pesanan melebihi sisa ditolak (F-19)', async () => {
-    const picklist = new PicklistService(db, new SequenceService(), queue, new NotifyService(db, queue));
+    const picklist = new PicklistService(db, new SequenceService(), queue, new NotifyService(db, queue), packagingFixture);
     await picklist.issueManual({ vendorId, deliveryDate: '2026-11-22', lines: [{ vendorPartId: vpId, boxes: 4 }] }, actor);
     await expect(picklist.issueManual({ vendorId, deliveryDate: '2026-11-23', lines: [{ vendorPartId: vpId, boxes: 7 }] }, actor))
       .rejects.toThrow(/sudah dipesan 4 \+ baru 7 > qty PO 10 \(sisa 6\)/);
@@ -137,7 +138,7 @@ describe('tarik PO SAP ke cache ARES', () => {
     expect((await db.select().from(poLines).where(eq(poLines.poId, header!.id)))[0]).toMatchObject({ openQty: 30, isActive: true });
     expect(await db.select().from(poHeaders).where(eq(poHeaders.sapPoNo, 'IGNORE-OTHER'))).toHaveLength(0);
     expect(readPeriod).toHaveBeenLastCalledWith('2026-11');
-    const picklist = new PicklistService(db, new SequenceService(), queue, new NotifyService(db, queue), live);
+    const picklist = new PicklistService(db, new SequenceService(), queue, new NotifyService(db, queue), packagingFixture, live);
     await expect(picklist.issueManual({ vendorId, deliveryDate: '2026-11-26', lines: [{ vendorPartId: vpId, boxes: 1 }] }, actor))
       .resolves.toMatchObject({ picklistNo: expect.any(String) });
     const before = await db.select().from(picklistHeaders).where(eq(picklistHeaders.vendorId, vendorId));
@@ -176,7 +177,7 @@ describe('tarik PO SAP ke cache ARES', () => {
     const second = { ...source, poNo: `SPB${stamp}`, quantity: '100.000' };
     const master = { supplierReferences: vi.fn().mockResolvedValue([{ code: source.vendorNo, name: 'Supplier pilihan PO' }]) } as unknown as StagingMasterService;
     const live = new SapPoService(db, { readPeriod } as unknown as SapPoGateway, queue, master);
-    const picklist = new PicklistService(db, new SequenceService(), queue, new NotifyService(db, queue));
+    const picklist = new PicklistService(db, new SequenceService(), queue, new NotifyService(db, queue), packagingFixture);
     readPeriod.mockResolvedValue([{ ...source, quantity: '100.000' }, second]);
     expect((await live.liveOverview('2026-11')).suppliers[0]!.poNos).toEqual([source.poNo, second.poNo]);
     expect(await service.sync('2026-11')).toMatchObject({ imported: 2, failed: 0 });

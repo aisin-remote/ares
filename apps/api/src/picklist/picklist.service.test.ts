@@ -1,3 +1,4 @@
+import { packagingFixture } from '../sap/packaging.fixture';
 import 'reflect-metadata';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import {
@@ -55,7 +56,7 @@ const queue = {
     return 'test';
   },
 } as unknown as QueueService;
-const svc = new PicklistService(db, new SequenceService(), queue, new NotifyService(db, queue));
+const svc = new PicklistService(db, new SequenceService(), queue, new NotifyService(db, queue), packagingFixture);
 /** Supplier mengunduh dulu, baru konfirmasi kirim (F-29). */
 const konfirmasi: typeof svc.confirmShipment = async (id, input, who) => {
   await svc.markDownloaded(id, who.vendorId, who.plantId);

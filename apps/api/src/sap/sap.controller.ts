@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Body, Controller, Get, Post, Put, Patch, Param, Query, Req, Header, StreamableFile } from '@nestjs/common';
 import { isStagingMasterEntity, poScheduleSchema, saveSapKanbanSchema, type PoScheduleInput, type SaveSapKanbanInput } from '@ares/contracts';
+import { userActor, plantScope } from '../auth/plant-scope';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { SapOutboxService } from './sap-outbox.service';
@@ -79,6 +80,13 @@ export class SapController {
   @Get('reports/suppliers')
   @RequirePermission('report.arrival.read')
   reportSuppliers() { return this.stagingMaster.supplierReferences(); }
+
+  @Get('master/order-packaging')
+  @RequirePermission('queue.write')
+  orderPackaging(@Req() req: Request, @Query('vendorId') vendorId?: string) {
+    if (vendorId !== undefined && !/^[1-9]\d*$/.test(vendorId)) throw new BadRequestException('Supplier tidak valid');
+    return this.stagingMaster.queuePackaging(plantScope(userActor(req)), vendorId ? Number(vendorId) : undefined);
+  }
 
   @Get('master/standards')
   @RequirePermission('master.read')

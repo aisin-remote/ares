@@ -1,3 +1,4 @@
+import { StagingMasterService } from '../sap/staging-master.service';
 import { recordSapOrder, validateSapOrder } from '../sap/sap-order-outbox';
 import {
   BadRequestException,
@@ -123,6 +124,7 @@ export class PicklistService {
     private readonly sequence: SequenceService,
     private readonly queue: QueueService,
     private readonly notify: NotifyService,
+    private readonly master: StagingMasterService,
     @Optional() private readonly sapPo?: SapPoService,
   ) {}
 
@@ -207,11 +209,10 @@ export class PicklistService {
       const cutoff = await this.resolveCutoff(tx, input.vendorId, input.cutoffId);
 
       const vpIds = input.lines.map((l) => l.vendorPartId);
-      const vps = await tx
+      const localParts = await tx
         .select({
           id: vendorParts.id,
           partId: vendorParts.partId,
-          qtyPerBox: vendorParts.qtyPerBox,
           usesKanban: vendorParts.usesKanban,
           poItemDefaultId: vendorParts.poItemDefaultId,
           partNo: parts.partNo,
@@ -225,6 +226,8 @@ export class PicklistService {
             eq(vendorParts.isActive, true),
           ),
         );
+      const packaging = await this.master.orderPackaging(tx, localParts.map(p => p.id));
+      const vps = localParts.map(p => ({ ...p, qtyPerBox: packaging[p.id]?.qtyPerBox ?? 0 }));
       const vpById = new Map(vps.map((v) => [v.id, v]));
       const unknown = vpIds.filter((id) => !vpById.has(id));
       if (unknown.length > 0) {
@@ -393,7 +396,7 @@ export class PicklistService {
       }
     }
     const hasil = await this.db.transaction(async (tx): Promise<AutoIssueResult> => {
-      const rows = await tx
+      const queued = await tx
         .select({
           queueId: orderQueues.id,
           queuePcs: orderQueues.pcs,
@@ -401,7 +404,6 @@ export class PicklistService {
           blockedReason: orderQueues.blockedReason,
           vendorPartId: vendorParts.id,
           vendorPartActive: vendorParts.isActive,
-          qtyPerBox: vendorParts.qtyPerBox,
           usesKanban: vendorParts.usesKanban,
           poItemDefaultId: vendorParts.poItemDefaultId,
           partId: parts.id,
@@ -435,6 +437,8 @@ export class PicklistService {
         )
         .orderBy(asc(orderQueues.id))
         .for('update');
+      const packaging = await this.master.orderPackaging(tx, queued.map(row => row.vendorPartId));
+      const rows = queued.map(row => ({ ...row, qtyPerBox: packaging[row.vendorPartId]?.qtyPerBox ?? 0 }));
       if (rows.length === 0) {
         return { status: 'SKIPPED', reason: 'Antrean sudah diproses', queueCount: 0 };
       }
@@ -1030,7 +1034,7 @@ export class PicklistService {
               picklistLineId: kanbans.picklistLineId,
             })
             .from(kanbans)
-            .where(inArray(kanbans.picklistLineId, lineIds))
+            .where(and(inArray(kanbans.picklistLineId, lineIds), ne(kanbans.status, 'CANCELLED')))
             .for('update')
         : [];
 
@@ -1224,7 +1228,7 @@ export class PicklistService {
         picklistLineId: kanbans.picklistLineId,
         serial: kanbans.serial,
         status: kanbans.status,
-      }).from(kanbans).where(inArray(kanbans.picklistLineId, lineIds))
+      }).from(kanbans).where(and(inArray(kanbans.picklistLineId, lineIds), ne(kanbans.status, 'CANCELLED')))
         .orderBy(asc(kanbans.serial)).for('update') : [];
       const policy: ShortShipPolicy = 'REVISION';
       const now = new Date();

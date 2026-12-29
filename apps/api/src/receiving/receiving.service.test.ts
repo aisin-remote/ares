@@ -1,3 +1,4 @@
+import { packagingFixture } from '../sap/packaging.fixture';
 import 'reflect-metadata';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
@@ -47,7 +48,7 @@ import { NotifyService } from '../notify/notify.service';
 const db = getDb();
 const queue = { add: async () => 'test' } as unknown as QueueService;
 const sequence = new SequenceService();
-const picklists = new PicklistService(db, sequence, queue, new NotifyService(db, queue));
+const picklists = new PicklistService(db, sequence, queue, new NotifyService(db, queue), packagingFixture);
 const receiving = new ReceivingService(db, sequence, queue, picklists);
 const outbox = new SapOutboxService(db);
 const writer = new SapWriterService(db, new FakeSapGateway());

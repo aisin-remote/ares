@@ -1,3 +1,4 @@
+import { packagingFixture } from '../sap/packaging.fixture';
 import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ConflictException, NotFoundException } from '@nestjs/common';
@@ -32,7 +33,7 @@ import type { StagingOutboundService } from './staging-outbound.service';
 
 const db = getDb();
 const service = new ConsumptionService(db);
-const controls = new QueueControlService(db);
+const controls = new QueueControlService(db, packagingFixture);
 const stamp = Date.now().toString().slice(-10);
 const sourceId = `IT-${stamp}`;
 let actor: { userId: number; plantId: number };

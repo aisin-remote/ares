@@ -1,3 +1,4 @@
+import { StagingMasterService } from '../sap/staging-master.service';
 import { plantScope, type PlantActor } from '../auth/plant-scope';
 import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import {
@@ -29,7 +30,7 @@ export type QueueActor = PlantActor;
 
 @Injectable()
 export class QueueControlService {
-  constructor(@InjectDb() private readonly db: Database) {}
+  constructor(@InjectDb() private readonly db: Database, private readonly master: StagingMasterService) {}
 
   private async checkPlant(tx: Transaction, vendorPartId: number, actor: QueueActor) {
     const scope = plantScope(actor);
@@ -47,11 +48,7 @@ export class QueueControlService {
       if (!queue) throw new NotFoundException('Antrean tidak ditemukan');
       await this.checkPlant(tx, queue.vendorPartId, actor);
       if (queue.status !== 'OPEN') throw new ConflictException('Antrean sudah dicutoff');
-      const [vendorPart] = await tx
-        .select({ qtyPerBox: vendorParts.qtyPerBox })
-        .from(vendorParts)
-        .where(eq(vendorParts.id, queue.vendorPartId))
-        .limit(1);
+      const vendorPart = (await this.master.orderPackaging(tx, [queue.vendorPartId]))[queue.vendorPartId];
       if (!vendorPart) throw new NotFoundException('Part supplier antrean tidak ditemukan');
       let plan: ReturnType<typeof setQueueKanbanQuantity>;
       try {
@@ -99,11 +96,10 @@ export class QueueControlService {
   async addPart(input: QueueAddPartInput, actor: QueueActor) {
     const cutoffAt = new Date(input.cutoffAt);
     return this.db.transaction(async (tx) => {
-      const [vendorPart] = await tx
+      const [local] = await tx
         .select({
           id: vendorParts.id,
           vendorId: vendorParts.vendorId,
-          qtyPerBox: vendorParts.qtyPerBox,
           active: vendorParts.isActive,
           partActive: parts.isActive,
           plantId: vendors.plantId,
@@ -113,6 +109,7 @@ export class QueueControlService {
         .innerJoin(vendors, eq(vendorParts.vendorId, vendors.id))
         .where(eq(vendorParts.id, input.vendorPartId))
         .limit(1);
+      const vendorPart = local && { ...local, qtyPerBox: (await this.master.orderPackaging(tx, [local.id]))[local.id]?.qtyPerBox ?? 0 };
       if (!vendorPart || (actor.role !== 'admin' && vendorPart.plantId !== actor.plantId)) throw new NotFoundException('Part supplier tidak ditemukan');
       if (!vendorPart.active || !vendorPart.partActive) throw new ConflictException('Part supplier tidak aktif');
 

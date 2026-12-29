@@ -10,7 +10,7 @@ import {
   and,
   asc,
   eq,
-  ne,
+  ne, isNull,
   kanbans, settings, KANBAN_PRINT_KEY, canPrintBeforeShipment,
   parts,
   picklistHeaders,
@@ -129,6 +129,12 @@ export class DocumentService {
    * Dipanggil worker (JOBS.RENDER_PDF). Idempoten: menjalankan ulang job yang
    * sama hanya menimpa berkas dengan isi yang sama.
    */
+  async enqueueMissingDocuments() {
+    const pending = await this.db.select({ picklistId: picklistHeaders.id }).from(picklistHeaders)
+      .where(and(eq(picklistHeaders.status, 'ISSUED'), isNull(picklistHeaders.pdfReadyAt)));
+    for (const data of pending) await this.queue.add(QUEUES.DOCUMENT, JOBS.RENDER_PDF, data);
+  }
+
   async render(picklistId: number): Promise<{ picklistNo: string; kanbanCount: number } | null> {
     const data = await this.dataFor(picklistId);
 
@@ -367,6 +373,7 @@ export class DocumentService {
         revision: picklistHeaders.revision,
         status: picklistHeaders.status,
         shippedAt: picklistHeaders.shippedAt,
+        pdfReadyAt: picklistHeaders.pdfReadyAt,
       })
       .from(picklistHeaders)
       // Kondisi vendor ikut di WHERE yang sama dengan id: path berkas
@@ -388,6 +395,9 @@ export class DocumentService {
       );
     }
 
+    if (row.pdfReadyAt === null && row.status === 'ISSUED') {
+      throw new NotFoundException('Dokumen sedang dibuat ulang. Silakan coba lagi sebentar.');
+    }
     if (kind === 'delivery' && !row.shippedAt) {
       throw new NotFoundException(
         `Delivery Sheet ${row.picklistNo} terbit setelah supplier mengonfirmasi pengiriman.`,

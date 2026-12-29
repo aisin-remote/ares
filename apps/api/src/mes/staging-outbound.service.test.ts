@@ -1,3 +1,4 @@
+import { packagingFixture } from '../sap/packaging.fixture';
 import 'reflect-metadata';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { and, auditLogs, closeDb, consumptions, eq, getDb, inArray, mesCursors, mesFailures,
@@ -117,7 +118,7 @@ describe('antrean dari outbound material staging', () => {
     const [queue] = await db.select().from(orderQueues).where(and(eq(orderQueues.vendorPartId, pairId), eq(orderQueues.status, 'OPEN')));
     expect(queue).toMatchObject({ pcs: 20, cutoffAt: new Date('2026-12-03T17:00:00Z') });
     const [event] = await db.select().from(consumptions).where(eq(consumptions.sourceKey, `${source}:135:103`));
-    await new QueueControlService(db).reverseConsumption(event!.id, 'Uji pembatalan outbound', actor);
+    await new QueueControlService(db, packagingFixture).reverseConsumption(event!.id, 'Uji pembatalan outbound', actor);
     expect((await db.select().from(orderQueues).where(eq(orderQueues.id, queue!.id)))[0]!.pcs).toBe(0);
     expect((await db.select().from(stockMutations).where(eq(stockMutations.partId, partId))).at(-1)).toMatchObject({ sloc: 'WH70', deltaPcs: 20 });
   });

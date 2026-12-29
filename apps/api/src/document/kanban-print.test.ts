@@ -56,6 +56,22 @@ function fixture() {
   return { service, header, policy, cards, print, queue };
 }
 
+it('menahan PDF dan CSV lama sampai dokumen koreksi siap', async () => {
+  const { service, header } = fixture();
+  Object.assign(header, { status: 'ISSUED', pdfReadyAt: null });
+  await expect(service.fileFor(1, 'picklist', 3)).rejects.toThrow('dibuat ulang');
+  await expect(service.fileFor(1, 'csv', 3)).rejects.toThrow('dibuat ulang');
+});
+
+it('mengantrekan render ulang dokumen tanpa menerbitkan order lagi', async () => {
+  const queue = { add: vi.fn() };
+  const db = { select: () => ({ from: () => ({ where: async () => [{ picklistId: 12 }] }) }) };
+  const service = new DocumentService(db as unknown as Database, queue as unknown as QueueService);
+  await service.enqueueMissingDocuments();
+  expect(queue.add).toHaveBeenCalledTimes(1);
+  expect(queue.add).toHaveBeenCalledWith(expect.any(String), 'render-pdf', { picklistId: 12 });
+});
+
 it.each([0, 1])('mengunci PDF dan ZIP sebelum konfirmasi revisi %i', async revision => {
   const { service, header, queue } = fixture();
   header.revision = revision;

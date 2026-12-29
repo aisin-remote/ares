@@ -29,6 +29,7 @@ const staging = { connect: async () => {
         const search = params.search ? String(params.search).slice(1, -1).replace(/~(.)/g, '$1').toLowerCase() : '';
         const rows = source[entity].filter(row => (!params.key || row.id === params.key)
           && (!search || Object.values(row).some(value => String(value ?? '').toLowerCase().includes(search))));
+        if (params.key0) return { recordset: rows.filter(row => Object.values(params).includes(row.id)) };
         if (sql.includes('COUNT_BIG(*)')) return { recordset: [{ total: rows.length }] };
         return { recordset: structuredClone(rows.slice(Number(params.offset), Number(params.offset) + Number(params.limit))) };
       },
@@ -67,6 +68,24 @@ afterAll(async () => {
 });
 
 describe('master dibaca langsung dari staging', () => {
+  it('order memakai 20 PC dari staging meski lokal 999, tanpa fallback bila sumber hilang', async () => {
+    const row = source.vendorParts[0]!;
+    try {
+      source.vendorParts = [{ ...row, qtyPerBox: 20 }];
+      const sizes = await service.orderPackaging(db, [pairId]);
+      expect(sizes[pairId]).toEqual({ qtyPerBox: 20, backNo: 'SAP1' });
+      expect(200 / sizes[pairId]!.qtyPerBox).toBe(10);
+      source.vendorParts = [];
+      expect((await service.orderPackaging(db, [pairId]))[pairId]?.qtyPerBox).toBe(0);
+      unavailable = true;
+      await expect(service.orderPackaging(db, [pairId])).rejects.toThrow('offline');
+    } finally {
+      unavailable = false;
+      source.vendorParts = [row];
+      queries.length = 0;
+    }
+  });
+
   it('menampilkan sumber staging dan pengaturan ARES tanpa sinkronisasi atau penulisan saat GET', async () => {
     const beforeVendor = await db.select().from(vendors).where(eq(vendors.id, vendorId));
     const beforePair = await db.select().from(vendorParts).where(eq(vendorParts.id, pairId));

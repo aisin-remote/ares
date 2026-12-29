@@ -23,12 +23,15 @@ describe('pickSapPackaging (F-02)', () => {
   const kanban = (over: Partial<SapKanbanRow>): SapKanbanRow => ({
     material: 'M1', wcVendor: 'A10000', backNo: 'K-01', boxType: 'BX', qtyPerBox: 50, rack: 'R-3', deleted: '', ...over,
   });
-  it('kanban supplier itu lebih dulu, lalu master part', () => {
-    expect(pickSapPackaging('A10000', part, [kanban({})])).toEqual({ qtyPerBox: 50, backNo: 'K-01', boxType: 'BX', rack: 'R-3' });
+  it('qty dari master part lebih dulu, atribut lain mengikuti kanban supplier', () => {
+    expect(pickSapPackaging('A10000', part, [kanban({})])).toEqual({ qtyPerBox: 10, backNo: 'K-01', boxType: 'BX', rack: 'R-3' });
     expect(pickSapPackaging('A10000', part, [kanban({ wcVendor: 'D10000' })])).toEqual({ qtyPerBox: 10, backNo: 'D160', boxType: 'B1', rack: null });
     expect(pickSapPackaging('A10000', part, [kanban({ deleted: 'X' })])).toMatchObject({ qtyPerBox: 10 });
   });
   it('tanpa qty per box atau back number → null, tidak menebak', () => {
+    for (const qtyPerBox of [null, 0, -1]) {
+      expect(pickSapPackaging('A10000', { ...part, qtyPerBox }, [kanban({})])?.qtyPerBox).toBe(50);
+    }
     expect(pickSapPackaging('A10000', { ...part, qtyPerBox: 0 }, [])).toBeNull();
     expect(pickSapPackaging('A10000', { ...part, backNo: ' ' }, [])).toBeNull();
   });

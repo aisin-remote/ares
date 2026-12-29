@@ -29,6 +29,7 @@ export interface SapKanbanMasterRow {
   locations: string | null;
   boxType: string | null;
   rack: string | null;
+  partQty?: number | null;
   qty: number | null;
   blockedReason: string | null;
 }

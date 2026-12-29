@@ -23,7 +23,9 @@ SELECT
   NULLIF(RTRIM(K.CHR_PLANT), '') AS plant,
   NULLIF(RTRIM(K.CHR_SLOC_TO), '') AS slocTo,
   COALESCE(NULLIF(RTRIM(K.CHR_BOX_TYPE), ''), NULLIF(RTRIM(P.CHR_BOX_TYPE), '')) AS boxType,
-  NULLIF(RTRIM(K.CHR_RAKNO), '') AS rack, K.INT_QTY_PER_BOX AS qty
+  NULLIF(RTRIM(K.CHR_RAKNO), '') AS rack,
+  CASE WHEN P.INT_QTY_PER_BOX > 0 THEN P.INT_QTY_PER_BOX END AS partQty,
+  COALESCE(CASE WHEN P.INT_QTY_PER_BOX > 0 THEN P.INT_QTY_PER_BOX END, CASE WHEN K.INT_QTY_PER_BOX > 0 THEN K.INT_QTY_PER_BOX END) AS qty
 FROM pairs VP
 LEFT JOIN supplier V ON V.supplierId = VP.supplierId
 INNER JOIN dbo.TM_PARTS P ON P.CHR_PART_NO = VP.material
@@ -49,7 +51,7 @@ WHERE NULLIF(VP.supplierId, '') IS NOT NULL AND NULLIF(VP.material, '') IS NOT N
 const CATALOG_DETAILS = `
 SELECT C.kanbanId, C.supplierId, C.supplierName, C.material, C.partNo, C.partName, C.uom, C.backNo,
   COALESCE(C.plant, PO.plant) AS plant, COALESCE(C.slocTo, S.singleSloc) AS slocTo,
-  S.locations, C.boxType, C.rack, C.qty
+  S.locations, C.boxType, C.rack, C.partQty, C.qty
 FROM (
   SELECT * FROM filtered ORDER BY supplierName, supplierId, material, kanbanId
   OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY
@@ -155,6 +157,9 @@ export class SapKanbanService {
         throw new ConflictException('Kemasan sudah diubah pengguna lain. Muat ulang halaman.');
       if (row.backNo !== value.expectedBackNo && row.backNo !== backNo) {
         throw new ConflictException('Back number sudah diubah oleh pengguna lain. Muat ulang daftar sebelum menyimpan.');
+      }
+      if (row.partQty && value.qty !== row.partQty) {
+        throw new ConflictException('Jumlah per kanban mengikuti master Part SAP. Muat ulang halaman.');
       }
       if (row.qty !== value.expectedQty && row.qty !== value.qty) {
         throw new ConflictException('Qty sudah diubah oleh pengguna lain. Muat ulang daftar sebelum menyimpan.');

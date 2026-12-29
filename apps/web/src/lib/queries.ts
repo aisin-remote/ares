@@ -50,6 +50,7 @@ import type { PicklistStatus, PicklistType, ReceiptStatus, SupplierOrderStandard
 import { getEntityDef, type MasterEntity } from '@ares/contracts';
 import { deliveryForCutoff, nextCutoff, suggestManualDelivery, orderSheetDisplayNo, pickPoItem, missingBoxes } from '@ares/domain';
 import type { GlobalSearchResult, NavNotification } from './shell-types';
+import { cache } from 'react';
 import { apiFetch } from './api';
 
 const getDb = getReadDb;
@@ -1135,7 +1136,7 @@ export async function getPicklistDetail(scope: VendorScope, reference: string, p
       sapPoNo: picklistLines.sapPoNo,
       sapPoItem: picklistLines.sapPoItem,
       status: picklistLines.status,
-      kanbanCount: sql<number>`(select count(*) from ${kanbans} where ${kanbans.picklistLineId} = ${picklistLines.id})`,
+      kanbanCount: sql<number>`(select count(*) from ${kanbans} where ${kanbans.picklistLineId} = ${picklistLines.id} and ${kanbans.status} <> 'CANCELLED')`,
     })
     .from(picklistLines)
     .innerJoin(vendorParts, eq(picklistLines.vendorPartId, vendorParts.id))
@@ -1228,8 +1229,6 @@ export async function getOrderOptions(now = new Date()) {
         material: parts.sapMaterialNo,
         partNo: parts.partNo,
         partName: parts.name,
-        backNo: vendorParts.backNo,
-        qtyPerBox: vendorParts.qtyPerBox,
         usesKanban: vendorParts.usesKanban,
         uom: parts.uom,
       })
@@ -1246,7 +1245,11 @@ export async function getOrderOptions(now = new Date()) {
     const cutoffs = local ? cutoffRows.filter(c => c.vendorId === local.id) : [];
     const linkedParts = local ? vendorPartRows
       .filter(p => p.vendorId === local.id && supplier.parts.some(part => part.id === `${supplier.id}|${p.material}`))
-      .map(part => ({ ...part, poWindows: [] as OrderPoWindow[] })) : [];
+      .map(part => {
+        const live = supplier.parts.find(p => p.id === supplier.id + '|' + part.material)!;
+        return { ...part, backNo: live.backNo, qtyPerBox: live.usesKanban ? live.qtyPerKanban : 1,
+          usesKanban: live.usesKanban, poWindows: [] as OrderPoWindow[] };
+      }) : [];
     const setupIssues: string[] = [];
     const kanbanScope = linkedParts.length ? supplier.parts.filter(part => linkedParts.some(localPart => part.id === `${supplier.id}|${localPart.material}`)) : supplier.parts;
     const missingKanban = kanbanScope.filter(part => part.usesKanban && (part.qtyPerKanban <= 0 || !part.backNo.trim()));
@@ -1634,6 +1637,10 @@ export async function listConsumptionFailures(opts: {
     .limit(200);
 }
 
+const orderPackaging = cache((vendorId?: number) =>
+  apiFetch<Record<number, { qtyPerBox: number; backNo: string }>>('/sap/master/order-packaging' + (vendorId ? '?vendorId=' + vendorId : ''))
+);
+
 /** Ringkasan antrean OPEN per supplier; detail item dibuka di /queue/[vendorId]. */
 export async function listOpenOrderQueueVendors(opts: {
   plantId: number | undefined;
@@ -1642,6 +1649,10 @@ export async function listOpenOrderQueueVendors(opts: {
 }) {
   const db = getDb();
   const where = and(eq(orderQueues.status, 'OPEN'), (opts.plantId == null ? undefined : eq(vendors.plantId, opts.plantId)));
+  const packaging = await orderPackaging();
+  const sizes = Object.entries(packaging).filter(([, p]) => p.qtyPerBox > 0);
+  const size = sizes.length ? sql`case ${vendorParts.id} ${sql.join(sizes.map(([id, p]) =>
+    sql`when ${Number(id)} then ${p.qtyPerBox}`), sql` `)} else 0 end` : sql`0`;
   const nextCutoff = sql<Date>`min(${orderQueues.cutoffAt})`.mapWith(orderQueues.cutoffAt);
   const [rows, ringkasan] = await Promise.all([
     db
@@ -1652,8 +1663,8 @@ export async function listOpenOrderQueueVendors(opts: {
         manualCount: sql<number>`sum(case when ${vendorParts.usesKanban} then 0 else 1 end)`,
         cutoffCount: sql<number>`count(distinct ${orderQueues.cutoffAt})`,
         totalPcs: sql<number>`coalesce(sum(${orderQueues.pcs} + ${orderQueues.carryOverPcs}), 0)`,
-        boxes: sql<number>`coalesce(sum(case when ${vendorParts.usesKanban} then (${orderQueues.pcs} + ${orderQueues.carryOverPcs}) / nullif(${vendorParts.qtyPerBox}, 0) else 0 end), 0)`,
-        blockedCount: sql<number>`sum(case when ${orderQueues.blockedReason} is not null or ${vendorParts.qtyPerBox} < 1 then 1 else 0 end)`,
+        boxes: sql<number>`coalesce(sum(case when ${vendorParts.usesKanban} then (${orderQueues.pcs} + ${orderQueues.carryOverPcs}) / nullif(${size}, 0) else 0 end), 0)`,
+        blockedCount: sql<number>`sum(case when ${orderQueues.blockedReason} is not null or ${size} < 1 then 1 else 0 end)`,
         nextCutoffAt: nextCutoff,
       })
       .from(orderQueues)
@@ -1669,7 +1680,7 @@ export async function listOpenOrderQueueVendors(opts: {
         total: sql<number>`count(distinct ${vendors.id})`,
         items: count(),
         pcs: sql<number>`coalesce(sum(${orderQueues.pcs} + ${orderQueues.carryOverPcs}), 0)`,
-        boxes: sql<number>`coalesce(sum(case when ${vendorParts.usesKanban} then (${orderQueues.pcs} + ${orderQueues.carryOverPcs}) / nullif(${vendorParts.qtyPerBox}, 0) else 0 end), 0)`,
+        boxes: sql<number>`coalesce(sum(case when ${vendorParts.usesKanban} then (${orderQueues.pcs} + ${orderQueues.carryOverPcs}) / nullif(${size}, 0) else 0 end), 0)`,
       })
       .from(orderQueues)
       .innerJoin(vendorParts, eq(orderQueues.vendorPartId, vendorParts.id))
@@ -1711,15 +1722,14 @@ export async function getOpenOrderQueueVendorDetail(vendorId: number, plantId: n
     .limit(1);
   if (!vendor) return null;
 
-  const [rows, cutoffs] = await Promise.all([
+  const [packaging, rows, cutoffs] = await Promise.all([
+    orderPackaging(vendorId),
     db
       .select({
         id: orderQueues.id,
         vendorPartId: vendorParts.id,
         partNo: parts.partNo,
         partName: parts.name,
-        backNo: vendorParts.backNo,
-        qtyPerBox: vendorParts.qtyPerBox,
         usesKanban: vendorParts.usesKanban,
         uom: parts.uom,
         standardKanban: orderStandards.standardKanban,
@@ -1756,7 +1766,9 @@ export async function getOpenOrderQueueVendorDetail(vendorId: number, plantId: n
   return {
     ...vendor,
     cutoffs,
-    rows: rows.map((row) => ({
+    rows: rows.map(item => ({ ...item,
+      backNo: packaging[item.vendorPartId]?.backNo ?? '', qtyPerBox: packaging[item.vendorPartId]?.qtyPerBox ?? 0,
+    })).map((row) => ({
       ...row,
       boxes: row.qtyPerBox > 0 ? Math.round(((row.pcs + row.carryOverPcs) / row.qtyPerBox) * 100) / 100 : 0,
       blockedReason: row.qtyPerBox > 0 ? row.blockedReason : `Outbound ${row.pcs + row.carryOverPcs} ${row.uom} sudah masuk. Lengkapi qty dan back number di menu Kanban.`,
@@ -1832,14 +1844,13 @@ export async function getCutoffPoPreview(vendorId: number, cutoffAt: Date) {
 
 /** F-13: part aktif supplier yang bisa ditambahkan ke antrean cutoff saat menyiapkan Order Sheet. */
 export async function listVendorPartsForOrder(vendorId: number) {
-  return getDb()
+  const packaging = await orderPackaging(vendorId);
+  const rows = await getDb()
     .select({
       vendorPartId: vendorParts.id,
       partNo: parts.partNo,
       partName: parts.name,
-      backNo: vendorParts.backNo,
-      qtyPerBox: vendorParts.qtyPerBox,
-        usesKanban: vendorParts.usesKanban,
+      usesKanban: vendorParts.usesKanban,
         uom: parts.uom,
       standardKanban: orderStandards.standardKanban,
     })
@@ -1851,6 +1862,8 @@ export async function listVendorPartsForOrder(vendorId: number) {
     )
     .where(and(eq(vendorParts.vendorId, vendorId), eq(vendorParts.isActive, true), eq(parts.isActive, true)))
     .orderBy(asc(parts.partNo));
+  return rows.map(row => ({ ...row, backNo: packaging[row.vendorPartId]?.backNo ?? '',
+    qtyPerBox: packaging[row.vendorPartId]?.qtyPerBox ?? 0 }));
 }
 
 // ─── Stok WH (F-41) ─────────────────────────────────────────────────────────

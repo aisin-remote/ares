@@ -48,6 +48,7 @@ export class DocumentWorker implements OnModuleInit, OnModuleDestroy {
       { connection: this.redis.client, concurrency: 1 },
     );
 
+    void this.documents.enqueueMissingDocuments().catch(err => this.logger.error('Gagal memulihkan dokumen', err));
     this.worker.on('failed', (job, err) => {
       this.logger.error(`render PDF gagal (job ${job?.id}): ${err.message}`);
     });

@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { Int, NVarChar } from 'mssql';
-import { and, asc, eq, inArray, orderStandards, parts, vendorCutoffs, vendorParts, vendors, type Database, type Transaction } from '@ares/db';
+import { and, asc, eq, inArray, orderQueues, orderStandards, parts, vendorCutoffs, vendorParts, vendors, type Database, type Transaction } from '@ares/db';
 import { buildUpdateSchema, stagingMasterDef, supplierStandardsSchema, type SupplierReference, type SupplierOrderStandard, type StagingMasterEntity, type StagingMasterList } from '@ares/contracts';
 import { normalizeSapPart, normalizeSapVendor } from '@ares/domain';
 import { InjectDb } from '../db/db.module';
@@ -28,7 +28,7 @@ const SOURCES: Record<StagingMasterEntity, string> = {
     COALESCE(NULLIF(RTRIM(K.CHR_PART_NO_DASH), ''), NULLIF(RTRIM(P.CHR_PART_NO_DASH), ''), RTRIM(P.CHR_PART_NO)) AS partNoDash,
     RTRIM(P.CHR_PART_UOM) AS uom, V.CHR_DEL_FLAG AS vendorDeleted, P.CHR_FLAG_DELETE AS partDeleted,
     COALESCE(NULLIF(RTRIM(K.CHR_BACK_NO), ''), NULLIF(RTRIM(P.CHR_BACK_NO), '')) AS backNo,
-    COALESCE(K.INT_QTY_PER_BOX, NULLIF(P.INT_QTY_PER_BOX, 0)) AS qtyPerBox,
+    COALESCE(CASE WHEN P.INT_QTY_PER_BOX > 0 THEN P.INT_QTY_PER_BOX END, CASE WHEN K.INT_QTY_PER_BOX > 0 THEN K.INT_QTY_PER_BOX END) AS qtyPerBox,
     COALESCE(NULLIF(RTRIM(K.CHR_BOX_TYPE), ''), NULLIF(RTRIM(P.CHR_BOX_TYPE), '')) AS boxType,
     NULLIF(RTRIM(K.CHR_RAKNO), '') AS rack
     FROM dbo.TM_VENDOR_PARTS VP
@@ -150,6 +150,48 @@ export class StagingMasterService {
     return { data: all.slice((current - 1) * 25, current * 25).map(row => ({ ...row, id: String(row.id),
       vendorId: suppliers.find(s => s.key === String(row.vendorId))!.value })),
       meta: { page: current, perPage: 25, total: all.length, totalPages }, options: { vendors: suppliers } };
+  }
+
+  async queuePackaging(plantId: number | undefined, vendorId?: number) {
+    const pairs = await this.db.selectDistinct({ id: vendorParts.id }).from(vendorParts)
+      .innerJoin(vendors, eq(vendorParts.vendorId, vendors.id))
+      .leftJoin(orderQueues, and(eq(orderQueues.vendorPartId, vendorParts.id), eq(orderQueues.status, 'OPEN')))
+      .where(and(plantId == null ? undefined : eq(vendors.plantId, plantId),
+        vendorId == null ? eq(orderQueues.status, 'OPEN') : eq(vendorParts.vendorId, vendorId)));
+    return this.orderPackaging(this.db, pairs.map(p => p.id), plantId);
+  }
+
+  async orderPackaging(db: Database | Transaction = this.db, ids?: number[], plantId?: number) {
+    const result: Record<number, { qtyPerBox: number; backNo: string }> = {};
+    if (ids && !ids.length) return result;
+    const pairs = await db.select({ id: vendorParts.id, usesKanban: vendorParts.usesKanban,
+      code: vendors.sapVendorNo, material: parts.sapMaterialNo }).from(vendorParts)
+      .innerJoin(vendors, eq(vendorParts.vendorId, vendors.id)).innerJoin(parts, eq(vendorParts.partId, parts.id))
+      .where(and(ids ? inArray(vendorParts.id, ids) : undefined, plantId == null ? undefined : eq(vendors.plantId, plantId)));
+    if (!pairs.length) return result;
+    const pool = await this.staging.connect();
+    for (let start = 0; start < pairs.length; start += 500) {
+      const batch = pairs.slice(start, start + 500);
+      const request = pool.request();
+      const keys = batch.map((pair, i) => {
+        request.input('key' + i, NVarChar(80), pair.code + '|' + pair.material);
+        return '@key' + i;
+      });
+      const rows = (await request.query<{ id: string; qtyPerBox: number | null; backNo: string | null }>(
+        'WITH source AS (' + SOURCES.vendorParts + ') SELECT id, qtyPerBox, backNo FROM source WHERE id IN (' +
+        keys.join(',') + ") AND ISNULL(RTRIM(partDeleted), '') IN ('', '0') AND ISNULL(RTRIM(vendorDeleted), '') IN ('', '0')"
+      )).recordset;
+      const byKey = new Map(rows.map(row => [row.id, row]));
+      for (const pair of batch) {
+        const row = byKey.get(pair.code + '|' + pair.material);
+        const qty = Number(row?.qtyPerBox);
+        result[pair.id] = {
+          qtyPerBox: !row ? 0 : !pair.usesKanban ? 1 : Number.isSafeInteger(qty) && qty > 0 ? qty : 0,
+          backNo: text(row?.backNo ?? null) ?? '',
+        };
+      }
+    }
+    return result;
   }
 
   async standardOptions(): Promise<SupplierOrderStandard[]> {
