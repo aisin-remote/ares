@@ -243,14 +243,6 @@ export class ReceivingService {
     } catch {
       this.logger.error(`receipt ${hasil.receiptNo}: tersimpan; job SAP akan dicoba pengumpul berkala`);
     }
-    // Receipt Sheet untuk dicetak PPIC; gagal mengantre tidak membatalkan
-    // penerimaan yang sudah tersimpan — job bisa diulang.
-    try {
-      await this.queue.add(QUEUES.DOCUMENT, JOBS.RENDER_RECEIPT_SHEET, { receiptId: hasil.id });
-    } catch (err) {
-      const pesan = err instanceof Error ? err.message : String(err);
-      this.logger.error(`receipt ${hasil.receiptNo} ditutup tapi Receipt Sheet gagal diantre: ${pesan}`);
-    }
     return hasil;
   }
 

@@ -99,6 +99,7 @@ export interface ReceiptSheetLine extends PicklistDocLine {
 
 export interface ReceiptSheetData extends Omit<PicklistDocData, 'lines'> {
   receiptNo: string;
+  materialDocument: string;
   receivedAt: Date;
   shippedAt: Date | null;
   /** Penerimaan ke-n untuk DO yang sama (receipt batal tetap dihitung). */

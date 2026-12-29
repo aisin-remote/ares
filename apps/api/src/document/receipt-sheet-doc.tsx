@@ -5,7 +5,7 @@ import { orderSheetStyles } from './picklist-doc';
 import { jamCetak, nomorRevisi, tanggalCetak, tanggalJamPabrik, waktuCetak } from './format';
 
 /**
- * Receipt Sheet: dicetak PPIC setelah sesi scan ditutup (6.5) sebagai bukti
+ * Receipt Sheet: dicetak PPIC setelah GR berhasil di SAP sebagai bukti
  * terima. Susunannya sama dengan Order Sheet dan Delivery Sheet; angkanya
  * dari TT_RECEIPT_L sesi ini, bukan dari konfirmasi kirim supplier.
  */
@@ -29,7 +29,8 @@ export function receiptSheetDocument(
       <Page size="A4" style={s.page}>
         <View style={[s.row, { alignItems: 'flex-start' }]}>
           <View style={{ width: 90 }}><Text style={s.badge}>Additional</Text></View>
-          <View style={{ flex: 1 }}><Text style={s.title}>AISIN Receipt Sheet (PURCHASE)</Text><Text style={s.subtitle}>Receipt No. {data.receiptNo}</Text></View>
+          <View style={{ flex: 1 }}><Text style={s.title}>AISIN Receipt Sheet (PURCHASE)</Text><Text style={s.subtitle}>Receipt No. {data.receiptNo}</Text>
+            <Text style={s.subtitle}>SAP Material Document: {data.materialDocument}</Text></View>
           <View style={{ width: 90, alignItems: 'flex-end' }}><Image src={qr} style={s.qr} /></View>
         </View>
 

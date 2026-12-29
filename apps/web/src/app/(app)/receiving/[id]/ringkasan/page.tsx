@@ -20,7 +20,7 @@ import { Reveal } from '@/components/motion/reveal';
 import { STATUS_LABEL, STATUS_TONE, jam, tanggal, waktu } from '@/components/picklist/status';
 import { cn } from '@/components/ui/cn';
 import { requirePermission, userPlantScope } from '@/lib/session';
-import { orderSheetDisplayNo } from '@ares/domain';
+import { receiptMaterialDocument, orderSheetDisplayNo } from '@ares/domain';
 import { ConfirmReceipt } from '@/components/scan/confirm-receipt';
 
 export const dynamic = 'force-dynamic';
@@ -33,6 +33,7 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
   const r = await getReceiptDetail(id, plantId);
   if (!r) notFound();
 
+  const materialDocument = receiptMaterialDocument(r.status, r.outbox);
   const totalTarget = r.lines.reduce((n, l) => n + (l.usesKanban ? (l.boxShipped ?? l.boxOrdered) : 0), 0);
   const totalScanned = r.lines.reduce((n, l) => n + l.boxScanned, 0);
   const totalMissing = r.lines.reduce((n, l) => n + l.boxMissing, 0);
@@ -161,7 +162,7 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
               <ScanLine className="size-[18px]" strokeWidth={2.2} aria-hidden />
               Lanjutkan sesi
             </Link>
-          ) : r.status === 'CLOSED' ? (
+          ) : materialDocument ? (
             <a
               href={`/api/receipt/${r.publicId}/sheet`}
               className="inline-flex h-11 items-center gap-2 rounded-full border border-line bg-card px-5 text-[14px] font-semibold transition-colors hover:border-ink"
@@ -187,8 +188,14 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
                     STATUS_TONE[r.picklistStatus] ?? 'border-line',
                   )}
                 >
+
                   Order Sheet {STATUS_LABEL[r.picklistStatus] ?? r.picklistStatus}
                 </span>
+                {materialDocument ? (
+                  <span className="text-sm text-ink-soft">SAP Material Document · {materialDocument}</span>
+                ) : r.status === 'CLOSED' && r.picklistType !== 'CLAIM' && r.outbox?.status !== 'SKIPPED' ? (
+                  <span className="text-sm text-ink-muted">Receipt Sheet tersedia setelah GR berhasil di SAP.</span>
+                ) : null}
               </span>
             }
           />

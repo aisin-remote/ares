@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readStagingGrResult, validateGrForSap } from './sap';
+import { receiptMaterialDocument, readStagingGrResult, validateGrForSap } from './sap';
 
 const valid = {
   plant: 'BODY',
@@ -88,5 +88,21 @@ describe('hasil GR dari staging (F-45)', () => {
     expect(readStagingGrResult(row)).toEqual({ status: 'WAITING' });
     expect(readStagingGrResult({ ...row, errorFlag: 'S' })).toEqual({ status: 'WAITING' });
     expect(readStagingGrResult(undefined)).toEqual({ status: 'WAITING' });
+  });
+});
+
+describe('Receipt Sheet setelah GR SAP', () => {
+  const gr = { status: 'POSTED', sapDocNumber: '5001087223/2026' };
+  it('mempertahankan nomor dan tahun SAP', () => {
+    expect(receiptMaterialDocument('CLOSED', gr)).toBe(gr.sapDocNumber);
+    expect(receiptMaterialDocument('CLOSED', { ...gr, sapDocNumber: ' 5001087223 ' })).toBe('5001087223');
+  });
+  it('menolak sesi terbuka, batal, dan GR yang belum berhasil', () => {
+    for (const status of ['OPEN', 'CANCELLED']) expect(receiptMaterialDocument(status, gr)).toBeNull();
+    expect(receiptMaterialDocument('CLOSED', null)).toBeNull();
+    for (const status of ['PENDING', 'PROCESSING', 'STAGED', 'FAILED', 'HELD', 'SKIPPED'])
+      expect(receiptMaterialDocument('CLOSED', { ...gr, status })).toBeNull();
+    for (const sapDocNumber of [null, ' ', '0000000000', 'FAKE-123', '../x'])
+      expect(receiptMaterialDocument('CLOSED', { ...gr, sapDocNumber })).toBeNull();
   });
 });

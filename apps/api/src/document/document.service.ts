@@ -16,7 +16,7 @@ import {
   picklistHeaders,
   picklistLines,
   plants,
-  receiptHeaders,
+  receiptHeaders, sapOutbox,
   receiptLines,
   lte,
   sql,
@@ -29,7 +29,7 @@ import {
   formatScanCode,
   orderSheetDisplayNo,
   summarizeDelivery,
-  summarizeReceiptSheet,
+  summarizeReceiptSheet, receiptMaterialDocument,
 } from '@ares/domain';
 import { InjectDb } from '../db/db.module';
 import { code128Png, qrPng, reactPdf } from './pdf-runtime';
@@ -227,32 +227,38 @@ export class DocumentService {
     return { doNo };
   }
 
-  private receiptPath(receiptNo: string): string {
-    return join(process.env.STORAGE_DIR ?? './storage', 'receipt', `${receiptNo}-receipt-sheet.pdf`);
-  }
-
-  /**
-   * Receipt Sheet, dipanggil worker (JOBS.RENDER_RECEIPT_SHEET) setelah sesi
-   * scan ditutup. Semua line Order Sheet ikut tercetak; line tanpa baris
-   * receipt berarti 0 diterima. Idempoten: render ulang menimpa berkasnya.
-   */
-  async renderReceiptSheet(receiptId: number): Promise<{ receiptNo: string } | null> {
+  /** Periksa status sebelum menggunakan PDF tersimpan, termasuk saat mencetak ulang. */
+  async receiptSheetFile(receiptId: number, plantId: number | undefined): Promise<{ path: string; fileName: string }> {
     const [receipt] = await this.db
       .select({
         receiptNo: receiptHeaders.receiptNo,
+        grStatus: sapOutbox.status,
+        sapDocNumber: sapOutbox.sapDocNumber,
         picklistId: receiptHeaders.picklistId,
         status: receiptHeaders.status,
         closedAt: receiptHeaders.closedAt,
         note: receiptHeaders.note,
       })
       .from(receiptHeaders)
-      .where(eq(receiptHeaders.id, receiptId))
+      .leftJoin(sapOutbox, and(
+        eq(sapOutbox.sourceTable, 'TT_RECEIPT_H'),
+        eq(sapOutbox.sourceId, receiptHeaders.id),
+        eq(sapOutbox.plantId, receiptHeaders.plantId),
+        eq(sapOutbox.docType, 'GR'),
+      ))
+      .where(and(eq(receiptHeaders.id, receiptId), plantId == null ? undefined : eq(receiptHeaders.plantId, plantId)))
       .limit(1);
     if (!receipt) throw new NotFoundException('Receipt tidak ditemukan');
-    if (receipt.status !== 'CLOSED' || !receipt.closedAt) {
-      this.logger.warn(`Receipt Sheet ${receipt.receiptNo} belum bisa dibuat`);
-      return null;
+    const materialDocument = receiptMaterialDocument(receipt.status, {
+      status: receipt.grStatus, sapDocNumber: receipt.sapDocNumber,
+    });
+    if (!materialDocument || !receipt.closedAt) {
+      throw new NotFoundException('Receipt Sheet hanya tersedia untuk sesi yang ditutup dan GR berhasil di SAP.');
     }
+    const fileName = receipt.receiptNo + '-receipt-sheet.pdf';
+    // Abaikan PDF lama yang belum memuat Material Document.
+    const path = join(process.env.STORAGE_DIR ?? './storage', 'receipt', materialDocument.replace('/', '-') + '-' + fileName);
+    if (existsSync(path)) return { path, fileName };
 
     const data = await this.dataFor(receipt.picklistId);
     const diterima = await this.db
@@ -277,6 +283,7 @@ export class DocumentService {
       ...data.picklist,
       note: receipt.note,
       receiptNo: receipt.receiptNo,
+      materialDocument,
       receivedAt: receipt.closedAt,
       shippedAt: data.shippedAt,
       repeatNo: Number(urutan?.n ?? 1),
@@ -289,32 +296,15 @@ export class DocumentService {
     const isi = await pdf.renderToBuffer(
       receiptSheetDocument(pdf, sheet, await qrPng(receipt.receiptNo), new Date()),
     );
-    const path = this.receiptPath(receipt.receiptNo);
     await mkdir(join(path, '..'), { recursive: true });
-    await writeFile(path, isi);
-    this.logger.log(`Receipt Sheet ${receipt.receiptNo} selesai: ${isi.length} byte`);
-    return { receiptNo: receipt.receiptNo };
-  }
-
-  /** Receipt Sheet untuk diunduh; receipt batal tidak boleh dicetak lagi (F-40). */
-  async receiptSheetFile(receiptId: number, plantId: number | undefined): Promise<{ path: string; fileName: string }> {
-    const [row] = await this.db
-      .select({ receiptNo: receiptHeaders.receiptNo, status: receiptHeaders.status })
-      .from(receiptHeaders)
-      .where(and(eq(receiptHeaders.id, receiptId), (plantId == null ? undefined : eq(receiptHeaders.plantId, plantId))))
-      .limit(1);
-    if (!row) throw new NotFoundException('Receipt tidak ditemukan');
-    if (row.status === 'OPEN') {
-      throw new NotFoundException(`Receipt ${row.receiptNo} belum ditutup; Receipt Sheet terbit setelah sesi scan ditutup.`);
+    const temp = path + '.' + randomUUID();
+    try {
+      await writeFile(temp, isi);
+      await rename(temp, path);
+    } finally {
+      await rm(temp, { force: true });
     }
-    if (row.status === 'CANCELLED') {
-      throw new NotFoundException(`Receipt ${row.receiptNo} sudah dibatalkan; Receipt Sheet tidak boleh dicetak lagi.`);
-    }
-    const path = this.receiptPath(row.receiptNo);
-    if (!existsSync(path)) {
-      throw new NotFoundException(`Receipt Sheet ${row.receiptNo} belum selesai dibuat. Coba lagi beberapa saat lagi.`);
-    }
-    return { path, fileName: `${row.receiptNo}-receipt-sheet.pdf` };
+    return { path, fileName };
   }
 
   /**

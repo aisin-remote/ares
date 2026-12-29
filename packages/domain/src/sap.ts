@@ -73,3 +73,10 @@ export function readStagingGrResult(row: StagingGrRow | undefined): StagingGrRes
   }
   return { status: 'WAITING' };
 }
+
+/** Nomor dokumen GR asli, termasuk tahun SAP bila tersedia. */
+export function receiptMaterialDocument(status: string, gr?: { status: string | null; sapDocNumber: string | null } | null): string | null {
+  if (status !== 'CLOSED' || gr?.status !== 'POSTED') return null;
+  const doc = gr.sapDocNumber?.trim();
+  return doc && /^(?!0+(?:\/|$))\d+(?:\/\d{4})?$/.test(doc) ? doc : null;
+}
