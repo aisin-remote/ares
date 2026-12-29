@@ -10,7 +10,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   await requirePermission('setting.write');
   return <MasterEntityPage rawEntity="vendorCutoffs" searchParams={searchParams} view={{
     path: '/settings/policy', section: 'Setting', title: 'Kebijakan',
-    description: 'Atur waktu cetak kanban dan pembulatan box.',
+    description: 'Atur waktu cetak dokumen dan pembulatan box.',
     listFields: ['vendorId', 'rounding', 'isActive'],
     formFields: ['vendorId', 'rounding', 'isActive'], allowCreate: false,
     intro: <><PrintPolicy early={await canPrintBeforeShipment(getReadDb())} />

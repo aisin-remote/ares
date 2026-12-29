@@ -1,3 +1,4 @@
+import { canPrintBeforeShipment, getReadDb } from '@ares/db';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import {
@@ -26,14 +27,7 @@ import { cn } from '@/components/ui/cn';
 export const dynamic = 'force-dynamic';
 
 const PER_PAGE = 25;
-const portalStatus = {
-  SHIPPED: 'Dikirim',
-  PARTIAL: 'Diterima sebagian',
-  ISSUED: 'Belum diunduh',
-  DOWNLOADED: 'Menunggu konfirmasi kirim',
-};
 
-const statusLabels: Record<string, string> = { ...STATUS_LABEL, ...portalStatus };
 const AKTIF = ['ISSUED', 'DOWNLOADED', 'SHIPPED', 'PARTIAL'] as const;
 
 /** Dashboard portal supplier (F-28). */
@@ -45,6 +39,13 @@ export default async function PortalPage({
   const sesi = await getSessionUser();
   if (sesi?.vendorId == null || sesi.plantId == null) redirect('/login');
   const scope = sesi.vendorId;
+  const earlyPrint = await canPrintBeforeShipment(getReadDb());
+  const portalStatus = {
+    SHIPPED: 'Dikirim', PARTIAL: 'Diterima sebagian',
+    ISSUED: earlyPrint ? 'Belum diunduh' : 'Order baru',
+    DOWNLOADED: earlyPrint ? 'Menunggu konfirmasi kirim' : 'Sudah diunduh',
+  };
+  const statusLabels: Record<string, string> = { ...STATUS_LABEL, ...portalStatus };
 
   const sp = await searchParams;
   const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
@@ -82,7 +83,7 @@ export default async function PortalPage({
           <StatCard
             label={portalStatus.ISSUED}
             value={hitungan.terbit}
-            hint="Unduh dokumen order"
+            hint={earlyPrint ? "Unduh dokumen order" : "Konfirmasi kirim untuk membuka dokumen"}
             icon={Download}
           />
         </StaggerItem>

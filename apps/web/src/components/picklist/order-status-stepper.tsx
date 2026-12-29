@@ -25,7 +25,7 @@ const EXPLANATION: Record<PicklistStatus, string> = {
 };
 
 /** Alur ringkas agar pengguna langsung tahu posisi order dan langkah berikutnya. */
-export function OrderStatusStepper({ status }: { status: PicklistStatus }) {
+export function OrderStatusStepper({ status, earlyPrint }: { status: PicklistStatus; earlyPrint: boolean }) {
   if (status === 'CANCELLED') {
     return (
       <div className="flex items-center gap-3 rounded-card border border-ng/25 bg-ng/8 px-5 py-4 text-ng">
@@ -40,7 +40,8 @@ export function OrderStatusStepper({ status }: { status: PicklistStatus }) {
     );
   }
 
-  const current = CURRENT_STEP[status];
+  const steps = earlyPrint ? STEPS : STEPS.filter(label => label !== 'Diunduh');
+  const current = earlyPrint ? CURRENT_STEP[status] : Math.max(0, CURRENT_STEP[status] - 1);
 
   return (
     <section
@@ -48,8 +49,8 @@ export function OrderStatusStepper({ status }: { status: PicklistStatus }) {
       aria-label="Alur status order"
     >
       <div className="scroll-slim overflow-x-auto pb-1">
-        <ol className="grid min-w-[520px] grid-cols-5">
-          {STEPS.map((label, index) => {
+        <ol className={cn("grid min-w-[520px]", earlyPrint ? "grid-cols-5" : "grid-cols-4")}>
+          {steps.map((label, index) => {
             const done = index < current;
             const active = index === current;
             return (
@@ -92,7 +93,7 @@ export function OrderStatusStepper({ status }: { status: PicklistStatus }) {
           })}
         </ol>
       </div>
-      <p className="mt-3 text-[13px] text-ink-muted">{EXPLANATION[status]}</p>
+      <p className="mt-3 text-[13px] text-ink-muted">{!earlyPrint && current === 0 ? 'Menunggu konfirmasi kirim dari supplier. Semua dokumen tersedia setelah konfirmasi.' : EXPLANATION[status]}</p>
     </section>
   );
 }

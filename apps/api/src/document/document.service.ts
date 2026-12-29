@@ -395,8 +395,11 @@ export class DocumentService {
       );
     }
 
-    if (row.pdfReadyAt === null && row.status === 'ISSUED') {
+    if (row.pdfReadyAt === null && (kind === 'picklist' || kind === 'csv')) {
       throw new NotFoundException('Dokumen sedang dibuat ulang. Silakan coba lagi sebentar.');
+    }
+    if (!row.shippedAt && !(await canPrintBeforeShipment(this.db))) {
+      throw new NotFoundException('Dokumen bisa diunduh setelah konfirmasi kirim.');
     }
     if (kind === 'delivery' && !row.shippedAt) {
       throw new NotFoundException(
@@ -406,9 +409,6 @@ export class DocumentService {
 
     let path = this.path(row.picklistNo, row.revision, kind);
     if (kind === 'kanban') {
-      if (!row.shippedAt && !(await canPrintBeforeShipment(this.db))) {
-        throw new NotFoundException('Kanban bisa dicetak setelah konfirmasi kirim.');
-      }
       const cards = await this.cardsFor(picklistId, !!row.shippedAt);
       if (!cards.length) throw new NotFoundException('Tidak ada kanban untuk pengiriman ini.');
       path = this.cardPath(row.picklistNo, row.revision, cards.map(c => c.id));

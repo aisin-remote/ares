@@ -99,7 +99,7 @@ export function pickRecoveryPoItem(
 // ─── §3 Transisi status ─────────────────────────────────────────────────────
 
 export const PICKLIST_TRANSITIONS: Record<PicklistStatus, readonly PicklistStatus[]> = {
-  ISSUED: ['DOWNLOADED', 'CANCELLED'],
+  ISSUED: ['DOWNLOADED', 'SHIPPED', 'CANCELLED'],
   DOWNLOADED: ['SHIPPED', 'CANCELLED'],
   SHIPPED: ['PARTIAL', 'COMPLETE'],
   PARTIAL: ['COMPLETE', 'RECOVERED'],

@@ -75,7 +75,7 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
         title={orderNo}
         description={`${picklist.vendorName} — kirim ${tanggal(picklist.deliveryDate)} jam ${jam(picklist.arrivalTime)}${penanda ? ` · ${penanda.label}` : ''}`}
         actions={
-          picklist.pdfReadyAt && picklist.status !== 'CANCELLED' ? (
+          (earlyPrint || picklist.shippedAt) && picklist.pdfReadyAt && picklist.status !== 'CANCELLED' ? (
             <UnduhDokumen
               kanban={showKanban}
               picklistId={picklist.publicId}
@@ -86,6 +86,8 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
             <span className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-5 text-[14px] font-semibold text-ink-muted">
               {picklist.status === 'CANCELLED' ? (
                 'Order dibatalkan — dokumen tidak bisa dicetak'
+              ) : !earlyPrint && !picklist.shippedAt ? (
+                'Dokumen tersedia setelah supplier mengonfirmasi pengiriman'
               ) : (
                 <>
                   <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />
@@ -100,7 +102,7 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
       <OrderNeighborNav {...neighbors} basePath="/picklist" />
 
       <Reveal className="mb-5">
-        <OrderStatusStepper status={picklist.status} />
+        <OrderStatusStepper earlyPrint={earlyPrint} status={picklist.status} />
       </Reveal>
 
       <Reveal>

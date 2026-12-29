@@ -52,16 +52,14 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
   const showKanban = picklist.lines.some(l => l.usesKanban && l.kanbanCount > 0 &&
     (picklist.shippedAt ? (l.boxShipped ?? 0) > 0 : earlyPrint));
   const penanda = penandaKedatangan(picklist.deliveryDate, picklist.arrivalTime, picklist.status);
-  // F-29: form konfirmasi baru muncul setelah dokumen diunduh; 6.3.4: sesudah
-  // SHIPPED angkanya beku di layar ini.
-  const bisaKonfirmasi = picklist.status === 'DOWNLOADED';
+  const bisaKonfirmasi = picklist.status === 'DOWNLOADED' || (!earlyPrint && picklist.status === 'ISSUED');
   const sudahKirim = picklist.shippedAt !== null;
   const aksiUtama =
     picklist.status === 'CANCELLED' ? (
       <span className="inline-flex h-11 items-center rounded-full border border-line px-5 text-[14px] font-semibold text-ink-muted">
         Order dibatalkan pabrik
       </span>
-    ) : picklist.status === 'ISSUED' ? (
+    ) : earlyPrint && picklist.status === 'ISSUED' ? (
       <UnduhDokumen
         kanban={showKanban}
         picklistId={picklist.publicId}
@@ -97,10 +95,10 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
       <OrderNeighborNav {...neighbors} basePath="/portal" />
 
       <Reveal className="mb-5">
-        <OrderStatusStepper status={picklist.status} />
+        <OrderStatusStepper earlyPrint={earlyPrint} status={picklist.status} />
       </Reveal>
 
-      {picklist.status !== 'CANCELLED' ? (
+      {picklist.status !== 'CANCELLED' && (sudahKirim || earlyPrint) ? (
         <div id="dokumen" className="scroll-mt-5">
           <Reveal className="mb-5">
             <Card>
@@ -110,7 +108,7 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
                 subtitle={
                   sudahKirim
                     ? showKanban ? 'Cetak ' + totalBox + ' kanban sesuai jumlah box yang dikirim.' : 'Bawa Delivery Sheet bersama barang.'
-                    : !earlyPrint && totalBox > 0 ? 'Kanban tersedia setelah konfirmasi kirim sesuai jumlah box yang dikirim.' : 'Unduh dokumen untuk order ini.'
+                    : 'Unduh dokumen untuk order ini.'
                 }
               />
               <CardDivider />
@@ -177,7 +175,7 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
               title={bisaKonfirmasi ? 'Konfirmasi kirim' : 'Yang dikirim'}
               subtitle={
                 bisaKonfirmasi
-                  ? 'Isi box yang benar-benar naik truk per part, ETA, dan nomor kendaraan'
+                  ? earlyPrint ? 'Isi jumlah kirim per part, ETA, dan nomor kendaraan.' : 'Isi jumlah kirim, ETA, dan nomor kendaraan. Semua dokumen tersedia setelah konfirmasi.'
                   : sudahKirim
                     ? 'Jumlah kirim sudah dikonfirmasi dan tidak bisa diubah dari portal; perubahan lewat PPIC'
                     : picklist.status === 'ISSUED'

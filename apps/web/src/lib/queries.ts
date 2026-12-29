@@ -1,3 +1,4 @@
+import { canPrintBeforeShipment } from '@ares/db';
 import 'server-only';
 import {
   getReadDb,
@@ -299,6 +300,7 @@ export async function getDashboardSummary(schedule?: {
   deliveryPlantId?: number | null;
 }) {
   const db = getDb();
+  const earlyPrint = await canPrintBeforeShipment(db);
   const { startDate, endDate } = getDeliveryDateRange({
     start_date: schedule?.startDate ?? hariIniJakarta(),
     end_date: schedule?.endDate ?? hariIniJakarta(),
@@ -477,12 +479,13 @@ export async function getDashboardSummary(schedule?: {
   type Document = { publicId: string; number: string; deliveryDate: string; arrivalTime: string; pendingDownload: boolean; pendingConfirmation: boolean };
   const byVendor = new Map<number, { vendorId: number; vendorName: string; orders: Document[]; belumUnduh: number; belumKonfirmasi: number }>();
   for (const row of reminderOrders) {
+    if (!earlyPrint && !row.confirmReminderAt) continue;
     let vendor = byVendor.get(row.vendorId);
     if (!vendor) {
       vendor = { vendorId: row.vendorId, vendorName: row.vendorName, orders: [], belumUnduh: 0, belumKonfirmasi: 0 };
       byVendor.set(row.vendorId, vendor);
     }
-    const pendingDownload = row.status === 'ISSUED' && !row.downloadedAt && !!row.downloadReminderAt;
+    const pendingDownload = earlyPrint && row.status === 'ISSUED' && !row.downloadedAt && !!row.downloadReminderAt;
     const pendingConfirmation = !!row.confirmReminderAt;
     if (pendingDownload) vendor.belumUnduh++;
     if (pendingConfirmation) vendor.belumKonfirmasi++;
@@ -884,12 +887,13 @@ export async function getNavNotifications(opts: {
       : Promise.resolve([{ value: 0, reference: null }]),
   ]);
 
+  const earlyPrint = await canPrintBeforeShipment(db);
   const portal = opts.vendorId != null;
   const items: NavNotification[] = [
     {
       id: 'order-not-downloaded',
-      title: 'Order Sheet belum diunduh',
-      detail: portal
+      title: earlyPrint ? 'Order Sheet belum diunduh' : 'Order baru menunggu konfirmasi',
+      detail: !earlyPrint ? 'Dokumen tersedia setelah supplier mengonfirmasi pengiriman.' : portal
         ? 'Order baru menunggu diunduh dan dicetak.'
         : 'Supplier belum mengunduh dokumen order.',
       href: portal ? '/portal' : '/picklist?status=ISSUED',
@@ -1046,6 +1050,7 @@ export async function listPicklists(
         shippedAt: picklistHeaders.shippedAt,
         createdAt: picklistHeaders.createdAt,
         lineCount: sql<number>`(select count(*) from ${picklistLines} where ${picklistLines.picklistId} = ${picklistHeaders.id})`,
+        hasShippedCards: sql<number>`exists(select 1 from ${picklistLines} where ${picklistLines.picklistId} = ${picklistHeaders.id} and ${picklistLines.usesKanban} and ${picklistLines.boxShipped} > 0)`,
         boxOrdered: sql<number>`(select coalesce(sum(case when ${picklistLines.usesKanban} then ${picklistLines.boxOrdered} else 0 end), 0) from ${picklistLines} where ${picklistLines.picklistId} = ${picklistHeaders.id})`,
       })
       .from(picklistHeaders)

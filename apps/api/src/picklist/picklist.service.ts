@@ -43,6 +43,7 @@ import {
   type Database,
   type Transaction,
   poItemUsage,
+  canPrintBeforeShipment,
 } from '@ares/db';
 import {
   pickPoItem,
@@ -57,7 +58,6 @@ import {
   confirmShipment,
   overrideShippedBoxes,
   InvalidTransitionError,
-  PICKLIST_TRANSITIONS,
   ShipmentError,
   assignCutoff,
   deliveryForCutoff,
@@ -967,8 +967,7 @@ export class PicklistService {
   /**
    * F-30 / 6.3: konfirmasi kirim oleh supplier — satu transaksi.
    *
-   * Header → SHIPPED (ISSUED lewat DOWNLOADED dulu: supplier yang mengonfirmasi
-   * jelas sudah memegang dokumennya), kanban yang dikirim → SHIPPED + event,
+   * Header → SHIPPED setelah konfirmasi. Waktu unduh dicatat terpisah,
    * line kurang → SHORT. Sisa selalu membuat header recovery berikutnya dengan
    * base order sama dan RR +1; kanban sisa pindah dan tetap PRINTED (F-25).
    * Setelah SHIPPED tidak bisa diubah lagi dari portal (6.3.4).
@@ -993,10 +992,8 @@ export class PicklistService {
         .for('update');
       if (!pl) throw new NotFoundException('Order Sheet tidak ditemukan');
 
-      // F-29: supplier wajib mengunduh Order Sheet dan kanban sebelum
-      // konfirmasi kirim — kanban yang ditempel di box berasal dari unduhan itu.
-      if (pl.status === 'ISSUED') {
-        throw new ConflictException('Unduh Order Sheet dan kanban dulu sebelum konfirmasi kirim');
+      if (pl.status === 'ISSUED' && await canPrintBeforeShipment(tx)) {
+        throw new ConflictException('Unduh Order Sheet dulu sebelum konfirmasi kirim');
       }
       try {
         assertTransition('picklist', pl.status, 'SHIPPED');
@@ -1896,33 +1893,22 @@ export class PicklistService {
     };
   }
 
-  /**
-   * F-29: unduhan pertama oleh supplier menandai picklist DOWNLOADED.
-   *
-   * Header dikunci agar unduhan PDF dan kanban bersamaan hanya mencatat
-   * satu timestamp dan satu audit DOWNLOAD dalam transaksi yang sama.
-   *
-   * Status asal diambil dari tabel transisi di domain, bukan ditulis ulang di
-   * sini (aturan repo 3).
-   */
+  /** Unduhan setelah konfirmasi hanya mencatat waktu, tanpa memundurkan status. */
   async markDownloaded(id: number, vendorId: number, plantId?: number, userId?: number): Promise<void> {
-    const dariMana = (
-      Object.keys(PICKLIST_TRANSITIONS) as Array<keyof typeof PICKLIST_TRANSITIONS>
-    ).filter((dari) => PICKLIST_TRANSITIONS[dari].includes('DOWNLOADED'));
-    if (dariMana.length === 0) return;
 
     await this.db.transaction(async (tx) => {
       const [pl] = await tx.select().from(picklistHeaders).where(and(
         eq(picklistHeaders.id, id), eq(picklistHeaders.vendorId, vendorId),
         plantId ? eq(picklistHeaders.plantId, plantId) : undefined,
-        inArray(picklistHeaders.status, dariMana),
+        ne(picklistHeaders.status, 'CANCELLED'),
       )).for('update');
-      if (!pl) return;
+      if (!pl || pl.downloadedAt) return;
+      const status = pl.status === 'ISSUED' ? 'DOWNLOADED' : pl.status;
       const downloadedAt = new Date();
-      await tx.update(picklistHeaders).set({ status: 'DOWNLOADED', downloadedAt })
+      await tx.update(picklistHeaders).set({ status, downloadedAt })
         .where(eq(picklistHeaders.id, id));
       if (userId) await writeAudit(tx, 'TT_PICKLIST_H', id, 'DOWNLOAD', userId,
-        { status: pl.status }, { status: 'DOWNLOADED', downloadedAt });
+        { status: pl.status }, { status, downloadedAt });
     });
   }
 

@@ -19,6 +19,7 @@ import {
   vendors,
   sql,
   type Database,
+  canPrintBeforeShipment,
 } from '@ares/db';
 import { dueReminderKinds, noticeResendBlock, orderSheetDisplayNo } from '@ares/domain';
 import type { PicklistNoticeKind } from '@ares/contracts';
@@ -204,6 +205,12 @@ export class NotifyService {
       return { recipients: 0, sent: false };
     }
 
+    const earlyPrint = await canPrintBeforeShipment(this.db);
+    if (!earlyPrint && job.kind === 'REMINDER_NOT_DOWNLOADED') {
+      await this.db.update(emailDeliveries).set({ status: 'SKIPPED', finishedAt: new Date(),
+        lastError: 'Dokumen tersedia setelah konfirmasi kirim.' }).where(eq(emailDeliveries.id, delivery.id));
+      return { recipients: 0, sent: false };
+    }
     // Semua akun vendor itu yang punya email dan masih aktif (8.4).
     const penerima = await this.db
       .select({ email: users.email, name: users.name })
@@ -236,7 +243,8 @@ export class NotifyService {
       `Tanggal kirim : ${pl.deliveryDate} jam ${String(pl.arrivalTime).slice(0, 5)}`,
       `Isi           : ${Number(pl.lineCount)} part, ${Number(pl.boxOrdered)} box`,
       '',
-      `Unduh Order Sheet, lalu konfirmasi kirim di portal: ${portal}`,
+      earlyPrint ? 'Unduh Order Sheet, lalu konfirmasi kirim di ' + portal
+        : 'Konfirmasi jumlah kirim untuk mengunduh dokumen di ' + portal,
       '',
       'Email ini dikirim otomatis oleh ARES e-Kanban.',
     ].join('\n');
@@ -378,7 +386,8 @@ export class NotifyService {
 
   /** F-08: klaim dan kirim pengingat yang jatuh tempo, satu kali per picklist dan jenis. */
   async sendDueReminders(now = new Date()): Promise<{ processed: number }> {
-    const [picklists, settings] = await Promise.all([
+    const [earlyPrint, picklists, settings] = await Promise.all([
+      canPrintBeforeShipment(this.db),
       this.db
         .select({
           id: picklistHeaders.id,
@@ -425,6 +434,7 @@ export class NotifyService {
       );
 
       for (const kind of due) {
+        if (!earlyPrint && kind === 'NOT_DOWNLOADED') continue;
         const column =
           kind === 'NOT_DOWNLOADED'
             ? picklistHeaders.downloadReminderAt

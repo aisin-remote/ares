@@ -1,6 +1,10 @@
 import { packagingFixture } from '../sap/packaging.fixture';
 import 'reflect-metadata';
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+const printEarly = vi.hoisted(() => vi.fn(async () => true));
+vi.mock('@ares/db', async importOriginal => ({
+  ...await importOriginal<typeof import('@ares/db')>(), canPrintBeforeShipment: printEarly,
+}));
 import {
   BadRequestException,
   ConflictException,
@@ -915,6 +919,20 @@ describe('PicklistService.confirmShipment (F-30, 6.3, F-25)', () => {
     expect(orderSheetDisplayNo(recovery.picklistNo, recovery.revision)).toBe(
       `${issued.picklistNo.slice(0, -2)}01`,
     );
+  });
+
+  it('konfirmasi langsung saat cetak ditunda, unduhan pertama tidak mengubah SHIPPED', async () => {
+    const issued = await svc.issueManual(
+      { vendorId, deliveryDate: '2026-09-25', lines: [{ vendorPartId: vpA, boxes: 1 }] }, actor,
+    );
+    const line = (await svc.get(issued.id, null)).lines[0]!;
+    printEarly.mockResolvedValueOnce(false);
+    await svc.confirmShipment(issued.id, { lines: [{ picklistLineId: line.id, boxShipped: 1 }] },
+      { vendorId, userId: actor.userId });
+    const read = async () => (await db.select().from(picklistHeaders).where(eq(picklistHeaders.id, issued.id)))[0]!;
+    expect(await read()).toMatchObject({ status: 'SHIPPED', downloadedAt: null });
+    await svc.markDownloaded(issued.id, vendorId);
+    expect(await read()).toMatchObject({ status: 'SHIPPED', downloadedAt: expect.any(Date) });
   });
 
   it('belum diunduh → 409; melebihi order → 422; vendor lain → 404; line tidak lengkap → 422', async () => {

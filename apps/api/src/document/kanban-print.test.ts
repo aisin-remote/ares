@@ -80,10 +80,17 @@ it.each([0, 1])('mengunci PDF dan ZIP sebelum konfirmasi revisi %i', async revis
   await writeFile(base + '-picklist.pdf', 'sheet');
   await writeFile(base + '-kanban.pdf', 'old');
   await expect(service.fileFor(1, 'kanban', 3)).rejects.toThrow('setelah konfirmasi');
+  for (const kind of ['picklist', 'csv', 'delivery'] as const) {
+    await expect(service.fileFor(1, kind, 3)).rejects.toThrow('setelah konfirmasi');
+  }
+  await expect(service.bundle(1, 3)).rejects.toThrow('setelah konfirmasi');
+  header.shippedAt = new Date();
+  header.status = 'SHIPPED';
+  expect((await service.fileFor(1, 'picklist', 3)).path).toBe(base + '-picklist.pdf');
   const { data } = await service.bundle(1, 3);
   expect(data.includes('order-sheet.pdf')).toBe(true);
   expect(data.includes('kanban.pdf')).toBe(false);
-  expect(queue.add).not.toHaveBeenCalled();
+  expect(queue.add).toHaveBeenCalledTimes(1);
 });
 
 it('mode awal 30, kirim 15+8, recovery 7, cetak ulang memakai file yang sama', async () => {

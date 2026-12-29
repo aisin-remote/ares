@@ -129,7 +129,7 @@ describe('transisi status picklist & kanban (PRD §3)', () => {
     expect(canTransition('picklist', 'SHIPPED', 'PARTIAL')).toBe(true);
     expect(canTransition('picklist', 'SHIPPED', 'COMPLETE')).toBe(true);
     expect(canTransition('picklist', 'PARTIAL', 'COMPLETE')).toBe(true);
-    expect(canTransition('picklist', 'ISSUED', 'SHIPPED')).toBe(false);
+    expect(canTransition('picklist', 'ISSUED', 'SHIPPED')).toBe(true);
   });
 
   describe('order asal selesai lewat recovery', () => {
