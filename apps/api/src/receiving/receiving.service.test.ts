@@ -526,6 +526,27 @@ describe('sesi scan: buka → 5 scan (1 dobel, 1 picklist lain) → tutup → ou
       expect(receipt?.status).toBe('CLOSED');
     });
 
+    it.each([
+      ['datang sebagian', 1],
+      ['tidak datang sama sekali', 0],
+    ])('PO habis dipakai order asal dan part %s → recovery tetap terbit otomatis', async (_kasus, diterima) => {
+      const order = await issue([{ vendorPartId: vpA, boxes: 2 }]);
+      const terpakai = async () => (await poItemUsage(db, [`46${stamp}`])).get(`46${stamp}:00010`)!;
+      const setQtyPo = (openQty: number) => db.update(poLines).set({ openQty }).where(and(eq(poLines.partId, partA),
+        inArray(poLines.poId, db.select({ id: poHeaders.id }).from(poHeaders).where(eq(poHeaders.sapPoNo, `46${stamp}`)))));
+      const penuh = await terpakai();
+      await setQtyPo(penuh);
+      try {
+        const { closed } = await receivePartly(order, diterima);
+        expect(closed.recoveryError).toBeNull();
+        expect(closed.recovery).toMatchObject({ revision: 1, lineCount: 1 });
+        // Diterima + recovery = qty order asal: PO tidak terhitung dobel.
+        expect(await terpakai()).toBe(penuh);
+      } finally {
+        await setQtyPo(1_000_000);
+      }
+    });
+
     it('recovery yang gagal terbit disimpan, lalu diterbitkan PPIC setelah PO bulan kirimnya ada', async () => {
       // Recovery jatuh 1 Oktober, sedangkan PO uji hanya September.
       const order = await issue([{ vendorPartId: vpA, boxes: 2 }], true, '2026-09-30');

@@ -441,6 +441,22 @@ export class ReceivingService {
           .where(eq(picklistHeaders.id, pl.id));
       }
 
+      // Ditutup SEBELUM recovery dibuat: sisa PO (poItemUsage, F-19) hanya
+      // mengakui receipt CLOSED. Bila masih OPEN, order asal terhitung penuh
+      // dan recovery-nya ditolak karena PO dianggap habis.
+      await tx
+        .update(receiptHeaders)
+        .set({
+          status: 'CLOSED',
+          closedAt: now,
+          // Order claim tidak dikirim sebagai GR baru, jadi tidak dikonfirmasi.
+          confirmedAt: pl.type === 'CLAIM' ? null : now,
+          confirmedById: pl.type === 'CLAIM' ? null : actor.userId,
+          userId: actor.userId,
+          note: reason?.trim() || null,
+        })
+        .where(eq(receiptHeaders.id, s.id));
+
       /*
        * Kurang saat diterima = kurang juga buat supplier. Order Sheet recovery
        * terbit otomatis di sini, sama seperti saat supplier mengaku kirim
@@ -483,13 +499,6 @@ export class ReceivingService {
       await tx
         .update(receiptHeaders)
         .set({
-          status: 'CLOSED',
-          closedAt: now,
-          // Order claim tidak dikirim sebagai GR baru, jadi tidak dikonfirmasi.
-          confirmedAt: pl.type === 'CLAIM' ? null : now,
-          confirmedById: pl.type === 'CLAIM' ? null : actor.userId,
-          userId: actor.userId,
-          note: reason?.trim() || null,
           recoveryPicklistId: recovery?.id ?? null,
           recoveryPending: recoveryError ? { error: recoveryError as string, items: recoveryItems } : null,
         })
