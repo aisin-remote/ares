@@ -135,7 +135,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     </CardBody>
   </Card>;
   return <MasterEntityPage rawEntity="vendorCutoffs" searchParams={searchParams} view={{
-    path: '/settings/cutoff', section: 'Setting', title: 'Cutoff Supplier',
+    section: 'Setting', title: 'Cutoff Supplier',
     description: 'Hari cutoff, waktu kedatangan, dan batas pengingat per supplier',
     listFields: ['vendorId', 'workdays', 'leadDays', 'arrivalTime', 'isActive'], intro,
   }} />;

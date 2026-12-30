@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { BarChart3, Boxes, CalendarDays, Clock3, Eye, FileText } from 'lucide-react';
-import { orderSheetDisplayNo } from '@ares/domain';
+import { orderSheetDisplayNo, pageNumber, searchText } from '@ares/domain';
 import { listPicklists } from '@/lib/queries';
 import { getSessionUser } from '@/lib/session';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Table, Th, Td, EmptyState } from '@/components/ui/table';
@@ -24,20 +26,24 @@ const SELESAI = ['COMPLETE', 'RECOVERED', 'CANCELLED'] as const;
 export default async function RiwayatPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; q?: string }>;
 }) {
   const sesi = await getSessionUser();
   if (sesi?.vendorId == null || sesi.plantId == null) redirect('/login');
 
   const sp = await searchParams;
-  const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
+  const page = pageNumber(sp.page);
+  const q = searchText(sp.q);
 
   const { data, meta } = await listPicklists(sesi.vendorId, {
     page,
     perPage: PER_PAGE,
     plantId: sesi.plantId,
     statuses: [...SELESAI],
+    q,
   });
+  const emptyMessage = q ? `Tidak ada order yang cocok dengan “${q}”.`
+    : 'Belum ada order yang selesai. Order yang sudah diterima gudang akan pindah ke sini otomatis.';
 
   return (
     <>
@@ -50,10 +56,12 @@ export default async function RiwayatPage({
       <Reveal>
         <Card>
           <CardHeader icon={BarChart3} title="Order selesai" subtitle={`${meta.total} dokumen`} />
+          <div className="px-6 pb-5">
+            <LiveSearch placeholder="Cari nomor order, PO, atau part" width="sm:w-96" />
+          </div>
           {data.length === 0 ? (
             <div className="border-t border-line px-5 py-10 text-center text-[14px] leading-6 text-ink-muted md:hidden">
-              Belum ada order yang selesai. Order yang sudah diterima gudang akan pindah ke sini
-              otomatis.
+              {emptyMessage}
             </div>
           ) : (
             <div className="divide-y divide-line border-t border-line md:hidden">
@@ -134,8 +142,7 @@ export default async function RiwayatPage({
               <tbody>
                 {data.length === 0 ? (
                   <EmptyState colSpan={7}>
-                    Belum ada order yang selesai. Order yang sudah diterima gudang pindah ke sini
-                    otomatis.
+                    {emptyMessage}
                   </EmptyState>
                 ) : (
                   data.map((p) => (
@@ -185,32 +192,9 @@ export default async function RiwayatPage({
               </tbody>
             </Table>
           </div>
+          <Pagination meta={meta} />
         </Card>
       </Reveal>
-
-      {meta.totalPages > 1 ? (
-        <div className="mt-5 flex items-center gap-4 text-[14px] text-ink-muted">
-          <span>
-            Halaman {meta.page} dari {meta.totalPages}
-          </span>
-          {meta.page > 1 ? (
-            <Link
-              href={`/portal/riwayat?page=${meta.page - 1}`}
-              className="font-semibold text-ink hover:underline"
-            >
-              Sebelumnya
-            </Link>
-          ) : null}
-          {meta.page < meta.totalPages ? (
-            <Link
-              href={`/portal/riwayat?page=${meta.page + 1}`}
-              className="font-semibold text-ink hover:underline"
-            >
-              Berikutnya
-            </Link>
-          ) : null}
-        </div>
-      ) : null}
     </>
   );
 }

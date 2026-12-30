@@ -1,18 +1,20 @@
 import Link from 'next/link';
 import { notFound, unstable_rethrow } from 'next/navigation';
-import { ChevronLeft, ChevronRight, ClipboardCheck, Search } from 'lucide-react';
+import { ClipboardCheck, Search } from 'lucide-react';
+import { pageNumber, searchText } from '@ares/domain';
 import { getEntityDef, isMasterEntity, isStagingMasterEntity, stagingMasterDef, type StagingMasterList, type MasterEntity } from '@ares/contracts';
 import { getMasterOptions, listMaster } from '@/lib/queries';
 import { PageHeader } from '@/components/ui/page-header';
 import { Reveal } from '@/components/motion/reveal';
 import { getSessionUser } from '@/lib/session';
 import { MasterTable } from './master-table';
-import { CutoffSearch } from './cutoff-search';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { apiFetch, ApiRequestError } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import type { RefOptions } from './master-form';
 
-type View = { path?: string; section?: string; title?: string; description?: string; listFields?: string[]; formFields?: string[]; allowCreate?: boolean; intro?: React.ReactNode };
+type View = { section?: string; title?: string; description?: string; listFields?: string[]; formFields?: string[]; allowCreate?: boolean; intro?: React.ReactNode };
 
 /** Pola master generik Avicenna, dipakai juga oleh tiga menu setting. */
 export async function MasterEntityPage({ rawEntity, searchParams, view = {} }: {
@@ -32,8 +34,8 @@ export async function MasterEntityPage({ rawEntity, searchParams, view = {} }: {
   if (entity === 'users' && user.role !== 'admin')
     def.fields = def.fields.filter(field => field.name !== 'otpEnabled');
   const sp = await searchParams;
-  const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
-  const search = sp.q?.trim() || undefined;
+  const page = pageNumber(sp.page);
+  const search = searchText(sp.q) || undefined;
   let result: StagingMasterList | Awaited<ReturnType<typeof listMaster>>;
   try {
     result = entity === 'vendorCutoffs' ? await apiFetch<StagingMasterList>(`/sap/master/cutoffs?${new URLSearchParams({ page: String(page), q: search ?? '' })}`)
@@ -64,19 +66,10 @@ export async function MasterEntityPage({ rawEntity, searchParams, view = {} }: {
     refLabels[field.name] = Object.fromEntries((options[field.refEntity] ?? []).map((option) => [String(option.value),
       entity === 'vendorCutoffs' && field.name === 'vendorId' ? option.label : option.short ?? option.label]));
   }
-  const path = view.path ?? `/master/${entity}`;
   const title = view.title ?? def.label;
   const isCutoff = entity === 'vendorCutoffs' && !view.formFields;
   const canViewReadiness = entity === 'vendors' && user.permissions.includes('picklist.issue');
-  const searchForm = isCutoff ? <CutoffSearch query={search ?? ''} /> : <form action={path} className="flex flex-wrap items-center gap-2">
-    <div className="relative min-w-0 flex-1">
-      <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-ink-muted" strokeWidth={1.8} aria-hidden />
-      <input type="search" name="q" defaultValue={search ?? ''} key={search ?? ''}
-        placeholder={`Cari ${def.label.toLowerCase()}`}
-        aria-label={`Cari ${def.label}`}
-        className="h-11 w-full min-w-0 rounded-full border border-line bg-card pl-11 pr-4 text-[14px] outline-none transition-colors duration-200 placeholder:text-ink-muted focus:border-line-strong sm:w-72" />
-    </div>
-  </form>;
+  const searchForm = <LiveSearch placeholder={isCutoff ? 'Cari nama atau kode supplier' : `Cari ${def.label.toLowerCase()}`} />;
 
   return <>
     <PageHeader
@@ -97,26 +90,7 @@ export async function MasterEntityPage({ rawEntity, searchParams, view = {} }: {
           <h2 className="text-lg font-bold">Pengaturan cutoff supplier</h2>
           <p className="mt-1 text-sm text-ink-muted">{meta.total} jadwal{search ? ` untuk pencarian “${search}”` : ''} · klik Ubah untuk mengedit lewat drawer.</p>
         </> : undefined}
-        toolbar={isCutoff ? searchForm : undefined} />
+        toolbar={isCutoff ? searchForm : undefined} footer={<Pagination meta={meta} />} />
     </section></Reveal>
-    {meta.totalPages > 1 ? <nav className="mt-5 flex items-center justify-between text-[14px]">
-      <span className="text-ink-muted">Halaman {meta.page} dari {meta.totalPages}</span>
-      <div className="flex gap-2">
-        <PageLink path={path} page={meta.page - 1} disabled={meta.page <= 1} search={search} direction="prev">Sebelumnya</PageLink>
-        <PageLink path={path} page={meta.page + 1} disabled={meta.page >= meta.totalPages} search={search} direction="next">Berikutnya</PageLink>
-      </div>
-    </nav> : null}
   </>;
-}
-
-function PageLink({ path, page, disabled, search, direction, children }: {
-  path: string; page: number; disabled: boolean; search?: string; direction: 'prev' | 'next'; children: React.ReactNode;
-}) {
-  const Icon = direction === 'prev' ? ChevronLeft : ChevronRight;
-  const content = <>{direction === 'prev' ? <Icon className="size-4" strokeWidth={2} aria-hidden /> : null}{children}{direction === 'next' ? <Icon className="size-4" strokeWidth={2} aria-hidden /> : null}</>;
-  const className = 'inline-flex h-10 items-center gap-1.5 rounded-full border border-line bg-card px-4 font-medium transition-colors duration-200 hover:border-line-strong hover:bg-surface';
-  if (disabled) return <span aria-disabled className={`${className} opacity-45`}>{content}</span>;
-  const query = new URLSearchParams({ page: String(page) });
-  if (search) query.set('q', search);
-  return <Link href={`${path}?${query.toString()}`} className={className}>{content}</Link>;
 }

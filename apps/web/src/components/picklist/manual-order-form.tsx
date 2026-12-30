@@ -28,6 +28,7 @@ function poTersedia(part: OrderOption['parts'][number], deliveryDate: string) {
   return {
     sisa: berlaku.reduce((total, po) => total + po.remainingPcs, 0),
     qtyPo: berlaku.reduce((total, po) => total + po.openQty, 0),
+    adaItem: berlaku.length > 0,
     nomor: berlaku.map((po) => `PO ${po.sapPoNo}/${po.item}: sisa ${po.remainingPcs} dari ${po.openQty} ${part.uom}`).join('\n'),
   };
 }
@@ -91,7 +92,17 @@ export function ManualOrderForm({
     0,
   );
   const masalahMaster = vendor?.setupIssues ?? [];
-  const partTanpaPo = (vendor?.parts ?? []).filter((part) => orderQuantityLimit(poTersedia(part, deliveryDate).sisa, part.qtyPerBox, part.usesKanban) <= 0);
+  const kendalaPo = (vendor?.parts ?? []).flatMap((part) => {
+    const po = poTersedia(part, deliveryDate);
+    if (orderQuantityLimit(po.sisa, part.qtyPerBox, part.usesKanban) > 0) return [];
+    const alasan = !po.adaItem ? 'Tidak ada item PO aktif untuk tanggal kirim ini'
+      : po.sisa <= 0 ? `Sisa PO habis (0 dari ${po.qtyPo} ${part.uom})`
+      : !Number.isFinite(po.sisa) ? 'Sisa PO tidak valid'
+      : part.usesKanban && (!Number.isSafeInteger(part.qtyPerBox) || part.qtyPerBox < 1)
+        ? 'Qty per kanban belum valid'
+        : `Sisa ${po.sisa} ${part.uom}, minimal ${part.usesKanban ? part.qtyPerBox : 1} ${part.uom}${part.usesKanban ? ' untuk 1 kanban' : ''}`;
+    return [{ id: part.id, partNo: part.partNo, alasan }];
+  });
   const invalidQuantity = (vendor?.parts ?? []).some(part => {
     const value = boxesByPart[part.id] ?? '';
     return value !== '' && (!Number.isSafeInteger(Number(value)) || Number(value) < 0);
@@ -258,12 +269,12 @@ export function ManualOrderForm({
           'mt-5 flex items-start gap-3 rounded-2xl border px-4 py-3 text-[14px]',
           masalahMaster.length > 0
             ? 'border-ng/25 bg-ng/8 text-ng'
-            : partTanpaPo.length > 0
+            : kendalaPo.length > 0
               ? 'border-warn/35 bg-warn/10 text-warn'
               : 'border-ok/30 bg-ok/10 text-ok',
         )}
       >
-        {masalahMaster.length > 0 || partTanpaPo.length > 0 ? (
+        {masalahMaster.length > 0 || kendalaPo.length > 0 ? (
           <AlertTriangle className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden />
         ) : (
           <CheckCircle2 className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden />
@@ -272,8 +283,8 @@ export function ManualOrderForm({
           <p className="font-semibold">
             {masalahMaster.length > 0
               ? 'Supplier belum siap diorder'
-              : partTanpaPo.length > 0
-                ? `${partTanpaPo.length} part belum memiliki kapasitas order`
+              : kendalaPo.length > 0
+                ? `PO ${selectedPoNo} · ${kendalaPo.length} part tidak bisa dipesan`
                 : 'Supplier siap diorder'}
           </p>
           {masalahMaster.length > 0 ? <>
@@ -285,10 +296,14 @@ export function ManualOrderForm({
               <Link className="underline" href={`/master/kanban?q=${encodeURIComponent(vendorKey)}`}>Kanban</Link>
               <Link className="underline" href={`/master/vendorParts?q=${encodeURIComponent(vendorKey)}`}>Part Supplier</Link>
             </div>
-          </> : <p className="mt-0.5 opacity-85">
-            {partTanpaPo.length > 0
-                ? `Tanggal kirim ${deliveryDate} memakai PO bulan ${deliveryDate.slice(0, 7)}. Part tanpa PO, PO habis, atau sisa kurang dari satu kanban tetap diisi 0.`
-                : 'Master supplier, cutoff, part supplier, dan PO sudah tersedia untuk tanggal kirim ini.'}
+          </> : kendalaPo.length > 0 ? (
+            <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto">
+              {kendalaPo.map(({ id, partNo, alasan }) => (
+                <li key={id}><strong>{partNo}</strong> — {alasan}</li>
+              ))}
+            </ul>
+          ) : <p className="mt-0.5 opacity-85">
+            Master supplier, cutoff, part supplier, dan PO sudah tersedia untuk tanggal kirim ini.
           </p>}
         </div>
       </div>}
@@ -369,11 +384,11 @@ export function ManualOrderForm({
                               : 'border-warn/35 bg-warn/10 text-warn',
                           )}
                         >
-                          {!selectedPoNo && poNos.length > 1 ? 'Pilih nomor PO dahulu' : po.qtyPo <= 0
+                          {!selectedPoNo && poNos.length > 1 ? 'Pilih nomor PO dahulu' : !po.adaItem
                             ? 'Tidak ada di PO pilihan'
                             : po.sisa <= 0
                               ? `PO habis · 0 / ${po.qtyPo} ${part.uom}`
-                              : maxQty === 0 && part.usesKanban ? 'Sisa kurang dari 1 kanban'
+                              : maxQty === 0 ? kendalaPo.find(issue => issue.id === part.id)?.alasan
                               : pcsDipilih > po.sisa
                                 ? `PO kurang · sisa ${po.sisa} ${part.uom}`
                                 : `Sisa PO · ${po.sisa} / ${po.qtyPo} ${part.uom}`}

@@ -53,7 +53,7 @@ import { deliveryForCutoff, nextCutoff, suggestManualDelivery, orderSheetDisplay
 import type { GlobalSearchResult, NavNotification } from './shell-types';
 import { cache } from 'react';
 import { apiFetch } from './api';
-import { countOpenErrors } from './system-log';
+import { countOpenErrors, pattern } from './system-log';
 
 const getDb = getReadDb;
 
@@ -1037,6 +1037,14 @@ function addCalendarDays(date: string, days: number): string {
   return value.toISOString().slice(0, 10);
 }
 
+/** Nomor order seperti orderSheetDisplayNo, supaya nomor recovery bisa dicari persis seperti yang terlihat. */
+const orderNoText = sql<string>`case
+    when ${picklistHeaders.picklistNo} regexp '^[789][0-9]{11}$'
+      then concat(left(${picklistHeaders.picklistNo}, 10), lpad(${picklistHeaders.revision}, 2, '0'))
+    when ${picklistHeaders.revision} > 0 and ${picklistHeaders.picklistNo} not like 'claim-%'
+      then concat(${picklistHeaders.picklistNo}, ' rev ', ${picklistHeaders.revision})
+    else ${picklistHeaders.picklistNo} end`;
+
 export async function listPicklists(
   scope: VendorScope,
   opts: {
@@ -1049,9 +1057,12 @@ export async function listPicklists(
     statuses?: PicklistStatus[];
     /** Filter per jenis order, mis. hanya order claim. */
     type?: PicklistType;
+    /** Nomor order, supplier, PO, atau part. */
+    q?: string;
   },
 ) {
   const db = getDb();
+  const cari = opts.q ? pattern(opts.q) : null;
   const where = and(
     scopeVendor(scope),
     (opts.plantId == null ? undefined : eq(picklistHeaders.plantId, opts.plantId)),
@@ -1061,6 +1072,13 @@ export async function listPicklists(
     opts.statuses && opts.statuses.length > 0
       ? inArray(picklistHeaders.status, opts.statuses)
       : undefined,
+    cari ? or(
+      like(orderNoText, cari), like(vendors.name, cari), like(vendors.sapVendorNo, cari),
+      inArray(picklistHeaders.id, db.select({ id: picklistLines.picklistId }).from(picklistLines)
+        .innerJoin(vendorParts, eq(picklistLines.vendorPartId, vendorParts.id))
+        .innerJoin(parts, eq(vendorParts.partId, parts.id))
+        .where(or(like(picklistLines.sapPoNo, cari), like(parts.partNo, cari), like(parts.name, cari)))),
+    ) : undefined,
   );
 
   const [rows, totalRows] = await Promise.all([
@@ -1090,7 +1108,8 @@ export async function listPicklists(
       .orderBy(desc(picklistHeaders.id))
       .limit(opts.perPage)
       .offset((opts.page - 1) * opts.perPage),
-    db.select({ value: count() }).from(picklistHeaders).where(where),
+    db.select({ value: count() }).from(picklistHeaders)
+      .innerJoin(vendors, eq(picklistHeaders.vendorId, vendors.id)).where(where),
   ]);
 
   const total = totalRows[0]?.value ?? 0;
@@ -1378,22 +1397,14 @@ export async function listReceipts(opts: {
   q?: string;
 }) {
   const db = getDb();
-  const escaped = (opts.q ?? '').replace(/[\\%_]/g, '\\$&');
-  const pattern = '%' + escaped + '%';
-  // Samakan nomor recovery dengan orderSheetDisplayNo yang terlihat di daftar.
-  const orderNo = sql<string>`case
-    when ${picklistHeaders.picklistNo} regexp '^[789][0-9]{11}$'
-      then concat(left(${picklistHeaders.picklistNo}, 10), lpad(${picklistHeaders.revision}, 2, '0'))
-    when ${picklistHeaders.revision} > 0 and ${picklistHeaders.picklistNo} not like 'claim-%'
-      then concat(${picklistHeaders.picklistNo}, ' rev ', ${picklistHeaders.revision})
-    else ${picklistHeaders.picklistNo} end`;
+  const cari = pattern(opts.q ?? '');
   const search = opts.q ? or(
-    like(receiptHeaders.receiptNo, pattern),
+    like(receiptHeaders.receiptNo, cari),
     inArray(receiptHeaders.picklistId, db.select({ id: picklistHeaders.id }).from(picklistHeaders)
       .innerJoin(vendors, eq(picklistHeaders.vendorId, vendors.id))
-      .where(or(like(orderNo, pattern), like(vendors.name, pattern), like(vendors.sapVendorNo, pattern)))),
+      .where(or(like(orderNoText, cari), like(vendors.name, cari), like(vendors.sapVendorNo, cari)))),
     inArray(receiptHeaders.picklistId, db.select({ id: picklistLines.picklistId }).from(picklistLines)
-      .where(like(picklistLines.sapPoNo, pattern))),
+      .where(like(picklistLines.sapPoNo, cari))),
   ) : undefined;
   const where = and(
     (opts.plantId == null ? undefined : eq(receiptHeaders.plantId, opts.plantId)),
@@ -1559,14 +1570,37 @@ export type ReceiptDetail = NonNullable<Awaited<ReturnType<typeof getReceiptDeta
 
 // ─── Konsumsi MES dan antrean order (F-10–F-12) ───────────────────────────
 
-export async function listConsumptions(opts: {
-  q?: string;
-  line?: string;
-  from?: string;
-  to?: string;
-}) {
+const pageMeta = ({ page, perPage }: { page: number; perPage: number }, total: number) =>
+  ({ page, perPage, total, totalPages: Math.max(1, Math.ceil(total / perPage)) });
+
+type ConsumptionFilter = { q?: string; line?: string; from?: string; to?: string; page: number; perPage: number };
+
+export async function listConsumptions(opts: ConsumptionFilter) {
   const db = getDb();
-  return db
+  const cari = opts.q ? pattern(opts.q) : null;
+  const where = and(
+    sql`${consumptions.qty} > 0`,
+    cari
+      ? or(
+          like(parts.partNo, cari),
+          like(parts.name, cari),
+          like(vendors.name, cari),
+          like(consumptions.sourceKey, cari),
+          sql`exists (select 1 from TM_PARTS p where p.ID = ${consumptions.parentPartId} and (p.PART_NO like ${cari} or p.NAME like ${cari}))`,
+        )
+      : undefined,
+    opts.line ? eq(consumptions.line, opts.line) : undefined,
+    opts.from
+      ? gte(consumptions.occurredAt, new Date(`${opts.from}T00:00:00+07:00`))
+      : undefined,
+    opts.to
+      ? lt(
+          consumptions.occurredAt,
+          new Date(new Date(`${opts.to}T00:00:00+07:00`).getTime() + 86_400_000),
+        )
+      : undefined,
+  );
+  const [data, totalRows] = await Promise.all([db
     .select({
       id: consumptions.id,
       sourceKey: consumptions.sourceKey,
@@ -1589,61 +1623,44 @@ export async function listConsumptions(opts: {
     .innerJoin(orderQueues, eq(consumptions.queueId, orderQueues.id))
     .innerJoin(vendorParts, eq(orderQueues.vendorPartId, vendorParts.id))
     .innerJoin(vendors, eq(vendorParts.vendorId, vendors.id))
-    .where(
-      and(
-        sql`${consumptions.qty} > 0`,
-        opts.q
-          ? or(
-              like(parts.partNo, `%${opts.q}%`),
-              like(parts.name, `%${opts.q}%`),
-              sql`exists (select 1 from TM_PARTS p where p.ID = ${consumptions.parentPartId} and (p.PART_NO like ${`%${opts.q}%`} or p.NAME like ${`%${opts.q}%`}))`,
-            )
-          : undefined,
-        opts.line ? eq(consumptions.line, opts.line) : undefined,
-        opts.from
-          ? gte(consumptions.occurredAt, new Date(`${opts.from}T00:00:00+07:00`))
-          : undefined,
-        opts.to
-          ? lt(
-              consumptions.occurredAt,
-              new Date(new Date(`${opts.to}T00:00:00+07:00`).getTime() + 86_400_000),
-            )
-          : undefined,
-      ),
-    )
+    .where(where)
     .orderBy(desc(consumptions.occurredAt), desc(consumptions.id))
-    .limit(200);
+    .limit(opts.perPage)
+    .offset((opts.page - 1) * opts.perPage),
+  db.select({ value: count() })
+    .from(consumptions)
+    .innerJoin(parts, eq(consumptions.componentPartId, parts.id))
+    .innerJoin(orderQueues, eq(consumptions.queueId, orderQueues.id))
+    .innerJoin(vendorParts, eq(orderQueues.vendorPartId, vendorParts.id))
+    .innerJoin(vendors, eq(vendorParts.vendorId, vendors.id))
+    .where(where)]);
+  return { data, meta: pageMeta(opts, totalRows[0]?.value ?? 0) };
 }
 
-export async function listConsumptionFailures(opts: {
-  q?: string;
-  line?: string;
-  from?: string;
-  to?: string;
-}) {
+export async function listConsumptionFailures(opts: ConsumptionFilter) {
   const db = getDb();
-  return db
-    .select()
-    .from(mesFailures)
-    .where(
-      and(
-        opts.q
-          ? or(like(mesFailures.partNo, `%${opts.q}%`), like(mesFailures.error, `%${opts.q}%`))
-          : undefined,
-        opts.line ? eq(mesFailures.line, opts.line) : undefined,
-        opts.from
-          ? gte(mesFailures.occurredAt, new Date(`${opts.from}T00:00:00+07:00`))
-          : undefined,
-        opts.to
-          ? lt(
-              mesFailures.occurredAt,
-              new Date(new Date(`${opts.to}T00:00:00+07:00`).getTime() + 86_400_000),
-            )
-          : undefined,
-      ),
-    )
-    .orderBy(desc(mesFailures.id))
-    .limit(200);
+  const cari = opts.q ? pattern(opts.q) : null;
+  const where = and(
+    cari
+      ? or(like(mesFailures.partNo, cari), like(mesFailures.error, cari), like(mesFailures.recordId, cari))
+      : undefined,
+    opts.line ? eq(mesFailures.line, opts.line) : undefined,
+    opts.from
+      ? gte(mesFailures.occurredAt, new Date(`${opts.from}T00:00:00+07:00`))
+      : undefined,
+    opts.to
+      ? lt(
+          mesFailures.occurredAt,
+          new Date(new Date(`${opts.to}T00:00:00+07:00`).getTime() + 86_400_000),
+        )
+      : undefined,
+  );
+  const [data, totalRows] = await Promise.all([
+    db.select().from(mesFailures).where(where).orderBy(desc(mesFailures.id))
+      .limit(opts.perPage).offset((opts.page - 1) * opts.perPage),
+    db.select({ value: count() }).from(mesFailures).where(where),
+  ]);
+  return { data, meta: pageMeta(opts, totalRows[0]?.value ?? 0) };
 }
 
 const orderPackaging = cache((vendorId?: number) =>
@@ -1655,9 +1672,11 @@ export async function listOpenOrderQueueVendors(opts: {
   plantId: number | undefined;
   page: number;
   perPage: number;
+  q?: string;
 }) {
   const db = getDb();
-  const where = and(eq(orderQueues.status, 'OPEN'), (opts.plantId == null ? undefined : eq(vendors.plantId, opts.plantId)));
+  const where = and(eq(orderQueues.status, 'OPEN'), (opts.plantId == null ? undefined : eq(vendors.plantId, opts.plantId)),
+    opts.q ? or(like(vendors.name, pattern(opts.q)), like(vendors.sapVendorNo, pattern(opts.q))) : undefined);
   const packaging = await orderPackaging();
   const sizes = Object.entries(packaging).filter(([, p]) => p.qtyPerBox > 0);
   const size = sizes.length ? sql`case ${vendorParts.id} ${sql.join(sizes.map(([id, p]) =>
@@ -2072,7 +2091,7 @@ export async function getStockTrend(opts: {
 }
 
 /** Buku mutasi satu part, terbaru dulu — rujukan dokumen ikut dibawa. */
-export async function getStockLedger(partId: number, plantId: number, limit = 100) {
+export async function getStockLedger(partId: number, plantId: number, opts: { q?: string; page: number; perPage: number }) {
   const db = getDb();
   const [part] = await db
     .select({ id: parts.id, partNo: parts.partNo, name: parts.name, uom: parts.uom })
@@ -2080,8 +2099,15 @@ export async function getStockLedger(partId: number, plantId: number, limit = 10
     .where(eq(parts.id, partId))
     .limit(1);
   if (!part) return null;
+  const milikPart = and(eq(stockMutations.partId, partId), eq(stockMutations.plantId, plantId));
+  const cari = opts.q ? pattern(opts.q) : null;
+  const where = and(milikPart, cari ? or(
+    like(stockMutations.note, cari), like(stockMutations.sloc, cari), like(users.name, cari),
+    sql`exists (select 1 from TT_RECEIPT_L rl join TT_RECEIPT_H rh on rh.ID = rl.RECEIPT_ID
+      where rl.ID = TT_STOCK_MUTATION.REF_ID and TT_STOCK_MUTATION.REF_TABLE = 'TT_RECEIPT_L' and rh.RECEIPT_NO like ${cari})`,
+  ) : undefined);
 
-  const [rows, saldoRows, vpRows] = await Promise.all([
+  const [rows, totalRows, saldoRows, vpRows] = await Promise.all([
     db
       .select({
         id: stockMutations.id,
@@ -2106,13 +2132,15 @@ export async function getStockLedger(partId: number, plantId: number, limit = 10
       })
       .from(stockMutations)
       .leftJoin(users, eq(stockMutations.userId, users.id))
-      .where(and(eq(stockMutations.partId, partId), eq(stockMutations.plantId, plantId)))
+      .where(where)
       .orderBy(desc(stockMutations.occurredAt), desc(stockMutations.id))
-      .limit(limit),
+      .limit(opts.perPage)
+      .offset((opts.page - 1) * opts.perPage),
+    db.select({ value: count() }).from(stockMutations).leftJoin(users, eq(stockMutations.userId, users.id)).where(where),
     db
-      .select({ pcs: sql<number>`coalesce(sum(${stockMutations.deltaPcs}), 0)` })
+      .select({ pcs: sql<number>`coalesce(sum(${stockMutations.deltaPcs}), 0)`, mutations: count() })
       .from(stockMutations)
-      .where(and(eq(stockMutations.partId, partId), eq(stockMutations.plantId, plantId))),
+      .where(milikPart),
     db
       .select({
         vendorName: vendors.name,
@@ -2133,6 +2161,8 @@ export async function getStockLedger(partId: number, plantId: number, limit = 10
     qtyPerBox,
     boxes: qtyPerBox ? Math.round((pcs / qtyPerBox) * 10) / 10 : null,
     vendorParts: vpRows,
+    mutationCount: saldoRows[0]?.mutations ?? 0,
+    meta: pageMeta(opts, totalRows[0]?.value ?? 0),
     mutations: rows.map((r) => ({
       ...r,
       receiptId: r.receiptId === null ? null : Number(r.receiptId),
@@ -2145,9 +2175,15 @@ export async function getStockLedger(partId: number, plantId: number, limit = 10
  * sesi ikut di WHERE, bukan hanya menyembunyikan menu). Hanya baris aktif —
  * yang dinonaktifkan PPIC bukan urusan supplier lagi.
  */
-export async function listVendorPartsForVendor(vendorId: number) {
+export async function listVendorPartsForVendor(vendorId: number, opts: { q?: string; page: number; perPage: number }) {
   const db = getDb();
-  return db
+  const cari = opts.q ? pattern(opts.q) : null;
+  const where = and(
+    eq(vendorParts.vendorId, vendorId), eq(vendorParts.isActive, true), eq(vendorParts.source, 'SAP'),
+    cari ? or(like(parts.partNo, cari), like(parts.name, cari), like(vendorParts.backNo, cari),
+      like(vendorParts.rack, cari), like(vendorParts.boxType, cari)) : undefined,
+  );
+  const [data, totalRows] = await Promise.all([db
     .select({
       id: vendorParts.id,
       partNo: parts.partNo,
@@ -2161,8 +2197,12 @@ export async function listVendorPartsForVendor(vendorId: number) {
     })
     .from(vendorParts)
     .innerJoin(parts, eq(vendorParts.partId, parts.id))
-    .where(and(eq(vendorParts.vendorId, vendorId), eq(vendorParts.isActive, true), eq(vendorParts.source, 'SAP')))
-    .orderBy(asc(parts.partNo));
+    .where(where)
+    .orderBy(asc(parts.partNo))
+    .limit(opts.perPage)
+    .offset((opts.page - 1) * opts.perPage),
+  db.select({ value: count() }).from(vendorParts).innerJoin(parts, eq(vendorParts.partId, parts.id)).where(where)]);
+  return { data, meta: pageMeta(opts, totalRows[0]?.value ?? 0) };
 }
 
-export type VendorPartRow = Awaited<ReturnType<typeof listVendorPartsForVendor>>[number];
+export type VendorPartRow = Awaited<ReturnType<typeof listVendorPartsForVendor>>['data'][number];

@@ -11,10 +11,12 @@ import {
   ClipboardCheck,
   Truck,
 } from 'lucide-react';
-import { orderSheetDisplayNo } from '@ares/domain';
+import { orderSheetDisplayNo, pageNumber, searchText } from '@ares/domain';
 import { getPicklistCounts, listPicklists } from '@/lib/queries';
 import { getSessionUser } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { StatCard } from '@/components/ui/stat-card';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Table, Th, Td, EmptyState } from '@/components/ui/table';
@@ -34,7 +36,7 @@ const AKTIF = ['ISSUED', 'DOWNLOADED', 'SHIPPED', 'PARTIAL'] as const;
 export default async function PortalPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; status?: string }>;
+  searchParams: Promise<{ page?: string; status?: string; q?: string }>;
 }) {
   const sesi = await getSessionUser();
   if (sesi?.vendorId == null || sesi.plantId == null) redirect('/login');
@@ -48,7 +50,8 @@ export default async function PortalPage({
   const statusLabels: Record<string, string> = { ...STATUS_LABEL, ...portalStatus };
 
   const sp = await searchParams;
-  const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
+  const page = pageNumber(sp.page);
+  const q = searchText(sp.q);
   const status = AKTIF.includes(sp.status as (typeof AKTIF)[number])
     ? (sp.status as (typeof AKTIF)[number])
     : undefined;
@@ -60,13 +63,16 @@ export default async function PortalPage({
       perPage: PER_PAGE,
       plantId: sesi.plantId,
       statuses: status ? [status] : [...AKTIF],
+      q,
     }),
   ]);
-  const tautanHalaman = (nomor: number) =>
-    status ? `/portal?status=${status}&page=${nomor}` : `/portal?page=${nomor}`;
+  const tautanStatus = (item?: string) => {
+    const params = new URLSearchParams({ ...(item ? { status: item } : {}), ...(q ? { q } : {}) });
+    return params.size ? `/portal?${params}` : '/portal';
+  };
   const now = new Date();
   const totalAktif = hitungan.terbit + hitungan.diunduh + hitungan.jalan;
-  const emptyMessage = status
+  const emptyMessage = q ? `Tidak ada order yang cocok dengan “${q}”.` : status
     ? `Tidak ada order dengan status “${portalStatus[status]}”.`
     : 'Belum ada order aktif. Anda akan menerima email saat PPIC menerbitkan order baru.';
 
@@ -124,13 +130,13 @@ export default async function PortalPage({
           <CardHeader
             icon={ClipboardList}
             title="Order aktif"
-            subtitle={status ? `${meta.total} dari ${totalAktif} order aktif` : `${meta.total} dokumen · Buka detail untuk memproses order`}
+            subtitle={status || q ? `${meta.total} dari ${totalAktif} order aktif` : `${meta.total} dokumen · Buka detail untuk memproses order`}
             actions={
               <div className="hidden flex-wrap gap-1.5 md:flex">
                 {[undefined, ...AKTIF].map((item) => (
                   <Link
                     key={item ?? 'ALL'}
-                    href={item ? `/portal?status=${item}` : '/portal'}
+                    href={tautanStatus(item)}
                     className={cn(
                       'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
                       status === item
@@ -149,7 +155,7 @@ export default async function PortalPage({
             {[undefined, ...AKTIF].map((item) => (
               <Link
                 key={item ?? 'ALL-MOBILE'}
-                href={item ? `/portal?status=${item}` : '/portal'}
+                href={tautanStatus(item)}
                 className={cn(
                   'shrink-0 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors',
                   status === item ? 'border-ink bg-surface text-ink' : 'border-line text-ink-muted',
@@ -158,6 +164,10 @@ export default async function PortalPage({
                 {item ? (portalStatus[item] ?? item) : 'Semua'}
               </Link>
             ))}
+          </div>
+
+          <div className="border-t border-line px-4 py-3 md:border-0 md:px-6 md:pb-5 md:pt-0">
+            <LiveSearch placeholder="Cari nomor order, PO, atau part" width="sm:w-96" />
           </div>
 
           {data.length === 0 ? (
@@ -313,32 +323,9 @@ export default async function PortalPage({
               </tbody>
             </Table>
           </div>
+          <Pagination meta={meta} />
         </Card>
       </Reveal>
-
-      {meta.totalPages > 1 ? (
-        <div className="mt-5 flex items-center gap-4 text-[14px] text-ink-muted">
-          <span>
-            Halaman {meta.page} dari {meta.totalPages}
-          </span>
-          {meta.page > 1 ? (
-            <Link
-              href={tautanHalaman(meta.page - 1)}
-              className="font-semibold text-ink hover:underline"
-            >
-              Sebelumnya
-            </Link>
-          ) : null}
-          {meta.page < meta.totalPages ? (
-            <Link
-              href={tautanHalaman(meta.page + 1)}
-              className="font-semibold text-ink hover:underline"
-            >
-              Berikutnya
-            </Link>
-          ) : null}
-        </div>
-      ) : null}
     </>
   );
 }

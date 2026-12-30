@@ -1,16 +1,24 @@
 import 'reflect-metadata';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { and, closeDb, eq, getDb, inArray, kanbans, parts, picklistHeaders, picklistLines, plants, receiptHeaders, receiptLines, sapOutbox, stockMutations, stockSnapshots, vendorParts, vendors } from '@ares/db';
+import { and, closeDb, consumptions, eq, getDb, inArray, kanbans, orderQueues, parts, picklistHeaders, picklistLines, plants, receiptHeaders, receiptLines, sapOutbox, stockMutations, stockSnapshots, vendorParts, vendors } from '@ares/db';
+import { SapOutboxService } from '../sap/sap-outbox.service';
 import { StockSnapshotService } from './stock-snapshot.service';
 
 vi.mock('../../../web/node_modules/server-only/index.js', () => ({}));
 
+type Cari = { q?: string; page: number; perPage: number };
+type Halaman = { data: Array<{ id: number }>; meta: { page: number; total: number; totalPages: number } };
 type StockResult = {
   data: Array<{ partId: number; pcs: number; mutations: number; qtyPerBox: number | null; boxes: number | null; lastAt: Date | string | null }>;
   meta: { total: number; pcs: number; negatif: number; asOf: string | null; totalPages: number };
 };
 let queries: {
+  listPicklists(scope: number | null, opts: Cari & { plantId: number | undefined }): Promise<Halaman>;
+  listVendorPartsForVendor(vendorId: number, opts: Cari): Promise<{ data: Array<{ partNo: string }>; meta: Halaman['meta'] }>;
+  listConsumptions(opts: Cari & { line?: string }): Promise<Halaman>;
+  listConsumptionFailures(opts: Cari): Promise<Halaman>;
+  getStockLedger(partId: number, plantId: number, opts: Cari): Promise<{ pcs: number; mutationCount: number; mutations: Array<{ id: number }>; meta: Halaman['meta'] } | null>;
   listStock(opts: { plantId: number; page: number; perPage: number; vendorId?: number; q?: string }): Promise<StockResult>;
   getMasterOptions(entity: string, includeInactive: boolean, ids: readonly number[]): Promise<Array<{ value: number; inactive?: boolean }>>;
   listReceipts(opts: { plantId: number; page: number; perPage: number; status?: 'OPEN' | 'CLOSED' | 'CANCELLED' | 'UNCONFIRMED' }): Promise<{
@@ -266,5 +274,68 @@ describe('query halaman master, stok, receiving, dan dashboard', () => {
     const result = await queries.getDashboardSummary({ startDate: '2000-01-01', endDate: '2030-01-01', plantId: plantIds[0]! });
     expect(result.deliveryWindow.start.toISOString()).toBe('1999-12-31T17:00:00.000Z');
     expect(result.deliveryWindow.end.toISOString()).toBe('2000-01-31T17:00:00.000Z');
+  });
+
+  it('daftar order dicari di server menurut nomor, supplier, PO, dan part, tetap di dalam scope supplier dan pabrik', async () => {
+    const cari = async (q: string, scope: number | null = null) =>
+      (await queries.listPicklists(scope, { plantId: plantIds[0], page: 1, perPage: 25, q })).data.map(row => row.id);
+    for (const q of [`qp${stamp}0`, 'vendor query 0', 'QPTEST', 'part query 1']) expect(await cari(q)).toEqual([picklistIds[0]]);
+    expect(await cari('part query 5')).toEqual([]);
+    // Tanda % dan _ dari pengguna adalah huruf biasa, bukan "cocok semua".
+    expect(await cari('%')).toEqual([]);
+    expect(await cari('QPTEST', vendorIds[1]!)).toEqual([]);
+    const kedua = await queries.listPicklists(vendorIds[0]!, { plantId: undefined, page: 2, perPage: 1, q: stamp });
+    expect(kedua.data.map(row => row.id)).toEqual([picklistIds[0]]);
+    expect(kedua.meta).toMatchObject({ page: 2, total: 2, totalPages: 2 });
+  });
+
+  it('buku mutasi dan part supplier dibagi per halaman; pencarian tidak mengubah saldo', async () => {
+    const [plantId, partId] = [plantIds[1]!, partIds[3]!];
+    const [line] = await db.select({ id: receiptLines.id }).from(receiptLines).where(eq(receiptLines.receiptId, receiptIds[0]!));
+    await db.insert(stockMutations).values([
+      { plantId, partId, sloc: 'WH01', deltaPcs: 40, type: 'RECEIPT' as const, refTable: 'TT_RECEIPT_L', refId: line!.id, occurredAt: new Date('2026-10-02T01:00:00Z') },
+      { plantId, partId, sloc: 'WH01', deltaPcs: -5, type: 'ADJUST' as const, note: 'Rusak 100%', occurredAt: new Date('2026-10-02T02:00:00Z') },
+      { plantId, partId, sloc: 'WH02', deltaPcs: 1, type: 'ADJUST' as const, note: 'Hitung ulang', occurredAt: new Date('2026-10-02T03:00:00Z') },
+    ]);
+    const ledger = async (q?: string, page = 1, perPage = 25) => (await queries.getStockLedger(partId, plantId, { q, page, perPage }))!;
+    expect(await ledger(undefined, 2, 2)).toMatchObject({ pcs: 36, mutationCount: 3, meta: { total: 3, totalPages: 2 }, mutations: [{ deltaPcs: 40, receiptNo: `QR${stamp}0` }] });
+    expect(await ledger(`QR${stamp}0`)).toMatchObject({ pcs: 36, mutationCount: 3, meta: { total: 1 }, mutations: [{ deltaPcs: 40 }] });
+    expect((await ledger('wh02')).meta.total).toBe(1);
+    expect((await ledger('%')).mutations).toMatchObject([{ note: 'Rusak 100%' }]);
+
+    await db.update(vendorParts).set({ source: 'SAP' }).where(inArray(vendorParts.vendorId, vendorIds));
+    const milik = (q?: string, page = 1) => queries.listVendorPartsForVendor(vendorIds[0]!, { q, page, perPage: 1 });
+    expect(await milik(undefined, 2)).toMatchObject({ data: [{ partNo: `QP${stamp}1` }], meta: { total: 2, totalPages: 2 } });
+    expect((await milik('q2')).data).toMatchObject([{ partNo: `QP${stamp}1` }]);
+    // Q3 milik supplier lain.
+    expect((await milik('Q3')).meta.total).toBe(0);
+  });
+
+  it('konsumsi dan outbox SAP dibagi per halaman dan bisa dicari', async () => {
+    const [pair] = await db.select({ id: vendorParts.id }).from(vendorParts)
+      .where(and(eq(vendorParts.vendorId, vendorIds[0]!), eq(vendorParts.partId, partIds[0]!)));
+    // CLOSED dan SKIPPED: tidak ikut diproses worker yang sedang berjalan.
+    const [queue] = await db.insert(orderQueues).values({ vendorPartId: pair!.id, cutoffAt: new Date('2026-10-02T00:00:00Z'), pcs: 30, status: 'CLOSED' }).$returningId();
+    try {
+      await db.insert(consumptions).values([1, 2, 3].map(n => ({ sourceKey: `QK${stamp}:${n}`, sourceRecordKey: `QK${stamp}`, parentPartId: partIds[4]!,
+        componentPartId: partIds[0]!, qty: n * 10, line: `L${n}`, occurredAt: new Date(`2026-10-02T0${n}:00:00Z`), queueId: queue!.id })));
+      const konsumsi = (q: string, page = 1, line?: string) => queries.listConsumptions({ q, page, perPage: 2, line });
+      expect(await konsumsi(`QP${stamp}4`)).toMatchObject({ data: [{ qty: 30 }, { qty: 20 }], meta: { total: 3, totalPages: 2 } });
+      expect(await konsumsi(`QP${stamp}0`, 2)).toMatchObject({ data: [{ qty: 10 }] });
+      expect((await konsumsi(`QK${stamp}`, 1, 'L2')).data).toMatchObject([{ qty: 20 }]);
+      expect((await konsumsi(`tidak ada ${stamp}`)).data).toEqual([]);
+      expect((await queries.listConsumptionFailures({ q: `tidak ada ${stamp}`, page: 1, perPage: 25 })).meta).toMatchObject({ total: 0, totalPages: 1 });
+
+      await db.insert(sapOutbox).values(['A', 'B'].map(kode => ({ plantId: plantIds[2]!, sourceTable: 'UJI', sourceId: kode === 'A' ? 1 : 2, docType: 'GR',
+        idempotencyKey: `QX${stamp}${kode}`, status: 'SKIPPED' as const, payload: {}, occurredAt: new Date(), lastError: kode === 'B' ? `Gagal ${stamp}` : null })));
+      const outbox = new SapOutboxService(db);
+      expect((await outbox.list({ page: 1, perPage: 25, q: `qx${stamp}a` })).data.map(row => row.idempotencyKey)).toEqual([`QX${stamp}A`]);
+      expect((await outbox.list({ page: 1, perPage: 25, q: `Gagal ${stamp}` })).data.map(row => row.idempotencyKey)).toEqual([`QX${stamp}B`]);
+      expect((await outbox.list({ page: 1, perPage: 1, q: `QX${stamp}` })).meta).toMatchObject({ total: 2, totalPages: 2 });
+    } finally {
+      await db.delete(sapOutbox).where(inArray(sapOutbox.idempotencyKey, [`QX${stamp}A`, `QX${stamp}B`]));
+      await db.delete(consumptions).where(eq(consumptions.queueId, queue!.id));
+      await db.delete(orderQueues).where(eq(orderQueues.id, queue!.id));
+    }
   });
 });

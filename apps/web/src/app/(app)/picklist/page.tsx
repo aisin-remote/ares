@@ -2,10 +2,12 @@ import Link from 'next/link';
 import { PicklistMonthPicker } from '@/components/picklist/month-picker';
 import { ClipboardList, Plus, Send, Download, Truck, CheckCircle2 } from 'lucide-react';
 import { PICKLIST_STATUSES, type PicklistStatus } from '@ares/contracts';
-import { orderSheetDisplayNo } from '@ares/domain';
+import { orderSheetDisplayNo, pageNumber, searchText } from '@ares/domain';
 import { getPicklistCounts, listPicklists, picklistMonth } from '@/lib/queries';
 import { requirePermission, userPlantScope } from '@/lib/session';
 import { PageHeader } from '@/components/ui/page-header';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { StatCard } from '@/components/ui/stat-card';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Table, Th, Td, EmptyState } from '@/components/ui/table';
@@ -23,10 +25,11 @@ const PER_PAGE = 25;
 export default async function PicklistPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; status?: string; type?: string; month?: string }>;
+  searchParams: Promise<{ page?: string; status?: string; type?: string; month?: string; q?: string }>;
 }) {
   const sp = await searchParams;
-  const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
+  const page = pageNumber(sp.page);
+  const q = searchText(sp.q);
   // Filter datang dari URL, jadi tidak boleh dipercaya begitu saja.
   const period = picklistMonth(sp.month);
   const status = sp.status ?? '';
@@ -54,17 +57,12 @@ export default async function PicklistPage({
       period,
       status: filter,
       type: hanyaClaim ? 'CLAIM' : undefined,
+      q,
     }),
   ]);
   const now = new Date();
 
-  const base = '/picklist?month=' + period.month;
-  const tautanHalaman = (p: number) => {
-    const q = new URLSearchParams({ month: period.month, page: String(p) });
-    if (filter) q.set('status', filter);
-    if (hanyaClaim) q.set('type', 'CLAIM');
-    return `/picklist?${q}`;
-  };
+  const base = '/picklist?' + new URLSearchParams({ month: period.month, ...(q ? { q } : {}) });
 
   return (
     <>
@@ -74,7 +72,7 @@ export default async function PicklistPage({
         description={`${meta.total} order ke supplier, dengan rincian jumlah kanban`}
         actions={
           <div className="flex flex-wrap items-center gap-3">
-            <PicklistMonthPicker month={period.month} status={filter} claim={hanyaClaim} />
+            <PicklistMonthPicker month={period.month} />
             <Link
               href="/picklist/baru"
               className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft"
@@ -123,7 +121,9 @@ export default async function PicklistPage({
             title="Daftar Order Sheet"
             subtitle={`${meta.total} dokumen`}
           />
-          <div className="flex flex-wrap gap-1.5 px-6 pb-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-6 pb-5">
+            <LiveSearch placeholder="Cari nomor order, supplier, PO, atau part" width="sm:w-96" />
+            <div className="flex flex-wrap gap-1.5">
             {PICKLIST_STATUSES.map((s) => (
               <Link
                 key={s}
@@ -153,6 +153,7 @@ export default async function PicklistPage({
             >
               Claim
             </Link>
+            </div>
           </div>
           <Table scroll>
             <thead>
@@ -169,11 +170,13 @@ export default async function PicklistPage({
             <tbody>
               {data.length === 0 ? (
                 <EmptyState colSpan={7}>
+                  {q ? `Tidak ada Order Sheet yang cocok dengan “${q}” pada bulan dan status ini.` : <>
                   Belum ada Order Sheet pada filter ini. Mulai dengan{' '}
                   <Link href="/picklist/baru" className="font-semibold text-ink underline">
                     order manual
                   </Link>
                   ; order dari antrean dibuat PPIC setelah waktu cutoff tercapai.
+                  </>}
                 </EmptyState>
               ) : (
                 data.map((p) => (
@@ -227,32 +230,9 @@ export default async function PicklistPage({
               )}
             </tbody>
           </Table>
+          <Pagination meta={meta} />
         </Card>
       </Reveal>
-
-      {meta.totalPages > 1 ? (
-        <div className="mt-5 flex items-center gap-4 text-[14px] text-ink-muted">
-          <span>
-            Halaman {meta.page} dari {meta.totalPages}
-          </span>
-          {meta.page > 1 ? (
-            <Link
-              href={tautanHalaman(meta.page - 1)}
-              className="font-semibold text-ink hover:underline"
-            >
-              Sebelumnya
-            </Link>
-          ) : null}
-          {meta.page < meta.totalPages ? (
-            <Link
-              href={tautanHalaman(meta.page + 1)}
-              className="font-semibold text-ink hover:underline"
-            >
-              Berikutnya
-            </Link>
-          ) : null}
-        </div>
-      ) : null}
     </>
   );
 }

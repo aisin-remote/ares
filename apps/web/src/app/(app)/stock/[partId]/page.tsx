@@ -3,6 +3,9 @@ import { notFound } from 'next/navigation';
 import { Boxes, Building2, History, Package, SlidersHorizontal } from 'lucide-react';
 import { getStockLedger } from '@/lib/queries';
 import { requirePermission } from '@/lib/session';
+import { pageNumber, searchText } from '@ares/domain';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { Card, CardHeader, CardDivider } from '@/components/ui/card';
@@ -22,14 +25,19 @@ const TYPE_LABEL: Record<string, string> = {
 };
 
 /** Buku mutasi satu part (F-41) + penyesuaian manual (F-42). */
-export default async function StockLedgerPage({ params }: { params: Promise<{ partId: string }> }) {
+export default async function StockLedgerPage({ params, searchParams }: {
+  params: Promise<{ partId: string }>;
+  searchParams: Promise<{ q?: string; page?: string }>;
+}) {
   const { partId } = await params;
   const id = Number(partId);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
   const user = await requirePermission('stock.read');
   if (user.plantId == null) notFound();
-  const ledger = await getStockLedger(id, user.plantId);
+  const sp = await searchParams;
+  const q = searchText(sp.q);
+  const ledger = await getStockLedger(id, user.plantId, { q, page: pageNumber(sp.page), perPage: 25 });
   if (!ledger) notFound();
   // Tombolnya hanya untuk PPIC/Admin; haknya (`stock.adjust`) tetap diperiksa server.
   const bisaSesuaikan = user.permissions.includes('stock.adjust');
@@ -59,7 +67,7 @@ export default async function StockLedgerPage({ params }: { params: Promise<{ pa
           />
         </StaggerItem>
         <StaggerItem>
-          <StatCard label="Mutasi tercatat" value={ledger.mutations.length} icon={History} />
+          <StatCard label="Mutasi tercatat" value={ledger.mutationCount} icon={History} />
         </StaggerItem>
       </Stagger>
 
@@ -106,8 +114,11 @@ export default async function StockLedgerPage({ params }: { params: Promise<{ pa
           <CardHeader
             icon={History}
             title="Buku mutasi"
-            subtitle="Terbaru di atas; 100 baris terakhir"
+            subtitle="Terbaru di atas"
           />
+          <div className="px-6 pb-5">
+            <LiveSearch placeholder="Cari receipt, alasan, sloc, atau nama" width="sm:w-96" />
+          </div>
           <Table>
             <thead>
               <tr>
@@ -121,7 +132,7 @@ export default async function StockLedgerPage({ params }: { params: Promise<{ pa
             </thead>
             <tbody>
               {ledger.mutations.length === 0 ? (
-                <EmptyState colSpan={6}>Belum ada mutasi untuk part ini.</EmptyState>
+                <EmptyState colSpan={6}>{q ? `Tidak ada mutasi yang cocok dengan “${q}”.` : 'Belum ada mutasi untuk part ini.'}</EmptyState>
               ) : (
                 ledger.mutations.map((m) => (
                   <Tr key={m.id}>
@@ -153,6 +164,7 @@ export default async function StockLedgerPage({ params }: { params: Promise<{ pa
               )}
             </tbody>
           </Table>
+          <Pagination meta={ledger.meta} />
         </Card>
       </Reveal>
     </>

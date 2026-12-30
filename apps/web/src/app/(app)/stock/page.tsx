@@ -1,8 +1,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Boxes, Package, Search } from 'lucide-react';
+import { Boxes, Package } from 'lucide-react';
 import { getMasterOptions, getStockTrend, listStock } from '@/lib/queries';
 import { StockTrend } from '@/components/stock/stock-trend';
+import { pageNumber, searchText } from '@ares/domain';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -34,8 +37,8 @@ export default async function StockPage({
   const sp = await searchParams;
   const vendorId = Number(sp.vendor);
   const vendor = Number.isInteger(vendorId) && vendorId > 0 ? vendorId : undefined;
-  const q = sp.q?.trim() || undefined;
-  const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
+  const q = searchText(sp.q) || undefined;
+  const page = pageNumber(sp.page);
   const [{ data: rows, meta }, vendorOptions] = await Promise.all([
     listStock({
       plantId: user.plantId,
@@ -54,14 +57,6 @@ export default async function StockPage({
     saldoSekarang: meta.pcs,
   });
 
-  const tautanHalaman = (p: number) => {
-    const query = new URLSearchParams();
-    if (sp.vendor) query.set('vendor', sp.vendor);
-    if (q) query.set('q', q);
-    query.set('page', String(p));
-    return `/stock?${query.toString()}`;
-  };
-
   return (
     <>
       <PageHeader
@@ -69,37 +64,26 @@ export default async function StockPage({
         title="Stok WH"
         description={`${meta.total} part punya mutasi · ${meta.pcs.toLocaleString('id-ID')} pcs di gudang komponen`}
         actions={
-          <form action="/stock" className="flex flex-wrap items-center gap-2">
-            <SelectSearch
-              name="vendor"
-              defaultValue={sp.vendor ?? ''}
-              ariaLabel="Filter supplier"
-              placeholder="Semua supplier"
-              options={vendorOptions}
-              pill
-            />
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-ink-muted"
-                strokeWidth={1.8}
-                aria-hidden
+          <div className="flex flex-wrap items-center gap-2">
+            <LiveSearch placeholder="Cari part" />
+            <form action="/stock" className="flex flex-wrap items-center gap-2">
+              {q ? <input type="hidden" name="q" value={q} /> : null}
+              <SelectSearch
+                name="vendor"
+                defaultValue={sp.vendor ?? ''}
+                ariaLabel="Filter supplier"
+                placeholder="Semua supplier"
+                options={vendorOptions}
+                pill
               />
-              <input
-                type="search"
-                name="q"
-                defaultValue={q ?? ''}
-                placeholder="Cari part"
-                aria-label="Cari part"
-                className="h-11 w-56 rounded-full border border-line bg-card pl-11 pr-4 text-[14px] outline-none transition-colors placeholder:text-ink-muted focus:border-line-strong"
-              />
-            </div>
-            <button
-              type="submit"
-              className="h-11 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft"
-            >
-              Filter
-            </button>
-          </form>
+              <button
+                type="submit"
+                className="h-11 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft"
+              >
+                Filter
+              </button>
+            </form>
+          </div>
         }
       />
 
@@ -145,8 +129,8 @@ export default async function StockPage({
             <tbody>
               {rows.length === 0 ? (
                 <EmptyState colSpan={6}>
-                  Belum ada mutasi stok pada filter ini. Stok bertambah saat sesi scan ditutup
-                  (receipt) dan berkurang saat konsumsi produksi masuk.
+                  {q ? `Tidak ada part yang cocok dengan “${q}”.`
+                    : 'Belum ada mutasi stok pada filter ini. Stok bertambah saat sesi scan ditutup (receipt) dan berkurang saat konsumsi produksi masuk.'}
                 </EmptyState>
               ) : (
                 rows.map((r) => (
@@ -181,26 +165,9 @@ export default async function StockPage({
               )}
             </tbody>
           </Table>
+          <Pagination meta={meta} />
         </Card>
       </Reveal>
-
-      {meta.totalPages > 1 ? (
-        <div className="mt-5 flex items-center gap-4 text-[14px] text-ink-muted">
-          <span>
-            Halaman {meta.page} dari {meta.totalPages}
-          </span>
-          {meta.page > 1 ? (
-            <Link href={tautanHalaman(meta.page - 1)} className="font-semibold text-ink hover:underline">
-              Sebelumnya
-            </Link>
-          ) : null}
-          {meta.page < meta.totalPages ? (
-            <Link href={tautanHalaman(meta.page + 1)} className="font-semibold text-ink hover:underline">
-              Berikutnya
-            </Link>
-          ) : null}
-        </div>
-      ) : null}
     </>
   );
 }

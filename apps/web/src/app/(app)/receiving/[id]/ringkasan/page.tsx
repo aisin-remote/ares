@@ -12,21 +12,26 @@ import {
   UserRound,
 } from 'lucide-react';
 import { getReceiptDetail } from '@/lib/queries';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardHeader, CardDivider } from '@/components/ui/card';
 import { InfoRow, InfoRowPair } from '@/components/ui/info-row';
-import { Table, Th, Td, Tr } from '@/components/ui/table';
+import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
 import { Reveal } from '@/components/motion/reveal';
 import { STATUS_LABEL, STATUS_TONE, jam, tanggal, waktu } from '@/components/picklist/status';
 import { cn } from '@/components/ui/cn';
 import { requirePermission, userPlantScope } from '@/lib/session';
-import { receiptMaterialDocument, orderSheetDisplayNo } from '@ares/domain';
+import { matchesSearch, pageNumber, paginate, receiptMaterialDocument, orderSheetDisplayNo, searchText } from '@ares/domain';
 import { ConfirmReceipt } from '@/components/scan/confirm-receipt';
 
 export const dynamic = 'force-dynamic';
 
 /** Ringkasan satu receipt (6.5.3): apa yang diterima, apa yang hilang, dan nasib GR-nya. */
-export default async function ReceiptSummaryPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ReceiptSummaryPage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ q?: string; page?: string }>;
+}) {
   const user = await requirePermission('receipt.read');
   const plantId = userPlantScope(user);
   const { id } = await params;
@@ -143,6 +148,10 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
     );
   }
 
+  const sp = await searchParams;
+  const q = searchText(sp.q);
+  const { data: lines, meta } = paginate(r.lines.filter((l) => matchesSearch(q, l.partNo, l.partName, l.backNo)), pageNumber(sp.page));
+
   return (
     <>
       <PageHeader
@@ -237,6 +246,7 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
                 : 'Semua barang diterima'
             }
           />
+          <div className="px-6 pb-5"><LiveSearch placeholder="Cari part atau back number" /></div>
           <Table>
             <thead>
               <tr>
@@ -250,7 +260,7 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
               </tr>
             </thead>
             <tbody>
-              {r.lines.map((l) => (
+              {lines.length === 0 ? <EmptyState colSpan={7}>{q ? `Tidak ada part yang cocok dengan “${q}”.` : 'Belum ada part.'}</EmptyState> : lines.map((l) => (
                 <Tr key={l.id}>
                   <Td strong>
                     {l.partNo}
@@ -288,6 +298,7 @@ export default async function ReceiptSummaryPage({ params }: { params: Promise<{
               ))}
             </tbody>
           </Table>
+          <Pagination meta={meta} />
         </Card>
       </Reveal>
     </>

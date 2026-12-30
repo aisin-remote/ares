@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { PoItems } from '@/components/po/po-items';
-import { sapPoMonth } from '@ares/domain';
+import { matchesSearch, pageNumber, paginate, sapPoMonth, searchText } from '@ares/domain';
 import { requirePermission } from '@/lib/session';
 import { getPoOverview } from '@/lib/queries';
 import { PageHeader } from '@/components/ui/page-header';
@@ -17,7 +17,7 @@ export default async function PoVendorPage({
   searchParams,
 }: {
   params: Promise<{ vendorId: string }>;
-  searchParams: Promise<{ month?: string }>;
+  searchParams: Promise<{ month?: string; q?: string; page?: string; group?: string }>;
 }) {
   const user = await requirePermission('outbox.read');
   if (user.vendorId !== null) notFound();
@@ -28,6 +28,12 @@ export default async function PoVendorPage({
   const { suppliers, items } = await getPoOverview(month, vendorId);
   const supplier = suppliers[0];
   if (!supplier) notFound();
+  const q = searchText(query.q);
+  const grouped = query.group === '1';
+  const found = items.filter((row) => matchesSearch(q, row.sapPoNo, row.partNo, row.partName));
+  // Dikelompokkan: halamannya per PO, supaya subtotal satu PO tidak terpotong.
+  const poPage = paginate([...new Set(found.map((row) => row.sapPoNo))], pageNumber(query.page));
+  const itemPage = paginate(found, pageNumber(query.page));
   const total = (field: 'openQty' | 'orderedPcs' | 'remainingPcs') => number(items.reduce((sum, row) => sum + row[field], 0));
   const inputClass = 'h-11 rounded-2xl border border-line bg-field px-3 text-[14px] text-ink outline-none focus:border-line-strong';
 
@@ -71,7 +77,8 @@ export default async function PoVendorPage({
         ))}
       </div>
 
-      <PoItems key={month} items={items} month={month} />
+      <PoItems rows={grouped ? found.filter((row) => poPage.data.includes(row.sapPoNo)) : itemPage.data}
+        meta={grouped ? poPage.meta : itemPage.meta} total={items.length} found={found.length} q={q} grouped={grouped} month={month} />
     </>
   );
 }

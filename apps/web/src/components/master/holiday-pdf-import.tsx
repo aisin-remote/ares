@@ -67,7 +67,7 @@ async function scanFile(file: File): Promise<Scan> {
 }
 
 /** Isi Kalender Libur dari kalender kerja perusahaan: upload → periksa → simpan. */
-export function HolidayPdfImport({ saved }: { saved: SavedHoliday[] }) {
+export function HolidayPdfImport({ saved, onSaved }: { saved: SavedHoliday[]; onSaved: (year: number) => void }) {
   const [scan, setScan] = useState<Scan | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -127,6 +127,7 @@ export function HolidayPdfImport({ saved }: { saved: SavedHoliday[] }) {
       const result = await saveHolidaysAction(chosen.map(({ date, name }) => ({ date, name: name.trim() })));
       if ('error' in result) return setError(result.error);
       feedback.success('Kalender libur tersimpan', `${result.created} baru · ${result.updated} diubah · ${result.unchanged} tidak berubah`);
+      if (scan) onSaved(scan.calendar.year);
       close();
     });
   }

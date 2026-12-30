@@ -2,6 +2,9 @@ import { redirect } from 'next/navigation';
 import { PackageSearch } from 'lucide-react';
 import { listVendorPartsForVendor } from '@/lib/queries';
 import { getSessionUser } from '@/lib/session';
+import { pageNumber, searchText } from '@ares/domain';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
@@ -19,19 +22,21 @@ export const dynamic = 'force-dynamic';
  * jumlah order (6.1). Setiap perubahan tercatat di audit dan dikabarkan ke
  * PPIC lewat email.
  */
-export default async function PortalVendorPartPage() {
+export default async function PortalVendorPartPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string }> }) {
   const user = await getSessionUser();
   if (user?.vendorId == null) redirect('/login');
   if (!user.permissions.includes('vendorPart.self')) redirect('/portal');
 
-  const rows = await listVendorPartsForVendor(user.vendorId);
+  const sp = await searchParams;
+  const q = searchText(sp.q);
+  const { data: rows, meta } = await listVendorPartsForVendor(user.vendorId, { q, page: pageNumber(sp.page), perPage: 25 });
 
   return (
     <>
       <PageHeader
         crumbs={[{ label: 'Part supplier' }]}
         title="Part supplier"
-        description={`${rows.length} part yang Anda pasok — perbarui back number, rak, dan tipe box`}
+        description={`${meta.total} part yang Anda pasok — perbarui back number, rak, dan tipe box`}
       />
 
       <Reveal>
@@ -41,6 +46,9 @@ export default async function PortalVendorPartPage() {
             title="Kemasan & lokasi"
             subtitle="Perubahan langsung berlaku untuk kanban yang dicetak berikutnya, dan PPIC diberi tahu"
           />
+          <div className="px-6 pb-5">
+            <LiveSearch placeholder="Cari part, back number, atau rak" width="sm:w-96" />
+          </div>
           <Table>
             <thead>
               <tr>
@@ -55,14 +63,15 @@ export default async function PortalVendorPartPage() {
             <tbody>
               {rows.length === 0 ? (
                 <EmptyState colSpan={6}>
-                  Belum ada part supplier aktif untuk akun Anda. Hubungi PPIC bila ada part yang
-                  seharusnya Anda pasok tetapi belum terdaftar.
+                  {q ? `Tidak ada part yang cocok dengan “${q}”.`
+                    : 'Belum ada part supplier aktif untuk akun Anda. Hubungi PPIC bila ada part yang seharusnya Anda pasok tetapi belum terdaftar.'}
                 </EmptyState>
               ) : (
                 rows.map((row) => <VendorPartRow key={row.id} row={row} />)
               )}
             </tbody>
           </Table>
+          <Pagination meta={meta} />
         </Card>
       </Reveal>
 

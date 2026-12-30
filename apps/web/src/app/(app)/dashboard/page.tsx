@@ -22,10 +22,13 @@ import {
   getMasterOptions,
   getNextCutoffPreviews,
 } from '@/lib/queries';
+import { matchesSearch, pageNumber, paginate, searchText } from '@ares/domain';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { Card, CardDivider, CardHeader } from '@/components/ui/card';
-import { Table, Th, Td, Tr } from '@/components/ui/table';
+import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
 import { Stagger, StaggerItem, Reveal } from '@/components/motion/reveal';
 import { hariCutoff } from '@/components/picklist/status';
 import { cn } from '@/components/ui/cn';
@@ -38,7 +41,7 @@ export const dynamic = 'force-dynamic';
 export default async function DashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ start_date?: string; end_date?: string; plant?: string }>;
+  searchParams: Promise<{ start_date?: string; end_date?: string; plant?: string; q?: string; page?: string }>;
 }) {
   const user = await requirePermission('picklist.read');
   // Supplier juga punya picklist.read. Redirect di layout tidak cukup: halaman dirender
@@ -63,6 +66,9 @@ export default async function DashboardPage({
     plantId: userPlantScope(user),
     deliveryPlantId: selectedPlant?.value ?? null,
   });
+  const q = searchText(params.q);
+  const blocked = paginate(summary.blockedQueues.filter((row) =>
+    matchesSearch(q, row.vendorName, row.partNo, row.reason)), pageNumber(params.page));
   const belumUnduh = summary.supplierTertinggal.reduce((n, row) => n + row.belumUnduh, 0);
   const belumKonfirmasi = summary.supplierTertinggal.reduce((n, row) => n + row.belumKonfirmasi, 0);
   // Cutoff tanpa jam: cutoff berikutnya yang sudah tercapai berarti hari ini.
@@ -282,6 +288,7 @@ export default async function DashboardPage({
               title="Antrean tertahan oleh open qty PO"
               subtitle="Kurangi jumlah antrean atau perbarui open qty PO sebelum cutoff dijalankan kembali"
             />
+            <div className="px-6 pb-5"><LiveSearch placeholder="Cari supplier atau part" /></div>
             <Table>
               <thead>
                 <tr>
@@ -293,7 +300,7 @@ export default async function DashboardPage({
                 </tr>
               </thead>
               <tbody>
-                {summary.blockedQueues.map((row) => (
+                {blocked.data.length === 0 ? <EmptyState colSpan={5}>Tidak ada antrean yang cocok dengan “{q}”.</EmptyState> : blocked.data.map((row) => (
                   <Tr key={row.id}>
                     <Td strong>{row.vendorName}</Td>
                     <Td className="tabular">{row.partNo}</Td>
@@ -308,6 +315,7 @@ export default async function DashboardPage({
                 ))}
               </tbody>
             </Table>
+            <Pagination meta={blocked.meta} />
           </Card>
         </Reveal>
       ) : null}

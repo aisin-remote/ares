@@ -1,10 +1,12 @@
 import Link from 'next/link';
 import { notFound, unstable_rethrow } from 'next/navigation';
 import { Building2 } from 'lucide-react';
-import { sapPoMonth } from '@ares/domain';
+import { matchesSearch, pageNumber, paginate, sapPoMonth, searchText } from '@ares/domain';
 import { ApiRequestError } from '@/lib/api';
 import { requirePermission } from '@/lib/session';
 import { getPoOverview } from '@/lib/queries';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardHeader, CardBody } from '@/components/ui/card';
 import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
@@ -15,7 +17,7 @@ export const dynamic = 'force-dynamic';
 
 const number = (value: number) => value.toLocaleString('id-ID');
 const STATUS: Record<string, string> = { ALL: 'Semua supplier', READY: 'Sudah ada PO', MISSING: 'Belum ada PO' };
-type Params = { month?: string; status?: string };
+type Params = { month?: string; status?: string; q?: string; page?: string };
 
 /**
  * Daftar PO per bulan berlaku (F-44): supplier mana yang PO-nya sudah terbit.
@@ -27,6 +29,7 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
   const params = await searchParams;
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month ?? '') ? params.month! : sapPoMonth();
   const status = params.status && STATUS[params.status] ? params.status : 'ALL';
+  const q = searchText(params.q);
   let overview: Awaited<ReturnType<typeof getPoOverview>>;
   try { overview = await getPoOverview(month); }
   catch (error) {
@@ -37,12 +40,12 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
 
   const ready = suppliers.filter((s) => s.itemCount > 0);
   // Yang sudah punya PO di atas; urutan nama dari query tetap terjaga (sort stabil).
-  const shown = suppliers
-    .filter((s) => status === 'ALL' || (status === 'READY') === s.itemCount > 0)
-    .sort((a, b) => Number(b.itemCount > 0) - Number(a.itemCount > 0));
+  const { data: shown, meta } = paginate(suppliers
+    .filter((s) => (status === 'ALL' || (status === 'READY') === s.itemCount > 0) && matchesSearch(q, s.name, s.sapVendorNo, ...s.poNos))
+    .sort((a, b) => Number(b.itemCount > 0) - Number(a.itemCount > 0)), pageNumber(params.page));
   const href = (overrides: Partial<Params>) => {
     const query = new URLSearchParams();
-    for (const [key, value] of Object.entries({ ...params, month, ...overrides })) if (value) query.set(key, value);
+    for (const [key, value] of Object.entries({ month, status, q, ...overrides })) if (value) query.set(key, value);
     return `/po?${query}`;
   };
 
@@ -57,6 +60,7 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
       <Card className="mb-5"><CardBody>
         <form method="get" action="/po" className="flex flex-wrap items-end gap-4">
           <input type="hidden" name="status" value={status} />
+          {q ? <input type="hidden" name="q" value={q} /> : null}
           <label className="grid gap-2 text-sm font-semibold">Bulan berlaku PO<input type="month" name="month" defaultValue={month} required className="h-11 rounded-input border border-line bg-field px-4" /></label>
           <button className="h-11 rounded-full bg-accent px-5 text-sm font-semibold text-white">Tampilkan / perbarui</button>
         </form>
@@ -67,11 +71,14 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
       <Card>
         <CardHeader icon={Building2} title="Daftar supplier"
           subtitle={`${suppliers.length} supplier · ${ready.length} sudah ada PO · ${suppliers.length - ready.length} belum ada PO`} />
-        <div className="flex flex-wrap gap-2 border-t border-line px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
+          <LiveSearch placeholder="Cari supplier atau nomor PO" />
+          <div className="flex flex-wrap gap-2">
           {Object.entries(STATUS).map(([value, label]) => (
             <Link key={value} href={href({ status: value === 'ALL' ? undefined : value })}
               className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${status === value ? 'border-ink text-ink' : 'border-line text-ink-muted hover:border-ink'}`}>{label}</Link>
           ))}
+          </div>
         </div>
         <p className="px-5 pb-3 text-xs text-ink-soft">Klik supplier untuk melihat rincian dan sisa PO. Nomor PO dipilih saat membuat Order Manual atau menyiapkan Order Sheet.</p>
         <Table scroll>
@@ -116,9 +123,10 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
               return s.itemCount
                 ? <ClickableRow key={s.id} href={`/po/${s.id}?month=${month}`}>{cells}</ClickableRow>
                 : <Tr key={s.id}>{cells}</Tr>;
-            }) : <EmptyState colSpan={8}>Tidak ada supplier untuk filter ini.</EmptyState>}
+            }) : <EmptyState colSpan={8}>{q ? `Tidak ada supplier atau PO yang cocok dengan “${q}”.` : 'Tidak ada supplier untuk filter ini.'}</EmptyState>}
           </tbody>
         </Table>
+        <Pagination meta={meta} />
       </Card>
     </>
   );

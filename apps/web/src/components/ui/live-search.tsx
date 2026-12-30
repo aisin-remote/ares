@@ -1,18 +1,24 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Search } from 'lucide-react';
 
-export function LiveSearch({ query, path, placeholder, status, maxLength, width = 'sm:w-72' }: {
-  query: string;
-  path: string;
+/**
+ * Pencarian langsung saat mengetik; penyaringannya di server lewat alamat halaman.
+ * Filter lain di alamat dipertahankan, nomor halaman kembali ke awal.
+ */
+export function LiveSearch({ placeholder, param = 'q', pageParams = ['page'], maxLength = 100, width = 'sm:w-72' }: {
   placeholder: string;
-  status?: string;
+  /** Diganti bila satu halaman punya dua tabel dengan pencarian sendiri. */
+  param?: string;
+  pageParams?: string[];
   maxLength?: number;
   width?: 'sm:w-72' | 'sm:w-96';
 }) {
   const router = useRouter();
+  const path = usePathname();
+  const query = (useSearchParams().get(param) ?? '').trim();
   const [value, setValue] = useState(query);
   const [pending, startTransition] = useTransition();
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -37,9 +43,11 @@ export function LiveSearch({ query, path, placeholder, status, maxLength, width 
     if (trimmed === query && requested.current.size === 0) return;
     requested.current.add(trimmed);
     latest.current = trimmed;
-    const params = new URLSearchParams();
-    if (status) params.set('status', status);
-    if (trimmed) params.set('q', trimmed);
+    // Alamat terkini, bukan salinan saat mengetik: filter lain bisa berubah selama menunggu.
+    const params = new URLSearchParams(window.location.search);
+    pageParams.forEach((name) => params.delete(name));
+    if (trimmed) params.set(param, trimmed);
+    else params.delete(param);
     startTransition(() => router.replace(`${path}${params.size ? `?${params}` : ''}`, { scroll: false }));
   }
 
@@ -52,7 +60,7 @@ export function LiveSearch({ query, path, placeholder, status, maxLength, width 
   return <form onSubmit={(event) => { event.preventDefault(); search(value); }} className="flex w-full min-w-0 items-center gap-2 sm:w-auto" role="search">
     <div className={'relative min-w-0 flex-1 sm:flex-none ' + (width)}>
       <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-ink-muted" strokeWidth={1.8} aria-hidden />
-      <input ref={input} type="search" name="q" value={value} onChange={(event) => change(event.target.value)}
+      <input ref={input} type="search" name={param} value={value} onChange={(event) => change(event.target.value)}
         placeholder={placeholder} aria-label={placeholder} maxLength={maxLength} autoComplete="off"
         className="h-11 w-full min-w-0 rounded-full border border-line bg-card pl-11 pr-4 text-[14px] outline-none transition-colors duration-200 placeholder:text-ink-muted focus:border-line-strong" />
     </div>

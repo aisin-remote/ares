@@ -28,6 +28,7 @@ export function MasterTable({
   listFieldNames,
   toolbar,
   toolbarHeading,
+  footer,
   canViewReadiness = false,
 }: {
   def: EntityDef;
@@ -39,6 +40,8 @@ export function MasterTable({
   listFieldNames?: string[];
   toolbar?: React.ReactNode;
   toolbarHeading?: React.ReactNode;
+  /** Paging; di luar area gulir supaya tidak ikut bergeser ke samping. */
+  footer?: React.ReactNode;
   canViewReadiness?: boolean;
 }) {
   const [formOpen, setFormOpen] = useState(false);
@@ -157,7 +160,8 @@ export function MasterTable({
         </div>
       ) : null}
 
-      <div className="scroll-slim relative overflow-x-auto rounded-card border border-line bg-card">
+      <div className="overflow-hidden rounded-card border border-line bg-card">
+      <div className="scroll-slim relative overflow-x-auto">
         <table className="w-full border-collapse text-[14px]">
           <thead>
             <tr>
@@ -278,6 +282,8 @@ export function MasterTable({
             )}
           </tbody>
         </table>
+      </div>
+      {footer}
       </div>
 
       <MasterForm

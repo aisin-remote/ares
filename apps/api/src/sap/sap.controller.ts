@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Body, Controller, Get, Post, P
 import { isStagingMasterEntity, poScheduleSchema, saveSapKanbanSchema, type PoScheduleInput, type SaveSapKanbanInput } from '@ares/contracts';
 import { userActor, plantScope } from '../auth/plant-scope';
 import type { Request } from 'express';
+import { searchText } from '@ares/domain';
 import { z } from 'zod';
 import { SapOutboxService } from './sap-outbox.service';
 import { SapWriterService } from './sap-writer.service';
@@ -240,6 +241,7 @@ export class SapController {
     @Query('docType') docType?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('q') q?: string,
   ) {
     return this.outbox.list({
       page: Math.max(1, Number(page) || 1),
@@ -248,6 +250,7 @@ export class SapController {
       docType: filter(docTypeSchema, docType, 'Jenis dokumen'),
       from: day(from),
       toExclusive: day(to, true),
+      q: searchText(q),
     }, outboxActorOf(req).plantId);
   }
 

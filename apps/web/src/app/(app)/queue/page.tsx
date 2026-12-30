@@ -2,6 +2,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ChevronRight, ListOrdered } from 'lucide-react';
 import { listOpenOrderQueueVendors } from '@/lib/queries';
+import { pageNumber, searchText } from '@ares/domain';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardDivider, CardHeader } from '@/components/ui/card';
 import { Reveal } from '@/components/motion/reveal';
@@ -17,17 +20,19 @@ const PER_PAGE = 30;
 export default async function QueuePage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; q?: string }>;
 }) {
   const user = await requirePermission('queue.write');
   const plantId = userPlantScope(user);
   const sp = await searchParams;
   const now = new Date();
-  const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
+  const page = pageNumber(sp.page);
+  const q = searchText(sp.q);
   const { data: rows, meta } = await listOpenOrderQueueVendors({
     plantId: plantId,
     page,
     perPage: PER_PAGE,
+    q,
   });
 
   return (
@@ -45,11 +50,15 @@ export default async function QueuePage({
             title="Antrean per supplier"
             subtitle="Pilih supplier untuk melihat item dan memproses Order Sheet setelah cutoff tercapai."
           />
+          <div className="px-6 pb-5">
+            <LiveSearch placeholder="Cari nama atau kode supplier" />
+          </div>
           <CardDivider />
 
           {rows.length === 0 ? (
             <div className="px-6 py-14 text-center text-[14px] text-ink-muted">
-              Belum ada antrean OPEN. Antrean bertambah setelah outbound material dari staging SAP diproses.
+              {q ? `Tidak ada antrean untuk supplier “${q}”.`
+                : 'Belum ada antrean OPEN. Antrean bertambah setelah outbound material dari staging SAP diproses.'}
             </div>
           ) : (
             <div>
@@ -123,26 +132,9 @@ export default async function QueuePage({
               </ul>
             </div>
           )}
+          <Pagination meta={meta} />
         </Card>
       </Reveal>
-
-      {meta.totalPages > 1 ? (
-        <div className="mt-5 flex items-center gap-4 text-[14px] text-ink-muted">
-          <span>
-            Halaman {meta.page} dari {meta.totalPages}
-          </span>
-          {meta.page > 1 ? (
-            <Link href={`/queue?page=${meta.page - 1}`} className="font-semibold text-ink hover:underline">
-              Sebelumnya
-            </Link>
-          ) : null}
-          {meta.page < meta.totalPages ? (
-            <Link href={`/queue?page=${meta.page + 1}`} className="font-semibold text-ink hover:underline">
-              Berikutnya
-            </Link>
-          ) : null}
-        </div>
-      ) : null}
     </>
   );
 }

@@ -107,10 +107,9 @@ export function CloseSession({
               Cocok
             </div>
             <div className="tabular mt-1 text-[28px] font-extrabold leading-none">
-              {cocok}
-              <span className="text-[14px] font-semibold text-ink-muted">
-                {' '}
-                / {lines.length} line
+              {cocok}/{lines.length}
+              <span className="mt-1 block text-[12px] font-semibold leading-snug text-ink-muted">
+                Material Number
               </span>
             </div>
           </div>
@@ -131,7 +130,9 @@ export function CloseSession({
             </div>
             <div className="tabular mt-1 text-[28px] font-extrabold leading-none">
               {totalKurang}
-              <span className="text-[14px] font-semibold text-ink-muted"> part</span>
+              <span className="mt-1 block text-[12px] font-semibold leading-snug text-ink-muted">
+                Material Number
+              </span>
             </div>
           </div>
         </div>

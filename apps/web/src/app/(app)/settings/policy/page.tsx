@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export default async function Page({ searchParams }: { searchParams: Promise<{ page?: string; q?: string }> }) {
   await requirePermission('setting.write');
   return <MasterEntityPage rawEntity="vendorCutoffs" searchParams={searchParams} view={{
-    path: '/settings/policy', section: 'Setting', title: 'Kebijakan',
+    section: 'Setting', title: 'Kebijakan',
     description: 'Atur waktu cetak dokumen dan pembulatan kanban.',
     listFields: ['vendorId', 'rounding', 'isActive'],
     formFields: ['vendorId', 'rounding', 'isActive'], allowCreate: false,

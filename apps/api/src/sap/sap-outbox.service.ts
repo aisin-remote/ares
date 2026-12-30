@@ -1,6 +1,6 @@
 import { validateSapOrder } from './sap-order-outbox';
 import { Injectable, Logger } from '@nestjs/common';
-import { eq, ne, and, lt, gte, sql, asc, desc, count, inArray, isNotNull, notExists, or, type Database } from '@ares/db';
+import { eq, ne, and, lt, gte, sql, asc, desc, count, inArray, isNotNull, notExists, or, like, type Database } from '@ares/db';
 import {
   sapOutbox,
   plants,
@@ -353,8 +353,11 @@ export class SapOutboxService {
     docType?: string;
     from?: Date;
     toExclusive?: Date;
+    /** Nomor dokumen, nomor dari SAP, atau pesan error. */
+    q?: string;
   }, plantId?: number) {
     const offset = (params.page - 1) * params.perPage;
+    const cari = params.q ? `%${params.q.replace(/[\\%_]/g, '\\$&')}%` : null;
     const filter = and(
       params.status && params.status !== 'ALL'
         ? eq(sapOutbox.status, params.status as 'PENDING')
@@ -363,6 +366,7 @@ export class SapOutboxService {
       params.from ? gte(sapOutbox.occurredAt, params.from) : undefined,
       params.toExclusive ? lt(sapOutbox.occurredAt, params.toExclusive) : undefined,
       plantId ? eq(sapOutbox.plantId, plantId) : undefined,
+      cari ? or(like(sapOutbox.idempotencyKey, cari), like(sapOutbox.sapDocNumber, cari), like(sapOutbox.lastError, cari)) : undefined,
     );
 
     const [rows, totalRows] = await Promise.all([

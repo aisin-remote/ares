@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { orderSheetDisplayNo, receiptCancelMode, receiptMaterialDocument } from '@ares/domain';
+import { orderSheetDisplayNo, pageNumber, searchText, receiptCancelMode, receiptMaterialDocument } from '@ares/domain';
 import { Boxes, CheckCircle2, ScanLine, Truck } from 'lucide-react';
 import { RECEIPT_STATUSES, type ReceiptStatus } from '@ares/contracts';
 import { getReceiptCounts, listReceipts } from '@/lib/queries';
 import { PageHeader } from '@/components/ui/page-header';
 import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { StatCard } from '@/components/ui/stat-card';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
@@ -81,8 +82,8 @@ export default async function ReceivingPage({
   const plantId = userPlantScope(user);
   if (user.role === 'warehouse') return <WarehouseReceiving />;
 
-  const page = Math.max(1, Math.floor(Number(sp.page ?? 1)) || 1);
-  const q = typeof sp.q === 'string' ? sp.q.trim().slice(0, 100) : '';
+  const page = pageNumber(sp.page);
+  const q = searchText(sp.q);
   const status = sp.status ?? 'ALL';
   const filter = (FILTERS as readonly string[]).includes(status)
     ? (status as ReceiptFilter)
@@ -93,12 +94,11 @@ export default async function ReceivingPage({
     listReceipts({ page, perPage: PER_PAGE, plantId, status: filter, q }),
   ]);
 
-  const link = (status: string, page = 1) => {
-    const params = new URLSearchParams({ status, page: String(page) });
+  const link = (status: string) => {
+    const params = new URLSearchParams({ status });
     if (q) params.set('q', q);
     return '/receiving?' + params;
   };
-  const tautanHalaman = (p: number) => link(filter ?? 'ALL', p);
 
   return (
     <>
@@ -140,11 +140,7 @@ export default async function ReceivingPage({
             />
             <div className="flex flex-wrap items-center justify-between gap-3 px-6 pb-5">
               <LiveSearch
-                query={q}
-                path="/receiving"
-                status={filter}
                 placeholder="Cari receipt, Order Sheet, PO, atau supplier"
-                maxLength={100}
                 width="sm:w-96"
               />
               <div className="flex flex-wrap gap-1.5">
@@ -242,33 +238,10 @@ export default async function ReceivingPage({
                 )}
               </tbody>
             </Table>
+            <Pagination meta={meta} />
           </Card>
         </Reveal>
       </div>
-
-      {meta.totalPages > 1 ? (
-        <div className="mt-5 flex items-center gap-4 text-[14px] text-ink-muted">
-          <span>
-            Halaman {meta.page} dari {meta.totalPages}
-          </span>
-          {meta.page > 1 ? (
-            <Link
-              href={tautanHalaman(meta.page - 1)}
-              className="font-semibold text-ink hover:underline"
-            >
-              Sebelumnya
-            </Link>
-          ) : null}
-          {meta.page < meta.totalPages ? (
-            <Link
-              href={tautanHalaman(meta.page + 1)}
-              className="font-semibold text-ink hover:underline"
-            >
-              Berikutnya
-            </Link>
-          ) : null}
-        </div>
-      ) : null}
     </>
   );
 }

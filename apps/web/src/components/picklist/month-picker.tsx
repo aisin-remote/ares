@@ -3,11 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 
-export function PicklistMonthPicker({ month, status, claim }: {
-  month: string;
-  status?: string;
-  claim: boolean;
-}) {
+export function PicklistMonthPicker({ month }: { month: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -28,9 +24,10 @@ export function PicklistMonthPicker({ month, status, claim }: {
             input.value = month;
             return;
           }
-          const query = new URLSearchParams({ month: input.value });
-          if (claim) query.set('type', 'CLAIM');
-          else if (status) query.set('status', status);
+          // Status, jenis, dan kata cari dipertahankan; halaman kembali ke awal.
+          const query = new URLSearchParams(window.location.search);
+          query.set('month', input.value);
+          query.delete('page');
           startTransition(() => router.push('/picklist?' + query, { scroll: false }));
         }}
       />

@@ -22,7 +22,8 @@ export type ActivityGroup = keyof typeof ACTIVITY_GROUPS;
 interface Filter { q: string; from?: Date; until?: Date; page: number; perPage: number }
 
 const SETTINGS: Record<string, string> = { PO_PULL_DAY: 'Tanggal tarik PO', KANBAN_PRINT_TIMING: 'Waktu cetak kanban' };
-const pattern = (q: string) => `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+/** Pola LIKE untuk kata cari pengguna; `%` dan `_` dibaca sebagai huruf biasa. */
+export const pattern = (q: string) => `%${q.replace(/[\\%_]/g, '\\$&')}%`;
 type Doc = { label: string; href?: string };
 
 /** Nama dokumen untuk satu halaman; ID angka tidak berarti apa-apa bagi admin. */

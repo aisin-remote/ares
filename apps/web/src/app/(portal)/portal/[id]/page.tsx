@@ -2,11 +2,13 @@ import { canPrintBeforeShipment, getReadDb } from '@ares/db';
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { CalendarClock, ClipboardList, Download, FileText, Layers, Truck } from 'lucide-react';
-import { orderSheetDisplayNo } from '@ares/domain';
+import { matchesSearch, orderSheetDisplayNo, pageNumber, paginate, searchText } from '@ares/domain';
 import { getPicklistDetail } from '@/lib/queries';
 import { getOrderHistory } from '@/lib/order-history';
 import { OrderActivityCard } from '@/components/picklist/order-activity';
 import { getSessionUser } from '@/lib/session';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardHeader, CardDivider, CardBody } from '@/components/ui/card';
 import { InfoRow, InfoRowPair } from '@/components/ui/info-row';
@@ -35,7 +37,10 @@ export const dynamic = 'force-dynamic';
  * lain tidak bisa dibuka — bukan karena tombolnya disembunyikan, melainkan
  * karena query-nya menyaring dengan vendorId sesi (aturan repo 9).
  */
-export default async function PortalDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PortalDetailPage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ q?: string; page?: string }>;
+}) {
   const sesi = await getSessionUser();
   if (sesi?.vendorId == null || sesi.plantId == null) redirect('/login');
 
@@ -45,6 +50,10 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
   const activity = await getOrderHistory(picklist.publicId, sesi.plantId, sesi.vendorId);
 
   const orderNo = orderSheetDisplayNo(picklist.picklistNo, picklist.revision);
+  const sp = await searchParams;
+  const q = searchText(sp.q);
+  const { data: lines, meta } = paginate(picklist.lines.filter((l) =>
+    matchesSearch(q, l.partNo, l.partName, l.backNo)), pageNumber(sp.page));
   const totalBox = picklist.lines.reduce((n, l) => n + (l.usesKanban ? (l.boxShipped ?? l.boxOrdered) : 0), 0);
   const earlyPrint = await canPrintBeforeShipment(getReadDb());
   const showKanban = picklist.lines.some(l => l.usesKanban && l.kanbanCount > 0 &&
@@ -168,6 +177,8 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
                 defaultEta={`${picklist.deliveryDate}T${jam(picklist.arrivalTime)}`}
               />
             ) : (
+              <>
+              <div className="px-6 pb-5"><LiveSearch placeholder="Cari part atau back number" /></div>
               <Table scroll>
                 <thead>
                   <tr>
@@ -181,12 +192,12 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
                   </tr>
                 </thead>
                 <tbody>
-                  {picklist.lines.length === 0 ? (
+                  {lines.length === 0 ? (
                     <EmptyState colSpan={7}>
-                      Order ini tidak punya baris. Hubungi PPIC — seharusnya tidak mungkin terjadi.
+                      {q ? `Tidak ada part yang cocok dengan “${q}”.` : 'Order ini tidak punya baris. Hubungi PPIC — seharusnya tidak mungkin terjadi.'}
                     </EmptyState>
                   ) : (
-                    picklist.lines.map((l) => (
+                    lines.map((l) => (
                       <Tr key={l.id}>
                         <Td strong sticky="left" className="whitespace-nowrap">
                           <span className="tabular">{l.partNo}</span>
@@ -219,6 +230,8 @@ export default async function PortalDetailPage({ params }: { params: Promise<{ i
                   )}
                 </tbody>
               </Table>
+              <Pagination meta={meta} />
+              </>
             )}
           </Card>
         </Reveal>

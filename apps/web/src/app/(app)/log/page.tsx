@@ -1,12 +1,14 @@
 import Link from 'next/link';
 import { Activity, AlertTriangle, Ban, CheckCircle2, ScrollText, Workflow } from 'lucide-react';
-import { logAdvice, logProcess } from '@ares/domain';
+import { logAdvice, logProcess, pageNumber, searchText } from '@ares/domain';
 import { SYSTEM_LOG_DAYS } from '@ares/contracts';
 import { ResolveErrors } from '@/components/log/resolve-errors';
 import { waktu } from '@/components/picklist/status';
 import { Reveal } from '@/components/motion/reveal';
 import { Card, CardHeader } from '@/components/ui/card';
 import { cn } from '@/components/ui/cn';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState, Table, Td, Th, Tr } from '@/components/ui/table';
 import { requirePermission } from '@/lib/session';
@@ -50,10 +52,10 @@ export default async function SystemLogPage({ searchParams }: { searchParams: Pr
   const tab: Tab = Object.hasOwn(TABS, text('tab')) ? (text('tab') as Tab) : 'error';
   const done = tab === 'error' && text('status') === 'selesai';
   const group = tab === 'aktivitas' && Object.hasOwn(ACTIVITY_GROUPS, text('jenis')) ? (text('jenis') as ActivityGroup) : undefined;
-  const q = text('q').slice(0, 64);
+  const q = searchText(sp.q, 64);
   const from = wibDay(text('from')) ? text('from') : '';
   const to = wibDay(text('to')) ? text('to') : '';
-  const page = Math.min(10_000, Math.max(1, Math.trunc(Number(text('page'))) || 1));
+  const page = pageNumber(sp.page);
   const filter = { q, from: wibDay(from), until: wibDay(to, 1), page, perPage: PER_PAGE };
 
   const [open, logs, activities] = await Promise.all([
@@ -62,9 +64,9 @@ export default async function SystemLogPage({ searchParams }: { searchParams: Pr
     tab === 'aktivitas' ? listActivities({ ...filter, group }) : null,
   ]);
   const total = (logs ?? activities)!.total;
-  const pages = Math.max(1, Math.ceil(total / PER_PAGE));
+  const meta = { page, perPage: PER_PAGE, total, totalPages: Math.max(1, Math.ceil(total / PER_PAGE)) };
 
-  const href = (next: { tab?: Tab; status?: string; page?: number }) => {
+  const href = (next: { tab?: Tab; status?: string }) => {
     const target = next.tab ?? tab;
     const params = new URLSearchParams();
     if (target !== 'error') params.set('tab', target);
@@ -73,7 +75,6 @@ export default async function SystemLogPage({ searchParams }: { searchParams: Pr
     if (q) params.set('q', q);
     if (from) params.set('from', from);
     if (to) params.set('to', to);
-    if (next.page && next.page > 1) params.set('page', String(next.page));
     return params.size ? `/log?${params}` : '/log';
   };
   const openIds = tab === 'error' && !done && user.permissions.includes('log.resolve') ? logs!.rows.map((row) => row.id) : [];
@@ -103,15 +104,12 @@ export default async function SystemLogPage({ searchParams }: { searchParams: Pr
         })}
       </nav>
 
-      <Card className="mb-5 p-4">
+      <Card className="mb-5 flex flex-wrap items-end gap-3 p-4">
+        <LiveSearch placeholder={tab === 'aktivitas' ? 'Cari nama atau nomor dokumen' : 'Cari pesan, kode error, atau nomor dokumen'} maxLength={64} width="sm:w-96" />
         <form action="/log" method="get" className="flex flex-wrap items-end gap-3">
+          {q ? <input type="hidden" name="q" value={q} /> : null}
           {tab !== 'error' ? <input type="hidden" name="tab" value={tab} /> : null}
           {done ? <input type="hidden" name="status" value="selesai" /> : null}
-          <label className="grid w-full gap-1 text-[12px] font-semibold text-ink-muted sm:w-72">
-            Cari
-            <input type="search" name="q" defaultValue={q} maxLength={64} className={INPUT}
-              placeholder={tab === 'aktivitas' ? 'Nama atau nomor dokumen' : 'Pesan, kode error, atau nomor dokumen'} />
-          </label>
           {tab === 'aktivitas' ? (
             <label className="grid gap-1 text-[12px] font-semibold text-ink-muted">
               Data
@@ -184,16 +182,9 @@ export default async function SystemLogPage({ searchParams }: { searchParams: Pr
               </tbody>
             </Table>
           )}
+          <Pagination meta={meta} />
         </Card>
       </Reveal>
-
-      {pages > 1 ? (
-        <p className="mt-5 text-[14px] text-ink-muted">
-          Halaman {page} dari {pages}
-          {page > 1 ? <Link href={href({ page: page - 1 })} className="ml-4 font-semibold text-ink">Sebelumnya</Link> : null}
-          {page < pages ? <Link href={href({ page: page + 1 })} className="ml-4 font-semibold text-ink">Berikutnya</Link> : null}
-        </p>
-      ) : null}
     </>
   );
 }

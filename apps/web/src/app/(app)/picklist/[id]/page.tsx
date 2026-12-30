@@ -11,13 +11,15 @@ import {
   Truck,
   Share2,
 } from 'lucide-react';
-import { canTransition, orderSheetDisplayNo } from '@ares/domain';
+import { canTransition, matchesSearch, orderSheetDisplayNo, pageNumber, paginate, searchText } from '@ares/domain';
 import { getPicklistDetail, getOrderSapDelivery } from '@/lib/queries';
 import { SapDeliveryStatus } from '@/components/sap/delivery-status';
 import { getOrderEmails, getOrderHistory } from '@/lib/order-history';
 import { OrderActivityCard } from '@/components/picklist/order-activity';
 import { OrderEmailStatus } from '@/components/picklist/order-email-status';
 import { requirePermission, userPlantScope } from '@/lib/session';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardHeader, CardDivider } from '@/components/ui/card';
 import { InfoRow, InfoRowPair } from '@/components/ui/info-row';
@@ -43,7 +45,10 @@ import { cn } from '@/components/ui/cn';
 export const dynamic = 'force-dynamic';
 
 /** Detail satu picklist beserta line dan jumlah kanbannya (F-21, F-22). */
-export default async function PicklistDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PicklistDetailPage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ q?: string; page?: string }>;
+}) {
   const { id } = await params;
   const sesi = await requirePermission('picklist.read');
   const plantId = userPlantScope(sesi);
@@ -56,6 +61,10 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
       picklist.status === 'CANCELLED' ? 'ORDER_CANCEL' : 'ORDER'),
   ]);
 
+  const sp = await searchParams;
+  const q = searchText(sp.q);
+  const { data: lines, meta } = paginate(picklist.lines.filter((l) =>
+    matchesSearch(q, l.partNo, l.partName, l.backNo, l.rack, l.sapPoNo)), pageNumber(sp.page));
   const totalKanban = picklist.lines.reduce((n, l) => n + l.kanbanCount, 0);
   const orderNo = orderSheetDisplayNo(picklist.picklistNo, picklist.revision);
   const earlyPrint = await canPrintBeforeShipment(getReadDb());
@@ -210,6 +219,7 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
             title="Line order"
             subtitle={`${picklist.lines.length} part`}
           />
+          <div className="px-6 pb-5"><LiveSearch placeholder="Cari part, back number, rak, atau PO" width="sm:w-96" /></div>
           <Table scroll>
             <thead>
               <tr>
@@ -226,12 +236,12 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
               </tr>
             </thead>
             <tbody>
-              {picklist.lines.length === 0 ? (
+              {lines.length === 0 ? (
                 <EmptyState colSpan={10}>
-                  Order Sheet ini tidak punya line — seharusnya tidak mungkin terjadi.
+                  {q ? `Tidak ada part yang cocok dengan “${q}”.` : 'Order Sheet ini tidak punya line — seharusnya tidak mungkin terjadi.'}
                 </EmptyState>
               ) : (
-                picklist.lines.map((l) => (
+                lines.map((l) => (
                   <Tr key={l.id}>
                     <Td strong sticky="left" className="whitespace-nowrap">
                       <span className="tabular">{l.partNo}</span>
@@ -264,6 +274,7 @@ export default async function PicklistDetailPage({ params }: { params: Promise<{
               )}
             </tbody>
           </Table>
+          <Pagination meta={meta} />
         </Card>
       </Reveal>
 

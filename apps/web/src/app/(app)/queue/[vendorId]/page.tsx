@@ -1,9 +1,11 @@
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowRight, CalendarClock } from 'lucide-react';
-import { pcsToBoxes } from '@ares/domain';
+import { matchesSearch, pageNumber, paginate, pcsToBoxes, searchText } from '@ares/domain';
 import { getOpenOrderQueueVendorDetail } from '@/lib/queries';
 import { requirePermission, userPlantScope } from '@/lib/session';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardHeader } from '@/components/ui/card';
 import { EmptyState, Table, Td, Th, Tr } from '@/components/ui/table';
@@ -15,8 +17,10 @@ export const dynamic = 'force-dynamic';
 
 export default async function QueueVendorDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ vendorId: string }>;
+  searchParams: Promise<{ q?: string; page?: string }>;
 }) {
   const user = await requirePermission('queue.write');
   const plantId = userPlantScope(user);
@@ -36,8 +40,12 @@ export default async function QueueVendorDetailPage({
       remainingKanban: row.qtyPerBox > 0 ? plan.carryOverPcs / row.qtyPerBox : 0,
     };
   });
+  const sp = await searchParams;
+  const q = searchText(sp.q);
+  const { data: visibleRows, meta } = paginate(
+    plannedRows.filter((row) => matchesSearch(q, row.partNo, row.partName, row.backNo, row.blockedReason)), pageNumber(sp.page));
   const groups = new Map<string, { cutoffAt: Date; rows: typeof plannedRows }>();
-  for (const row of plannedRows) {
+  for (const row of visibleRows) {
     const key = row.cutoffAt.toISOString();
     const group = groups.get(key) ?? { cutoffAt: row.cutoffAt, rows: [] };
     group.rows.push(row);
@@ -55,13 +63,18 @@ export default async function QueueVendorDetailPage({
         description={`${detail.rows.length} item OPEN${detail.sapVendorNo ? ` · supplier ${detail.sapVendorNo}` : ''}`}
       />
 
+      {detail.rows.length > 0 ? (
+        <div className="mb-5"><LiveSearch placeholder="Cari part atau back number" /></div>
+      ) : null}
+
       {groups.size === 0 ? (
         <Reveal>
           <Card>
             <Table>
               <tbody>
                 <EmptyState colSpan={1}>
-                  Tidak ada antrean OPEN untuk supplier ini. Order yang selesai diproses dapat dilihat di menu Order Sheet.
+                  {q ? `Tidak ada item yang cocok dengan “${q}”.`
+                    : 'Tidak ada antrean OPEN untuk supplier ini. Order yang selesai diproses dapat dilihat di menu Order Sheet.'}
                 </EmptyState>
               </tbody>
             </Table>
@@ -80,7 +93,8 @@ export default async function QueueVendorDetailPage({
                     title={`Cutoff ${hariCutoff(group.cutoffAt)}`}
                     subtitle={
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span>{group.rows.length} item</span>
+                        {/* Jumlah seluruh cutoff, bukan yang tampil: Order Sheet dibuat untuk semuanya. */}
+                        <span>{plannedRows.filter((row) => row.cutoffAt.getTime() === group.cutoffAt.getTime()).length} item</span>
                         <CutoffIndicator at={group.cutoffAt} now={now} />
                       </div>
                     }
@@ -168,6 +182,7 @@ export default async function QueueVendorDetailPage({
               </Reveal>
             );
           })}
+          <Card><Pagination meta={meta} /></Card>
         </div>
       )}
     </>

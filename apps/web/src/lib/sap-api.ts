@@ -68,6 +68,7 @@ export async function listSapOutbox(options: {
   docType?: string;
   from?: string;
   to?: string;
+  q?: string;
 } = {}): Promise<SapOutboxList> {
   const params = new URLSearchParams({
     page: String(options.page ?? 1),
@@ -77,6 +78,7 @@ export async function listSapOutbox(options: {
   });
   if (options.from) params.set('from', options.from);
   if (options.to) params.set('to', options.to);
+  if (options.q) params.set('q', options.q);
   const result = await apiFetch<SapOutboxList>(`/sap/outbox?${params}`);
   return {
     ...result,

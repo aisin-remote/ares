@@ -11,6 +11,9 @@ import {
   Database,
 } from 'lucide-react';
 import { getSapSummary, getSapVb, listSapOutbox } from '@/lib/sap-api';
+import { pageNumber, searchText } from '@ares/domain';
+import { LiveSearch } from '@/components/ui/live-search';
+import { Pagination } from '@/components/ui/pagination';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardHeader } from '@/components/ui/card';
 import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
@@ -51,24 +54,26 @@ export default async function SapPage({
     docType?: string;
     from?: string;
     to?: string;
+    q?: string;
   }>;
 }) {
   const user = await requirePermission('outbox.read');
   if (user.role !== 'admin') notFound();
   const sp = await searchParams;
-  const page = Math.max(1, Number(sp.page ?? 1) || 1);
+  const page = pageNumber(sp.page);
+  const q = searchText(sp.q);
   const status = sp.status ?? 'ALL';
   const docType = sp.docType ?? 'ALL';
   const from = sp.from ?? '';
   const to = sp.to ?? '';
 
   const href = (
-    next: Partial<{ page: number; status: string; docType: string }>,
+    next: Partial<{ status: string; docType: string }>,
     keepDates = true,
   ) => {
     const params = new URLSearchParams();
-    const values = { page, status, docType, ...next };
-    if (values.page > 1) params.set('page', String(values.page));
+    const values = { status, docType, ...next };
+    if (q) params.set('q', q);
     if (values.status !== 'ALL') params.set('status', values.status);
     if (values.docType !== 'ALL') params.set('docType', values.docType);
     if (keepDates && from) params.set('from', from);
@@ -79,7 +84,7 @@ export default async function SapPage({
 
   const [ringkas, { data, meta }, vb] = await Promise.all([
     getSapSummary(),
-    listSapOutbox({ page, perPage: 25, status, docType, from, to }),
+    listSapOutbox({ page, perPage: 25, status, docType, from, to, q }),
     getSapVb(),
   ]);
 
@@ -129,6 +134,7 @@ export default async function SapPage({
         <form action="/sap" method="get" className="flex flex-wrap items-end gap-3">
           {status !== 'ALL' ? <input type="hidden" name="status" value={status} /> : null}
           {docType !== 'ALL' ? <input type="hidden" name="docType" value={docType} /> : null}
+          {q ? <input type="hidden" name="q" value={q} /> : null}
           <label className="grid gap-1 text-[12px] font-semibold text-ink-muted">
             Dari tanggal
             <input
@@ -151,7 +157,7 @@ export default async function SapPage({
             Terapkan tanggal
           </button>
           {(from || to) ? (
-            <Link href={href({ page: 1 }, false)} className="h-10 px-2 py-2.5 text-[13px] font-semibold text-ink-muted hover:text-ink">
+            <Link href={href({}, false)} className="h-10 px-2 py-2.5 text-[13px] font-semibold text-ink-muted hover:text-ink">
               Hapus tanggal
             </Link>
           ) : null}
@@ -166,7 +172,7 @@ export default async function SapPage({
           ].map(([value, label]) => (
             <Link
               key={value}
-              href={href({ page: 1, docType: value! })}
+              href={href({ docType: value! })}
               className={cn(
                 'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
                 docType === value ? 'border-ink bg-surface text-ink' : 'border-line text-ink-muted hover:border-ink',
@@ -188,12 +194,14 @@ export default async function SapPage({
             icon={Share2}
             title="Antrean dokumen"
             subtitle={`${meta.total} dokumen`}
-            actions={
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3 px-6 pb-5">
+            <LiveSearch placeholder="Cari nomor dokumen, nomor SAP, atau pesan error" width="sm:w-96" />
               <div className="flex flex-wrap gap-1.5">
                 {['ALL', 'PENDING', 'PROCESSING', 'STAGED', 'POSTED', 'HELD', 'FAILED', 'SKIPPED'].map((s) => (
                   <Link
                     key={s}
-                    href={href({ page: 1, status: s })}
+                    href={href({ status: s })}
                     className={cn(
                       'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
                       status === s
@@ -205,8 +213,7 @@ export default async function SapPage({
                   </Link>
                 ))}
               </div>
-            }
-          />
+          </div>
           <Table>
             <thead>
               <tr>
@@ -222,8 +229,8 @@ export default async function SapPage({
             <tbody>
               {data.length === 0 ? (
                 <EmptyState colSpan={7}>
-                  Belum ada dokumen pada filter ini. Perpindahan barang dikumpulkan otomatis tiap
-                  menit.
+                  {q ? `Tidak ada dokumen yang cocok dengan “${q}”.`
+                    : 'Belum ada dokumen pada filter ini. Perpindahan barang dikumpulkan otomatis tiap menit.'}
                 </EmptyState>
               ) : (
                 data.map((d) => (
@@ -275,16 +282,9 @@ export default async function SapPage({
               )}
             </tbody>
           </Table>
+          <Pagination meta={meta} />
         </Card>
       </Reveal>
-
-      {meta.totalPages > 1 ? (
-        <p className="mt-5 text-[14px] text-ink-muted">
-          Halaman {meta.page} dari {meta.totalPages}
-          {meta.page > 1 ? <Link href={href({ page: meta.page - 1 })} className="ml-4 font-semibold text-ink">Sebelumnya</Link> : null}
-          {meta.page < meta.totalPages ? <Link href={href({ page: meta.page + 1 })} className="ml-4 font-semibold text-ink">Berikutnya</Link> : null}
-        </p>
-      ) : null}
     </>
   );
 }
