@@ -1,6 +1,6 @@
 import { validateSapOrder } from './sap-order-outbox';
 import { Injectable, Logger } from '@nestjs/common';
-import { eq, ne, and, lt, gte, sql, asc, desc, count, inArray, isNotNull, notExists, type Database } from '@ares/db';
+import { eq, ne, and, lt, gte, sql, asc, desc, count, inArray, isNotNull, notExists, or, type Database } from '@ares/db';
 import {
   sapOutbox,
   plants,
@@ -311,6 +311,21 @@ export class SapOutboxService {
       return { payload, errors: [] };
     }
     return { payload: row.payload, errors: [] };
+  }
+
+  /** F-55: dokumen yang butuh perhatian; yang sengaja ditahan manual dan yang baru antre tidak dihitung. */
+  async unsent(): Promise<{ total: number; contoh: Array<{ dokumen: string; alasan: string | null }> }> {
+    const where = or(
+      eq(sapOutbox.status, 'FAILED'),
+      and(eq(sapOutbox.status, 'HELD'), sql`(${sapOutbox.lastError} IS NULL OR ${sapOutbox.lastError} NOT LIKE 'Ditahan manual:%')`),
+      and(eq(sapOutbox.status, 'PENDING'), isNotNull(sapOutbox.lastError)),
+    );
+    const [[jumlah], contoh] = await Promise.all([
+      this.db.select({ total: count() }).from(sapOutbox).where(where),
+      this.db.select({ dokumen: sapOutbox.idempotencyKey, alasan: sapOutbox.lastError }).from(sapOutbox)
+        .where(where).orderBy(desc(sapOutbox.id)).limit(5),
+    ]);
+    return { total: Number(jumlah?.total ?? 0), contoh };
   }
 
   async summary(plantId?: number) {

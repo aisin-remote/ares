@@ -304,4 +304,25 @@ export const orderStandardsBulkSchema = z
 
 export type OrderStandardsBulkInput = z.infer<typeof orderStandardsBulkSchema>;
 
+/** Simpan tanggal libur hasil baca PDF kalender yang sudah diperiksa pengguna (F-05). */
+export const holidaysBulkSchema = z
+  .object({
+    items: z
+      .array(
+        z
+          .object({
+            date: z.string().date('Tanggal tidak valid'),
+            name: z.string().trim().min(1, 'Keterangan wajib diisi').max(128, 'Keterangan maksimal 128 karakter'),
+          })
+          .strict(),
+      )
+      .min(1, 'Pilih minimal satu tanggal')
+      .max(366, 'Maksimal 366 tanggal sekali simpan')
+      .refine((items) => new Set(items.map((item) => item.date)).size === items.length, 'Ada tanggal yang sama dua kali'),
+  })
+  .strict();
+
+export type HolidaysBulkInput = z.infer<typeof holidaysBulkSchema>;
+export interface HolidaysBulkResult { created: number; updated: number; unchanged: number }
+
 export type MasterRow = Record<string, unknown> & { id: number };

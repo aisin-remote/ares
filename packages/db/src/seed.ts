@@ -190,6 +190,9 @@ async function main() {
       // F-50: laporan performa lintas supplier hanya untuk PPIC/Admin.
       { roleId: roleId('admin'), action: 'report.arrival.read' },
       { roleId: roleId('ppic'), action: 'report.arrival.read' },
+      // F-55: Log Sistem memuat error dan aktivitas semua pabrik, jadi hanya admin.
+      { roleId: roleId('admin'), action: 'log.read' },
+      { roleId: roleId('admin'), action: 'log.resolve' },
       { roleId: roleId('admin'), action: 'realtime.read' },
       { roleId: roleId('ppic'), action: 'realtime.read' },
       { roleId: roleId('warehouse'), action: 'realtime.read' },

@@ -1,11 +1,10 @@
 import { notFound } from 'next/navigation';
-import { FileSpreadsheet } from 'lucide-react';
+import { PoItems } from '@/components/po/po-items';
 import { sapPoMonth } from '@ares/domain';
 import { requirePermission } from '@/lib/session';
 import { getPoOverview } from '@/lib/queries';
 import { PageHeader } from '@/components/ui/page-header';
-import { Card, CardBody, CardHeader } from '@/components/ui/card';
-import { Table, Th, Td, Tr, EmptyState } from '@/components/ui/table';
+import { Card, CardBody } from '@/components/ui/card';
 import { waktu } from '@/components/picklist/status';
 
 export const dynamic = 'force-dynamic';
@@ -53,7 +52,13 @@ export default async function PoVendorPage({
 
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4 a-rise">
         {[
-          { label: 'Nomor PO', value: supplier.poNos.join(', ') || '—', hint: 'Nomor PO dipilih saat membuat order' },
+          {
+            label: 'Jumlah PO',
+            value: number(supplier.poNos.length),
+            hint: supplier.poNos.length === 1
+              ? <span className="font-mono text-ink-soft">PO {supplier.poNos[0]}</span>
+              : <span>{number(items.length)} item pada bulan ini</span>,
+          },
           { label: 'Qty PO', value: total('openQty'), hint: supplier.syncedAt ? `Dibaca dari staging ${waktu(supplier.syncedAt)}` : 'Belum ada PO pada bulan ini' },
           { label: 'Sudah dipesan', value: total('orderedPcs'), hint: 'Order Sheet yang tidak dibatalkan' },
           { label: 'Sisa', value: total('remainingPcs'), hint: 'Masih bisa dipesan bulan ini' },
@@ -66,29 +71,7 @@ export default async function PoVendorPage({
         ))}
       </div>
 
-      <Card>
-        <CardHeader icon={FileSpreadsheet} title="Item PO" subtitle={`${items.length} item berlaku ${month}`} />
-        <Table scroll>
-          <thead><tr>
-            <Th sticky="left">PO / item</Th><Th>Part</Th><Th align="right">Qty PO</Th>
-            <Th align="right">Sudah dipesan</Th><Th align="right">Sisa</Th><Th>Keterangan</Th>
-          </tr></thead>
-          <tbody>
-            {items.length ? items.map((row) => (
-              <Tr key={`${row.sapPoNo}-${row.item}`}>
-                <Td sticky="left" strong className="whitespace-nowrap font-mono text-[13px]">{row.sapPoNo} / {row.item}</Td>
-                <Td><span className="block font-semibold">{row.partNo}</span><span className="text-xs text-ink-muted">{row.partName}</span></Td>
-                <Td align="right" className="whitespace-nowrap tabular-nums">{number(row.openQty)} {row.uom}</Td>
-                <Td align="right" className="tabular-nums">{number(row.orderedPcs)}</Td>
-                <Td align="right" className={`tabular-nums font-semibold ${row.remainingPcs === 0 ? 'text-ng' : ''}`}>{number(row.remainingPcs)}</Td>
-                <Td className="whitespace-nowrap text-xs text-ink-muted">
-                  {!row.isActive ? 'PO/item ditutup di SAP' : row.remainingPcs === 0 ? 'Habis' : row.source === 'SAP' ? 'Dari SAP' : 'Input lokal'}
-                </Td>
-              </Tr>
-            )) : <EmptyState colSpan={6}>Supplier ini belum punya PO yang berlaku untuk {month}.</EmptyState>}
-          </tbody>
-        </Table>
-      </Card>
+      <PoItems key={month} items={items} month={month} />
     </>
   );
 }

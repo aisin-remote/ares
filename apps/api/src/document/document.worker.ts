@@ -1,5 +1,8 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Worker, type Job } from 'bullmq';
+import type { Database } from '@ares/db';
+import { InjectDb } from '../db/db.module';
+import { watchWorker } from '../system-log/system-log';
 import { RedisService } from '../queue/redis.service';
 import { QUEUES, JOBS } from '../queue/queue.constants';
 import { DocumentService } from './document.service';
@@ -25,6 +28,7 @@ export class DocumentWorker implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly redis: RedisService,
     private readonly documents: DocumentService,
+    @InjectDb() private readonly db: Database,
   ) {}
 
   onModuleInit(): void {
@@ -45,9 +49,7 @@ export class DocumentWorker implements OnModuleInit, OnModuleDestroy {
     );
 
     void this.documents.enqueueMissingDocuments().catch(err => this.logger.error('Gagal memulihkan dokumen', err));
-    this.worker.on('failed', (job, err) => {
-      this.logger.error(`render PDF gagal (job ${job?.id}): ${err.message}`);
-    });
+    watchWorker(this.worker, this.db);
   }
 
   async onModuleDestroy(): Promise<void> {

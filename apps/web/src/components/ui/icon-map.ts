@@ -20,6 +20,7 @@ import {
   Users,
   Database,
   QrCode,
+  ScrollText,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -51,6 +52,7 @@ const ICONS: Record<string, LucideIcon> = {
   GitBranch,
   Users,
   QrCode,
+  ScrollText,
 };
 
 /** Mengembalikan ikon Database sebagai cadangan agar UI tidak pernah kosong. */

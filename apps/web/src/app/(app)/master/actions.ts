@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { notFound, redirect, unstable_rethrow } from 'next/navigation';
-import { getEntityDef, isMasterEntity, isStagingMasterEntity, stagingMasterDef, type SupplierReference } from '@ares/contracts';
+import { getEntityDef, isMasterEntity, isStagingMasterEntity, stagingMasterDef, type HolidaysBulkInput, type HolidaysBulkResult, type SupplierReference } from '@ares/contracts';
 import { apiFetch, apiUpload, ApiRequestError } from '@/lib/api';
 import { getSessionUser } from '@/lib/session';
 import { getMasterOptions } from '@/lib/queries';
@@ -141,6 +141,19 @@ export async function saveOrderStandardsAction(input: {
     unstable_rethrow(error);
     const state = errorState(error);
     return { error: state.error ?? 'Standar order gagal disimpan.' };
+  }
+}
+
+/** F-05: simpan tanggal libur yang sudah diperiksa di pratinjau PDF. */
+export async function saveHolidaysAction(items: HolidaysBulkInput['items']): Promise<HolidaysBulkResult | { error: string }> {
+  try {
+    const result = await apiFetch<HolidaysBulkResult>('/master/holidays/bulk', { method: 'PUT', body: JSON.stringify({ items }) });
+    refreshMaster('holidays');
+    return result;
+  } catch (error) {
+    unstable_rethrow(error);
+    const state = errorState(error);
+    return { error: Object.values(state.fieldErrors ?? {})[0] ?? state.error ?? 'Kalender libur gagal disimpan.' };
   }
 }
 

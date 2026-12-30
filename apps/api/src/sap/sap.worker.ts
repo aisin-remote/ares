@@ -1,5 +1,8 @@
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import { Worker, type Job } from 'bullmq';
+import type { Database } from '@ares/db';
+import { InjectDb } from '../db/db.module';
+import { watchWorker } from '../system-log/system-log';
 import { RedisService } from '../queue/redis.service';
 import { QueueService } from '../queue/queue.service';
 import { QUEUES, JOBS } from '../queue/queue.constants';
@@ -34,6 +37,7 @@ export class SapWorker implements OnModuleInit, OnModuleDestroy {
     private readonly po: SapPoService,
     private readonly master: SapMasterService,
     private readonly vb: SapVbService,
+    @InjectDb() private readonly db: Database,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -62,17 +66,16 @@ export class SapWorker implements OnModuleInit, OnModuleDestroy {
           const plantId = Number.isInteger(job.data?.plantId) ? Number(job.data.plantId) : undefined;
           const hasil = await this.writer.flush(ids, plantId);
           // Putaran terjadwal sekalian membaca hasil posting SAP untuk GR di staging (F-45).
-          if (!ids && !plantId) await this.writer.syncGrResults();
-          return hasil;
+          const gr = !ids && !plantId ? await this.writer.syncGrResults() : undefined;
+          // Dokumen gagal tidak menggagalkan job; jumlahnya dibawa ke Log Sistem.
+          return { ...hasil, gr, belumMasuk: await this.outbox.unsent() };
         }
         return undefined;
       },
       { connection: this.redis.client, concurrency: 1 },
     );
 
-    this.worker.on('failed', (job, err) => {
-      this.logger.error(`job ${job?.name} gagal: ${err.message}`);
-    });
+    watchWorker(this.worker, this.db);
 
     // upsertJobScheduler bersifat idempoten: restart tidak menghasilkan
     // jadwal kedua yang berjalan paralel.

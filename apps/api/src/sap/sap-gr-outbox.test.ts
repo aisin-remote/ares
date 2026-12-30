@@ -136,6 +136,23 @@ describe('receiving → outbox GR → writer', () => {
     expect(sent).toMatchObject({ status: 'STAGED', sapDocNumber: null, postedAt: null });
   });
 
+  it('Log Sistem menghitung dokumen yang gagal, tertahan, atau sedang dicoba ulang', async () => {
+    const id = (await db.insert(sapOutbox).values({ plantId, sourceTable: 'UJI', sourceId: receiptId, docType: 'UJI',
+      idempotencyKey: `UJI-${stamp}`, payload: {}, occurredAt: new Date() }).$returningId())[0]!.id;
+    try {
+      const awal = (await collector.unsent()).total;
+      for (const [status, lastError, tambah] of [
+        ['PENDING', null, 0], ['PENDING', 'Koneksi ke SAP gagal', 1], ['HELD', 'Validasi SAP: PO', 1],
+        ['HELD', 'Ditahan manual: cek dulu', 0], ['FAILED', 'Ditolak SAP', 1], ['STAGED', null, 0], ['SKIPPED', 'Batal', 0],
+      ] as const) {
+        await db.update(sapOutbox).set({ status, lastError }).where(eq(sapOutbox.id, id));
+        const hasil = await collector.unsent();
+        expect([status, lastError, hasil.total - awal]).toEqual([status, lastError, tambah]);
+        if (tambah) expect(hasil.contoh[0]).toEqual({ dokumen: `UJI-${stamp}`, alasan: lastError });
+      }
+    } finally { await db.delete(sapOutbox).where(eq(sapOutbox.id, id)); }
+  });
+
   it('hasil SAP dibaca dari staging: ditolak jadi Gagal, diproses ulang jadi Terposting, pembatalan tetap terkunci', async () => {
     const [row] = await db.select().from(sapOutbox).where(and(eq(sapOutbox.plantId, plantId), eq(sapOutbox.docType, 'GR')));
     const results = new Map<string, StagingGrRow>();

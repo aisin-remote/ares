@@ -18,7 +18,11 @@ export const auditLogs = mysqlTable(
     at: timestamp('AT').notNull().defaultNow(),
     ...timestamps,
   },
-  (t) => [index('TT_AUDIT_LOG_ENTITY_IDX').on(t.entity, t.entityId, t.at)],
+  (t) => [
+    index('TT_AUDIT_LOG_ENTITY_IDX').on(t.entity, t.entityId, t.at),
+    // Log Sistem mengurutkan semua aktivitas dari yang terbaru.
+    index('TT_AUDIT_LOG_AT_IDX').on(t.at),
+  ],
 );
 
 export const auditLogsRelations = relations(auditLogs, ({ one }) => ({

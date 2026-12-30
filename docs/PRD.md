@@ -152,7 +152,7 @@ Prioritas: **M** = wajib di v1, **S** = sebaiknya v1, **L** = setelah v1.
 | F-02b | Preview Kanban pada halaman edit memakai template PDF supplier dan isian qty/back number saat ini. Modal menampilkan seluruh kartu dengan mode fit-page tanpa tombol unduh; preview tidak menyimpan master, membuat serial/order, atau mengubah status unduhan supplier. QR diberi prefix PREVIEW dan tidak dapat dipakai untuk receiving. | M |
 | F-03 | Data BOM dipakai untuk menghitung konsumsi hasil produksi; menu BOM di ARES dihilangkan. | M |
 | F-04 | Setting cutoff per supplier: satu jadwal per supplier berisi hari cutoff (tanpa jam), lead time ke tanggal kirim, dan jam kedatangan | M |
-| F-05 | Kalender hari libur dan aturan geser: cutoff jatuh di libur → maju ke hari kerja sebelumnya atau mundur ke sesudahnya (pilihan per supplier) | M |
+| F-05 | Kalender hari libur dan aturan geser: cutoff jatuh di libur → maju ke hari kerja sebelumnya atau mundur ke sesudahnya (pilihan per supplier). Kalender dapat diisi dari scan PDF/gambar kalender kerja 12 bulan: tanggal dibaca dari letak kotak merah (libur nasional) dan hijau (cuti bersama), bukan dari daftar tertulisnya. Tanda lain (bingkai, setengah biru) hanya ditampilkan untuk dicek dan tidak dicentang otomatis. Hasil baca wajib lewat pratinjau yang bisa dikoreksi sebelum disimpan; upload ulang tidak menggandakan data. | M |
 | F-06 | Kekurangan kirim otomatis membuat Order Sheet recovery dari order sebelumnya: plant + YYMMDD + NNN tetap, dua digit RR naik `01`, `02`, dan seterusnya | M |
 | F-07 | Setting pembulatan box: `floor + carry-over` (default) atau `ceil` | S |
 | F-08 | Setting batas waktu peringatan: belum unduh setelah N jam, belum konfirmasi H jam sebelum jam kirim | S |
@@ -255,8 +255,8 @@ Prioritas: **M** = wajib di v1, **S** = sebaiknya v1, **L** = setelah v1.
 | ID | Kebutuhan | Prio |
 | --- | --- | --- |
 | F-53 | User, peran, permission per aksi; Admin/PPIC membuat akun supplier yang terikat vendor dan wajib memiliki email untuk OTP login | M |
-| F-54 | Audit log semua perubahan dokumen dan setting: siapa, kapan, sebelum/sesudah. Detail order internal dan portal menampilkan timeline penerbitan, unduhan pertama, konfirmasi/koreksi kirim, recovery, serta aktivitas receiving; snapshot audit mentah tidak ditampilkan. | M |
-| F-55 | Log integrasi (payload kirim/terima) tersimpan 90 hari | S |
+| F-54 | Audit log semua perubahan dokumen dan setting: siapa, kapan, sebelum/sesudah. Detail order internal dan portal menampilkan timeline penerbitan, unduhan pertama, konfirmasi/koreksi kirim, recovery, serta aktivitas receiving; snapshot audit mentah tidak ditampilkan. Admin melihat jejak semua dokumen dan setting di Log Sistem, tab Aktivitas. | M |
+| F-55 | Log Sistem (`/log`, khusus admin, keputusan pemilik proyek 2026-12-30): error API, worker, integrasi, dan halaman web; permintaan yang ditolak aturan; hasil proses otomatis. Error yang sama digabung menjadi satu baris berisi jumlah kejadian, saran penanganan, dan detail teknis tanpa kredensial; selesai sendiri saat prosesnya berhasil lagi atau ditandai selesai oleh admin. Tersimpan 90 hari. Payload ke SAP tetap di `TT_SAP_OUTBOX`. | S |
 
 ## 6. Aturan bisnis
 

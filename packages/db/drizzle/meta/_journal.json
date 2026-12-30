@@ -295,6 +295,13 @@
       "when": 1797574911137,
       "tag": "0041_stock_snapshot_created_at",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "5",
+      "when": 1798605217322,
+      "tag": "0042_system_log",
+      "breakpoints": true
     }
   ]
 }

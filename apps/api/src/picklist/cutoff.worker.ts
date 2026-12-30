@@ -1,5 +1,8 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Worker, type Job } from 'bullmq';
+import type { Database } from '@ares/db';
+import { InjectDb } from '../db/db.module';
+import { watchWorker } from '../system-log/system-log';
 import { JOBS, QUEUES } from '../queue/queue.constants';
 import { QueueService } from '../queue/queue.service';
 import { RedisService } from '../queue/redis.service';
@@ -13,13 +16,13 @@ type CutoffJob = {
 
 @Injectable()
 export class CutoffWorker implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(CutoffWorker.name);
   private worker?: Worker;
 
   constructor(
     private readonly redis: RedisService,
     private readonly queue: QueueService,
     private readonly cutoff: CutoffService,
+    @InjectDb() private readonly db: Database,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -42,9 +45,7 @@ export class CutoffWorker implements OnModuleInit, OnModuleDestroy {
       },
       { connection: this.redis.client, concurrency: 1 },
     );
-    this.worker.on('failed', (job, error) =>
-      this.logger.error(`job ${job?.name} gagal: ${error.message}`),
-    );
+    watchWorker(this.worker, this.db);
 
     // Bersihkan scheduler versi lama: cutoff kini hanya dijalankan dari tombol PPIC.
     await this.queue.get(QUEUES.ORDER).removeJobScheduler(`repeat:${JOBS.RUN_CUTOFF}`);

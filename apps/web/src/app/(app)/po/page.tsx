@@ -93,7 +93,14 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
                     {s.itemCount ? 'Sudah ada PO' : 'Belum ada PO'}
                   </span>
                 </Td>
-                <Td className="font-mono text-[13px]">{s.poNos.join(', ') || '—'}</Td>
+                <Td className="whitespace-nowrap">
+                  <span className="font-mono text-[13px]">{s.poNos[0] ?? '—'}</span>
+                  {s.poNos.length > 1 && (
+                    <span className="ml-2 inline-flex rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink-soft">
+                      +{s.poNos.length - 1}<span className="sr-only"> PO lainnya</span>
+                    </span>
+                  )}
+                </Td>
                 <Td align="right">{s.itemCount || '—'}</Td>
                 <Td align="right" className="tabular-nums">{s.itemCount ? number(s.openQty) : '—'}</Td>
                 <Td align="right" className="tabular-nums">{s.itemCount ? number(s.orderedPcs) : '—'}</Td>

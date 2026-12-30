@@ -17,6 +17,7 @@ import { SapModule } from './sap/sap.module';
 import { MasterModule } from './master/master.module';
 import { MesModule } from './mes/mes.module';
 import { HealthController } from './health/health.controller';
+import { SystemLogController } from './system-log/system-log.controller';
 import { loadEnv } from './config/env';
 
 @Module({
@@ -40,7 +41,7 @@ import { loadEnv } from './config/env';
     StockModule,
     DocumentModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, SystemLogController],
   providers: [
     // Dijalankan paling awal supaya brute force berhenti sebelum bcrypt/JWT/DB.
     { provide: APP_GUARD, useClass: RateLimitGuard },

@@ -2,12 +2,18 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
 import { json, urlencoded, type NextFunction, type Request, type Response } from 'express';
+import type { Database } from '@ares/db';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
+import { DB } from './db/db.module';
+import { SystemLogger } from './system-log/system-log';
 
 async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create(AppModule, { bufferLogs: false, bodyParser: false });
+
+  const db = app.get<Database>(DB);
+  app.useLogger(new SystemLogger(db));
 
   const express = app.getHttpAdapter().getInstance();
   express.disable('x-powered-by');
@@ -30,7 +36,7 @@ async function bootstrap(): Promise<void> {
     next();
   });
 
-  app.useGlobalFilters(new AllExceptionsFilter());
+  app.useGlobalFilters(new AllExceptionsFilter(db));
   app.enableCors({
     origin: (process.env.WEB_ORIGIN ?? 'http://127.0.0.1:3000').split(',').map((v) => v.trim()),
     credentials: false,

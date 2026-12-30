@@ -158,6 +158,8 @@ export const NAV_GROUPS: NavGroup[] = [
         permission: 'setting.write',
       },
       { href: '/sap', label: 'Status Pengiriman SAP', icon: 'Share2', permission: 'outbox.read', adminOnly: true },
+      // F-54/F-55: error, proses otomatis, dan aktivitas pengguna.
+      { href: '/log', label: 'Log Sistem', icon: 'ScrollText', permission: 'log.read' },
     ],
   },
   {

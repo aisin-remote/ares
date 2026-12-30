@@ -157,7 +157,7 @@ export function MasterTable({
         </div>
       ) : null}
 
-      <div className="scroll-slim overflow-x-auto rounded-card border border-line bg-card">
+      <div className="scroll-slim relative overflow-x-auto rounded-card border border-line bg-card">
         <table className="w-full border-collapse text-[14px]">
           <thead>
             <tr>

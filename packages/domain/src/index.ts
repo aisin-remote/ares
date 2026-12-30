@@ -18,3 +18,5 @@ export * from './order-activity';
 export * from './supplier-performance';
 export * from './password';
 export * from './claim';
+export * from './system-log';
+export * from './work-calendar';

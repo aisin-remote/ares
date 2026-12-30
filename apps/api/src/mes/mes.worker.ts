@@ -1,5 +1,8 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Worker, type Job } from 'bullmq';
+import type { Database } from '@ares/db';
+import { InjectDb } from '../db/db.module';
+import { watchWorker } from '../system-log/system-log';
 import { QueueService } from '../queue/queue.service';
 import { RedisService } from '../queue/redis.service';
 import { JOBS, QUEUES } from '../queue/queue.constants';
@@ -7,13 +10,13 @@ import { MesSyncService } from './mes-sync.service';
 
 @Injectable()
 export class MesWorker implements OnModuleInit, OnModuleDestroy {
-  private readonly logger = new Logger(MesWorker.name);
   private worker?: Worker;
 
   constructor(
     private readonly redis: RedisService,
     private readonly queue: QueueService,
     private readonly mes: MesSyncService,
+    @InjectDb() private readonly db: Database,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -21,7 +24,7 @@ export class MesWorker implements OnModuleInit, OnModuleDestroy {
       if (job.name === JOBS.MES_SYNC) return this.mes.sync();
       return undefined;
     }, { connection: this.redis.client, concurrency: 1 });
-    this.worker.on('failed', (job, error) => this.logger.error(`job ${job?.name} gagal: ${error.message}`));
+    watchWorker(this.worker, this.db);
 
     const enabled = this.mes.isEnabled();
     if (enabled) {

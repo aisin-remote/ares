@@ -151,7 +151,7 @@ export class NotifyService {
   }
 
   /** Isi email picklist terbit / direvisi: nomor, tanggal & jam kirim, jumlah line & box, tautan portal. */
-  async sendPicklistNotice(job: NotificationJob, willRetry = false): Promise<{ recipients: number; sent: boolean }> {
+  async sendPicklistNotice(job: NotificationJob, willRetry = false): Promise<{ recipients: number; sent: boolean; problem?: string }> {
     // Job lama yang masih tersimpan di Redis tetap melewati pencatatan baru.
     if (!job.deliveryId) return this.enqueuePicklistNotice(job.kind, job.picklistId)
       .then(() => ({ recipients: 0, sent: false }));
@@ -254,7 +254,7 @@ export class NotifyService {
       await this.db.update(emailDeliveries).set({ status: 'FAILED', recipients: [], cc: [],
         lastError: 'Supplier belum memiliki akun aktif dengan email.', finishedAt: new Date(),
       }).where(eq(emailDeliveries.id, delivery.id));
-      return { recipients: 0, sent: false };
+      return { recipients: 0, sent: false, problem: 'Supplier belum punya akun aktif dengan email' };
     }
     const reminder = job.kind.startsWith('REMINDER_');
     const cc = reminder

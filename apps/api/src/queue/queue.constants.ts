@@ -37,4 +37,6 @@ export const JOBS = {
   // F-41: membekukan saldo stok harian supaya layar Stok WH tidak perlu
   // menjumlahkan seluruh riwayat mutasi tiap kali dibuka.
   SNAPSHOT_STOCK: 'snapshot-stock',
+  // F-55: menghapus Log Sistem yang lebih tua dari 90 hari.
+  CLEAN_SYSTEM_LOG: 'clean-system-log',
 } as const;

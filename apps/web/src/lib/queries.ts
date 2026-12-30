@@ -53,6 +53,7 @@ import { deliveryForCutoff, nextCutoff, suggestManualDelivery, orderSheetDisplay
 import type { GlobalSearchResult, NavNotification } from './shell-types';
 import { cache } from 'react';
 import { apiFetch } from './api';
+import { countOpenErrors } from './system-log';
 
 const getDb = getReadDb;
 
@@ -826,7 +827,7 @@ export async function getNavNotifications(opts: {
     opts.vendorId == null ? undefined : eq(picklistHeaders.vendorId, opts.vendorId),
   );
   const zero = Promise.resolve([{ value: 0 }]);
-  const [issued, downloaded, failedSap, readyQueue, blockedQueue, unconfirmed, recoveryPending] = await Promise.all([
+  const [issued, downloaded, failedSap, readyQueue, blockedQueue, unconfirmed, recoveryPending, systemErrors] = await Promise.all([
     permissions.has('picklist.read')
       ? db
           .select({ value: count() })
@@ -885,6 +886,7 @@ export async function getNavNotifications(opts: {
           .where(and(eq(receiptHeaders.status, 'CLOSED'), isNotNull(receiptHeaders.recoveryPending),
             (opts.plantId == null ? undefined : eq(receiptHeaders.plantId, opts.plantId))))
       : Promise.resolve([{ value: 0, reference: null }]),
+    permissions.has('log.read') ? countOpenErrors() : 0,
   ]);
 
   const earlyPrint = await canPrintBeforeShipment(db);
@@ -934,6 +936,14 @@ export async function getNavNotifications(opts: {
       href: '/sap?status=FAILED',
       tone: 'danger',
       count: Number(failedSap[0]?.value ?? 0),
+    },
+    {
+      id: 'system-error',
+      title: 'Error sistem',
+      detail: 'Lihat penyebab dan saran penanganannya.',
+      href: '/log',
+      tone: 'danger',
+      count: systemErrors,
     },
     {
       id: 'queue-ready',

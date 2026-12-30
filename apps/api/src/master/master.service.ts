@@ -14,6 +14,7 @@ import {
   desc,
   eq,
   getMasterTable,
+  holidays,
   masterSourceFilter,
   inArray,
   like,
@@ -34,10 +35,12 @@ import {
   buildCreateSchema,
   buildUpdateSchema,
   buildVendorPartSelfSchema,
+  holidaysBulkSchema,
   orderStandardsBulkSchema,
   VENDOR_PART_SELF_FIELDS,
   getEntityDef,
   isMasterEntity,
+  type HolidaysBulkResult,
   type MasterEntity,
 } from '@ares/contracts';
 import { InjectDb } from '../db/db.module';
@@ -458,6 +461,53 @@ export class MasterService {
 
       return { saved, inactive, unchanged };
     });
+  }
+
+  /**
+   * F-05: simpan banyak tanggal libur sekaligus. Satu tanggal = satu baris
+   * (unique DATE), jadi mengunggah kalender yang sama lagi tidak menggandakan
+   * apa pun; baris yang nilainya sama tidak disentuh dan tidak masuk audit.
+   */
+  async saveHolidays(body: unknown, actor: MasterActor): Promise<HolidaysBulkResult> {
+    await this.assertExtraPermission('holidays', actor);
+    const parsed = holidaysBulkSchema.safeParse(body);
+    if (!parsed.success) throw validationError(parsed.error);
+    const { items } = parsed.data;
+    try {
+      return await this.db.transaction(async (tx) => {
+        const rows = await tx
+          .select()
+          .from(holidays)
+          .where(inArray(holidays.date, items.map((item) => item.date)))
+          .for('update');
+        const existing = new Map(rows.map((row) => [row.date, row]));
+        const result: HolidaysBulkResult = { created: 0, updated: 0, unchanged: 0 };
+        for (const item of items) {
+          const before = existing.get(item.date);
+          if (before?.isActive && before.name === item.name) {
+            result.unchanged += 1;
+            continue;
+          }
+          const values = { ...item, isActive: true };
+          let id = before?.id;
+          if (id) await tx.update(holidays).set(values).where(eq(holidays.id, id));
+          else id = (await tx.insert(holidays).values(values).$returningId())[0]!.id;
+          const [after] = await tx.select().from(holidays).where(eq(holidays.id, id)).limit(1);
+          await tx.insert(auditLogs).values({
+            entity: 'holidays',
+            entityId: String(id),
+            action: !before ? 'CREATE' : before.isActive ? 'UPDATE' : 'ACTIVATE',
+            userId: actor.userId,
+            before: before ?? null,
+            after,
+          });
+          result[before ? 'updated' : 'created'] += 1;
+        }
+        return result;
+      });
+    } catch (error) {
+      throw dbError(error);
+    }
   }
 
   async update(entity: MasterEntity, id: number, body: unknown, actor: MasterActor) {

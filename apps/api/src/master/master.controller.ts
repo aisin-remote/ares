@@ -71,6 +71,13 @@ export class MasterController {
     return this.master.saveOrderStandards(body, actorOf(req));
   }
 
+  /** F-05: simpan tanggal libur dari pratinjau PDF kalender kerja. */
+  @Put('holidays/bulk')
+  @RequirePermission('master.write')
+  saveHolidays(@Body() body: unknown, @Req() req: Request) {
+    return this.master.saveHolidays(body, actorOf(req));
+  }
+
   /**
    * Supplier memperbarui atribut kemasan part supplier miliknya (back number,
    * rak, tipe box). Berlaku seketika; PPIC dikabari lewat antrean supaya

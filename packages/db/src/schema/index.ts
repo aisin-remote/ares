@@ -23,3 +23,4 @@ export * from './consumption';
 export * from './delivery';
 export * from './auth';
 export * from './notification';
+export * from './system-log';

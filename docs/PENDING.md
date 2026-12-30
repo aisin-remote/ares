@@ -80,6 +80,14 @@ outbox PENDING (GR 101, key RCP-260921-0010) dalam 15 detik.)
 
 ## 2. Keputusan yang menunggu orang
 
+- [ ] **Hari ganti dan stock opname di kalender kerja 2027 (F-05).** Upload PDF
+      membaca 23 libur (18 merah, 5 hijau); 8 tanggal bertanda lain tidak dicentang
+      otomatis. 15 Maret (ganti hari) libur untuk semua shift. PPIC perlu memutuskan
+      5 Maret, 6 Agustus, 24 Desember (hanya S2 & S3 yang libur) serta stock opname
+      1 April, 1 Juli, 1 Oktober, 29 Desember: supplier tetap kirim atau tidak?
+      `TM_HOLIDAY` hanya mengenal libur sehari penuh; masuk kerja di Sabtu/Minggu
+      (28 Feb, 30 Mei, 5 Jun, 1 Agu, 19 Des) belum bisa dicatat.
+
 - [ ] **Sumber bulan PO di staging SAP.** Aturan PPIC sudah pasti: PO awal–akhir bulan,
       recovery lintas bulan memakai PO baru. Validasi dan pemilihan recovery ARES sudah
       mengikuti periode itu. Tim SAP masih perlu menetapkan kolom sumber periode;
