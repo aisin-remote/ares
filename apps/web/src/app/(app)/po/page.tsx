@@ -96,8 +96,14 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
                 <Td className="whitespace-nowrap">
                   <span className="font-mono text-[13px]">{s.poNos[0] ?? '—'}</span>
                   {s.poNos.length > 1 && (
-                    <span className="ml-2 inline-flex rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink-soft">
-                      +{s.poNos.length - 1}<span className="sr-only"> PO lainnya</span>
+                    <span className="group/po relative ml-2 inline-flex rounded-full bg-surface px-2 py-0.5 text-xs font-semibold text-ink-soft">
+                      +{s.poNos.length - 1}<span className="sr-only"> PO lainnya: {s.poNos.slice(1).join(', ')}</span>
+                      {/* Paling banyak 3 baris lalu pindah kolom, supaya tidak terpotong tepi tabel yang bisa digulir. */}
+                      <span aria-hidden className="a-fade absolute left-full top-1/2 z-10 hidden -translate-y-1/2 pl-2 group-hover/po:block group-focus-visible:block">
+                        <span className="grid grid-flow-col grid-rows-[repeat(3,auto)] gap-x-4 rounded-xl bg-ink px-3.5 py-2 font-mono text-[13px] text-card shadow-lift">
+                          {s.poNos.map((no) => <span key={no}>{no}</span>)}
+                        </span>
+                      </span>
                     </span>
                   )}
                 </Td>
