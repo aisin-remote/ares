@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   return <MasterEntityPage rawEntity="holidays" searchParams={searchParams} view={{
     section: 'Setting', title: 'Kalender Libur',
     description: 'Tanggal libur yang dipakai untuk menghitung cutoff dan tanggal kirim',
-    intro: <HolidayCalendar def={getEntityDef('holidays')} saved={saved}
+    layout: (table, search) => <HolidayCalendar def={getEntityDef('holidays')} saved={saved} table={table} search={search}
       today={new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })} />,
   }} />;
 }

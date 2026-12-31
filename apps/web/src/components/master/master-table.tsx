@@ -29,6 +29,7 @@ export function MasterTable({
   toolbar,
   toolbarHeading,
   footer,
+  embedded = false,
   canViewReadiness = false,
 }: {
   def: EntityDef;
@@ -42,6 +43,8 @@ export function MasterTable({
   toolbarHeading?: React.ReactNode;
   /** Paging; di luar area gulir supaya tidak ikut bergeser ke samping. */
   footer?: React.ReactNode;
+  /** Dipasang di dalam kartu halaman, jadi tanpa bingkai dan baris tombol sendiri. */
+  embedded?: boolean;
   canViewReadiness?: boolean;
 }) {
   const [formOpen, setFormOpen] = useState(false);
@@ -129,9 +132,9 @@ export function MasterTable({
 
   return (
     <>
-      <div className={cn('mb-4 flex gap-4', toolbarHeading ? 'flex-col xl:flex-row xl:items-center xl:justify-between' : 'justify-end')}>
+      {embedded ? null : <div className={cn('mb-4 flex gap-4', toolbarHeading ? 'flex-col xl:flex-row xl:items-center xl:justify-between' : 'justify-end')}>
         {toolbarHeading ? <div className="min-w-0 flex-1">{toolbarHeading}</div> : null}
-        <div className={cn('flex gap-3', toolbar ? 'flex-col items-stretch sm:flex-row sm:items-center sm:justify-end' : 'items-center justify-end')}>
+        <div className={cn('flex gap-3', toolbar ? 'w-full flex-col items-stretch sm:w-auto sm:flex-row sm:items-center sm:justify-end' : 'items-center justify-end')}>
           {toolbar}
           {def.allowCreate !== false && <button
           type="button"
@@ -143,14 +146,14 @@ export function MasterTable({
           Tambah {def.singular}
           </button>}
         </div>
-      </div>
+      </div>}
 
       {loadingForm && <p role="status" className="mb-4 text-sm text-ink-muted">Memuat formulir…</p>}
 
       {error ? (
         <div
           role="alert"
-          className="mb-4 flex items-start gap-2 rounded-2xl border border-ng/25 bg-ng/8 px-4 py-3 text-[14px] text-ng"
+          className={cn('mb-4 flex items-start gap-2 rounded-2xl border border-ng/25 bg-ng/8 px-4 py-3 text-[14px] text-ng', embedded && 'mx-6 mt-4')}
         >
           <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden />
           <span className="flex-1">{error}</span>
@@ -160,7 +163,7 @@ export function MasterTable({
         </div>
       ) : null}
 
-      <div className="overflow-hidden rounded-card border border-line bg-card">
+      <div className={embedded ? undefined : 'overflow-hidden rounded-card border border-line bg-card'}>
       <div className="scroll-slim relative overflow-x-auto">
         <table className="w-full border-collapse text-[14px]">
           <thead>

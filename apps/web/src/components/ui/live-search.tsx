@@ -8,13 +8,14 @@ import { Search } from 'lucide-react';
  * Pencarian langsung saat mengetik; penyaringannya di server lewat alamat halaman.
  * Filter lain di alamat dipertahankan, nomor halaman kembali ke awal.
  */
-export function LiveSearch({ placeholder, param = 'q', pageParams = ['page'], maxLength = 100, width = 'sm:w-72' }: {
+export function LiveSearch({ placeholder, param = 'q', pageParams = ['page'], maxLength = 100, wide = false }: {
   placeholder: string;
   /** Diganti bila satu halaman punya dua tabel dengan pencarian sendiri. */
   param?: string;
   pageParams?: string[];
   maxLength?: number;
-  width?: 'sm:w-72' | 'sm:w-96';
+  /** Untuk contoh kata cari yang panjang. */
+  wide?: boolean;
 }) {
   const router = useRouter();
   const path = usePathname();
@@ -57,15 +58,13 @@ export function LiveSearch({ placeholder, param = 'q', pageParams = ['page'], ma
     timer.current = setTimeout(() => search(next), 250);
   }
 
-  return <form onSubmit={(event) => { event.preventDefault(); search(value); }} className="flex w-full min-w-0 items-center gap-2 sm:w-auto" role="search">
-    <div className={'relative min-w-0 flex-1 sm:flex-none ' + (width)}>
-      <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-ink-muted" strokeWidth={1.8} aria-hidden />
-      <input ref={input} type="search" name={param} value={value} onChange={(event) => change(event.target.value)}
-        placeholder={placeholder} aria-label={placeholder} maxLength={maxLength} autoComplete="off"
-        className="h-11 w-full min-w-0 rounded-full border border-line bg-card pl-11 pr-4 text-[14px] outline-none transition-colors duration-200 placeholder:text-ink-muted focus:border-line-strong" />
-    </div>
+  return <form onSubmit={(event) => { event.preventDefault(); search(value); }} className={`relative w-full min-w-0 ${wide ? 'sm:w-72 lg:w-96' : 'sm:w-72'}`} role="search">
+    <Search className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-ink-muted" strokeWidth={1.8} aria-hidden />
+    <input ref={input} type="search" name={param} value={value} onChange={(event) => change(event.target.value)}
+      placeholder={placeholder} aria-label={placeholder} maxLength={maxLength} autoComplete="off"
+      className={`h-11 w-full min-w-0 rounded-full border border-line bg-card pl-11 text-[14px] text-ellipsis outline-none transition-colors duration-200 placeholder:text-ink-muted focus:border-line-strong [&::-webkit-search-cancel-button]:hidden ${value ? 'pr-16' : 'pr-4'}`} />
     {value ? <button type="button" onClick={() => { setValue(''); search(''); input.current?.focus(); }}
-      className="px-2 text-sm font-semibold text-ink-muted hover:text-ink">Reset</button> : null}
+      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-2 py-1 text-[13px] font-semibold text-ink-muted hover:text-ink">Reset</button> : null}
     <span role="status" className="sr-only">{pending || value.trim() !== query ? 'Mencari…' : ''}</span>
   </form>;
 }

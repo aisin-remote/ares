@@ -61,11 +61,8 @@ export default async function QueueVendorDetailPage({
         ]}
         title={detail.name}
         description={`${detail.rows.length} item OPEN${detail.sapVendorNo ? ` · supplier ${detail.sapVendorNo}` : ''}`}
+        actions={detail.rows.length > 0 ? <LiveSearch placeholder="Cari part atau back number" /> : undefined}
       />
-
-      {detail.rows.length > 0 ? (
-        <div className="mb-5"><LiveSearch placeholder="Cari part atau back number" /></div>
-      ) : null}
 
       {groups.size === 0 ? (
         <Reveal>

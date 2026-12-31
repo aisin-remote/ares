@@ -115,10 +115,8 @@ export default async function StockLedgerPage({ params, searchParams }: {
             icon={History}
             title="Buku mutasi"
             subtitle="Terbaru di atas"
+            search={<LiveSearch placeholder="Cari receipt, alasan, sloc, atau nama" wide />}
           />
-          <div className="px-6 pb-5">
-            <LiveSearch placeholder="Cari receipt, alasan, sloc, atau nama" width="sm:w-96" />
-          </div>
           <Table>
             <thead>
               <tr>

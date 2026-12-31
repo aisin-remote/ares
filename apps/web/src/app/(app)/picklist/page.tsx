@@ -120,10 +120,9 @@ export default async function PicklistPage({
             icon={ClipboardList}
             title="Daftar Order Sheet"
             subtitle={`${meta.total} dokumen`}
+            search={<LiveSearch placeholder="Cari nomor order, supplier, PO, atau part" wide />}
           />
-          <div className="flex flex-wrap items-center justify-between gap-3 px-6 pb-5">
-            <LiveSearch placeholder="Cari nomor order, supplier, PO, atau part" width="sm:w-96" />
-            <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1.5 px-6 pb-5">
             {PICKLIST_STATUSES.map((s) => (
               <Link
                 key={s}
@@ -153,7 +152,6 @@ export default async function PicklistPage({
             >
               Claim
             </Link>
-            </div>
           </div>
           <Table scroll>
             <thead>

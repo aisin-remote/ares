@@ -14,7 +14,9 @@ import { apiFetch, ApiRequestError } from '@/lib/api';
 import { Card } from '@/components/ui/card';
 import type { RefOptions } from './master-form';
 
-type View = { section?: string; title?: string; description?: string; listFields?: string[]; formFields?: string[]; allowCreate?: boolean; intro?: React.ReactNode };
+type View = { section?: string; title?: string; description?: string; listFields?: string[]; formFields?: string[]; allowCreate?: boolean; intro?: React.ReactNode;
+  /** Halaman menyusun sendiri kartu untuk tabel dan pencariannya. */
+  layout?: (table: React.ReactNode, search: React.ReactNode) => React.ReactNode };
 
 /** Pola master generik Avicenna, dipakai juga oleh tiga menu setting. */
 export async function MasterEntityPage({ rawEntity, searchParams, view = {} }: {
@@ -71,26 +73,25 @@ export async function MasterEntityPage({ rawEntity, searchParams, view = {} }: {
   const canViewReadiness = entity === 'vendors' && user.permissions.includes('picklist.issue');
   const searchForm = <LiveSearch placeholder={isCutoff ? 'Cari nama atau kode supplier' : `Cari ${def.label.toLowerCase()}`} />;
 
+  const table = <MasterTable def={def} entity={entity} rows={data} options={options} refLabels={refLabels} listFieldNames={view.listFields}
+    canViewReadiness={canViewReadiness} embedded={Boolean(view.layout)}
+    toolbarHeading={isCutoff ? <>
+      <h2 className="text-lg font-bold">Pengaturan cutoff supplier</h2>
+      <p className="mt-1 text-sm text-ink-muted">{meta.total} jadwal{search ? ` untuk pencarian “${search}”` : ''} · klik Ubah untuk mengedit lewat drawer.</p>
+    </> : undefined}
+    toolbar={searchForm} footer={<Pagination meta={meta} />} />;
+
   return <>
     <PageHeader
       crumbs={[{ label: view.section ?? 'Master Data' }, { label: title }]}
       title={title}
       description={view.description ?? `${meta.total} ${def.label.toLowerCase()} terdaftar — ${def.description.toLowerCase()}`}
-      actions={isCutoff ? <Link href="#cutoff-settings" className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-5 text-sm font-semibold hover:border-ink">
+      actions={view.layout ? undefined : isCutoff ? <Link href="#cutoff-settings" className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-5 text-sm font-semibold hover:border-ink">
         <Search className="size-4" aria-hidden />Cari / ubah jadwal
-      </Link> : canViewReadiness ? <div className="flex flex-wrap items-center gap-3">{searchForm}
-        <Link href="/suppliers/readiness" className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full border border-line px-5 text-sm font-semibold hover:border-ink"><ClipboardCheck className="size-4" aria-hidden />Kesiapan Supplier</Link>
-      </div> : searchForm}
+      </Link> : canViewReadiness ? <Link href="/suppliers/readiness" className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full border border-line px-5 text-sm font-semibold hover:border-ink"><ClipboardCheck className="size-4" aria-hidden />Kesiapan Supplier</Link> : undefined}
     />
     {view.intro}
-    <Reveal><section id={isCutoff ? 'cutoff-settings' : undefined} className="scroll-mt-6">
-      <MasterTable def={def} entity={entity} rows={data} options={options} refLabels={refLabels} listFieldNames={view.listFields}
-        canViewReadiness={canViewReadiness}
-        toolbarHeading={isCutoff ? <>
-          <h2 className="text-lg font-bold">Pengaturan cutoff supplier</h2>
-          <p className="mt-1 text-sm text-ink-muted">{meta.total} jadwal{search ? ` untuk pencarian “${search}”` : ''} · klik Ubah untuk mengedit lewat drawer.</p>
-        </> : undefined}
-        toolbar={isCutoff ? searchForm : undefined} footer={<Pagination meta={meta} />} />
-    </section></Reveal>
+    {view.layout ? view.layout(table, searchForm)
+      : <Reveal><section id={isCutoff ? 'cutoff-settings' : undefined} className="scroll-mt-6">{table}</section></Reveal>}
   </>;
 }

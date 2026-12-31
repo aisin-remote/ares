@@ -42,22 +42,26 @@ export function CardHeader({
   title,
   subtitle,
   actions,
+  search,
   className,
 }: {
   icon: LucideIcon;
   title: string;
   subtitle?: React.ReactNode;
   actions?: React.ReactNode;
+  /** Pencarian tabel: selalu di pojok kanan atas, turun ke bawah judul di HP. */
+  search?: React.ReactNode;
   className?: string;
 }) {
   return (
-    <header className={cn('flex items-start gap-4 px-6 py-5', className)}>
+    <header className={cn('flex items-start gap-4 px-6 py-5', search && 'flex-wrap sm:flex-nowrap', className)}>
       <IconBadge icon={icon} />
       <div className="min-w-0 flex-1 pt-0.5">
         <h2 className="text-[17px] font-bold leading-tight tracking-tight">{title}</h2>
         {subtitle ? <div className="mt-1 text-sm text-ink-muted">{subtitle}</div> : null}
       </div>
       {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+      {search ? <div className="w-full sm:w-auto sm:shrink-0">{search}</div> : null}
     </header>
   );
 }

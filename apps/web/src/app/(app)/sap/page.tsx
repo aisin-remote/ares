@@ -194,25 +194,23 @@ export default async function SapPage({
             icon={Share2}
             title="Antrean dokumen"
             subtitle={`${meta.total} dokumen`}
+            search={<LiveSearch placeholder="Cari nomor dokumen, nomor SAP, atau pesan error" wide />}
           />
-          <div className="flex flex-wrap items-center justify-between gap-3 px-6 pb-5">
-            <LiveSearch placeholder="Cari nomor dokumen, nomor SAP, atau pesan error" width="sm:w-96" />
-              <div className="flex flex-wrap gap-1.5">
-                {['ALL', 'PENDING', 'PROCESSING', 'STAGED', 'POSTED', 'HELD', 'FAILED', 'SKIPPED'].map((s) => (
-                  <Link
-                    key={s}
-                    href={href({ status: s })}
-                    className={cn(
-                      'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
-                      status === s
-                        ? 'border-ink bg-surface text-ink'
-                        : 'border-line text-ink-muted hover:border-ink hover:text-ink',
-                    )}
-                  >
-                    {s === 'ALL' ? 'Semua' : STATUS_LABEL[s]}
-                  </Link>
-                ))}
-              </div>
+          <div className="flex flex-wrap gap-1.5 px-6 pb-5">
+            {['ALL', 'PENDING', 'PROCESSING', 'STAGED', 'POSTED', 'HELD', 'FAILED', 'SKIPPED'].map((s) => (
+              <Link
+                key={s}
+                href={href({ status: s })}
+                className={cn(
+                  'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
+                  status === s
+                    ? 'border-ink bg-surface text-ink'
+                    : 'border-line text-ink-muted hover:border-ink hover:text-ink',
+                )}
+              >
+                {s === 'ALL' ? 'Semua' : STATUS_LABEL[s]}
+              </Link>
+            ))}
           </div>
           <Table>
             <thead>

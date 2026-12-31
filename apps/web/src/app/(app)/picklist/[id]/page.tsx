@@ -218,8 +218,8 @@ export default async function PicklistDetailPage({ params, searchParams }: {
             icon={Layers}
             title="Line order"
             subtitle={`${picklist.lines.length} part`}
+            search={<LiveSearch placeholder="Cari part, back number, rak, atau PO" wide />}
           />
-          <div className="px-6 pb-5"><LiveSearch placeholder="Cari part, back number, rak, atau PO" width="sm:w-96" /></div>
           <Table scroll>
             <thead>
               <tr>

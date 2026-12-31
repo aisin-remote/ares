@@ -45,10 +45,8 @@ export default async function PortalVendorPartPage({ searchParams }: { searchPar
             icon={PackageSearch}
             title="Kemasan & lokasi"
             subtitle="Perubahan langsung berlaku untuk kanban yang dicetak berikutnya, dan PPIC diberi tahu"
+            search={<LiveSearch placeholder="Cari part, back number, atau rak" wide />}
           />
-          <div className="px-6 pb-5">
-            <LiveSearch placeholder="Cari part, back number, atau rak" width="sm:w-96" />
-          </div>
           <Table>
             <thead>
               <tr>

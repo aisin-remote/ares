@@ -64,26 +64,23 @@ export default async function StockPage({
         title="Stok WH"
         description={`${meta.total} part punya mutasi · ${meta.pcs.toLocaleString('id-ID')} pcs di gudang komponen`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <LiveSearch placeholder="Cari part" />
-            <form action="/stock" className="flex flex-wrap items-center gap-2">
-              {q ? <input type="hidden" name="q" value={q} /> : null}
-              <SelectSearch
-                name="vendor"
-                defaultValue={sp.vendor ?? ''}
-                ariaLabel="Filter supplier"
-                placeholder="Semua supplier"
-                options={vendorOptions}
-                pill
-              />
-              <button
-                type="submit"
-                className="h-11 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft"
-              >
-                Filter
-              </button>
-            </form>
-          </div>
+          <form action="/stock" className="flex flex-wrap items-center gap-2">
+            {q ? <input type="hidden" name="q" value={q} /> : null}
+            <SelectSearch
+              name="vendor"
+              defaultValue={sp.vendor ?? ''}
+              ariaLabel="Filter supplier"
+              placeholder="Semua supplier"
+              options={vendorOptions}
+              pill
+            />
+            <button
+              type="submit"
+              className="h-11 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft"
+            >
+              Filter
+            </button>
+          </form>
         }
       />
 
@@ -114,6 +111,7 @@ export default async function StockPage({
             icon={Boxes}
             title="Saldo per part"
             subtitle="Ekuivalen kanban memakai qty/kanban part supplier aktif; klik part untuk buku mutasinya"
+            search={<LiveSearch placeholder="Cari part" />}
           />
           <Table>
             <thead>

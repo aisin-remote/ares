@@ -105,7 +105,6 @@ export default async function SystemLogPage({ searchParams }: { searchParams: Pr
       </nav>
 
       <Card className="mb-5 flex flex-wrap items-end gap-3 p-4">
-        <LiveSearch placeholder={tab === 'aktivitas' ? 'Cari nama atau nomor dokumen' : 'Cari pesan, kode error, atau nomor dokumen'} maxLength={64} width="sm:w-96" />
         <form action="/log" method="get" className="flex flex-wrap items-end gap-3">
           {q ? <input type="hidden" name="q" value={q} /> : null}
           {tab !== 'error' ? <input type="hidden" name="tab" value={tab} /> : null}
@@ -141,6 +140,7 @@ export default async function SystemLogPage({ searchParams }: { searchParams: Pr
             icon={ScrollText}
             title={tab === 'error' ? (done ? 'Error yang sudah selesai' : 'Error yang belum selesai') : TABS[tab].label}
             subtitle={`${total.toLocaleString('id-ID')} catatan. ${TABS[tab].hint}`}
+            search={<LiveSearch placeholder={tab === 'aktivitas' ? 'Cari nama atau nomor dokumen' : 'Cari pesan, kode error, atau nomor dokumen'} maxLength={64} wide />}
           />
           {tab === 'error' ? (
             <div className="flex flex-wrap items-center gap-1.5 px-6 pb-4">

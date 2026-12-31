@@ -41,14 +41,12 @@ export function Pagination({ meta, param = 'page' }: { meta: PageMeta; param?: s
     <nav aria-label="Halaman tabel" className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-6 py-4 text-[14px] first:border-t-0">
       <p className="tabular text-ink-muted">
         {first <= meta.total ? `${number(first)}–${number(Math.min(first + meta.perPage - 1, meta.total))} dari ${number(meta.total)}` : `${number(meta.total)} data`}
-        {meta.totalPages > 1 ? ` · Halaman ${number(meta.page)} dari ${number(meta.totalPages)}` : ''}
+        {` · Halaman ${number(meta.page)} dari ${number(meta.totalPages)}`}
       </p>
-      {meta.totalPages > 1 ? (
-        <div className="flex gap-2">
-          {link(Math.min(meta.page - 1, meta.totalPages), 'Sebelumnya', <ChevronLeft className="size-4" strokeWidth={2} aria-hidden />, meta.page <= 1)}
-          {link(meta.page + 1, 'Berikutnya', <ChevronRight className="size-4" strokeWidth={2} aria-hidden />, meta.page >= meta.totalPages)}
-        </div>
-      ) : null}
+      <div className="flex gap-2">
+        {link(Math.min(meta.page - 1, meta.totalPages), 'Sebelumnya', <ChevronLeft className="size-4" strokeWidth={2} aria-hidden />, meta.page <= 1)}
+        {link(meta.page + 1, 'Berikutnya', <ChevronRight className="size-4" strokeWidth={2} aria-hidden />, meta.page >= meta.totalPages)}
+      </div>
     </nav>
   );
 }

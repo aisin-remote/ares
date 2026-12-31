@@ -49,10 +49,8 @@ export default async function QueuePage({
             icon={ListOrdered}
             title="Antrean per supplier"
             subtitle="Pilih supplier untuk melihat item dan memproses Order Sheet setelah cutoff tercapai."
+            search={<LiveSearch placeholder="Cari nama atau kode supplier" />}
           />
-          <div className="px-6 pb-5">
-            <LiveSearch placeholder="Cari nama atau kode supplier" />
-          </div>
           <CardDivider />
 
           {rows.length === 0 ? (

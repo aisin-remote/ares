@@ -158,6 +158,7 @@ export default async function PortalDetailPage({ params, searchParams }: {
                       ? 'Unduh Order Sheet untuk membuka form konfirmasi kirim.'
                       : 'Tempelkan kartu kanban pada kemasan yang sesuai'
               }
+              search={bisaKonfirmasi ? undefined : <LiveSearch placeholder="Cari part atau back number" />}
             />
             {bisaKonfirmasi ? (
               <ConfirmShipmentForm
@@ -178,7 +179,6 @@ export default async function PortalDetailPage({ params, searchParams }: {
               />
             ) : (
               <>
-              <div className="px-6 pb-5"><LiveSearch placeholder="Cari part atau back number" /></div>
               <Table scroll>
                 <thead>
                   <tr>

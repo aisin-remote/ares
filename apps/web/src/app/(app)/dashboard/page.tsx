@@ -287,8 +287,8 @@ export default async function DashboardPage({
               icon={ListX}
               title="Antrean tertahan oleh open qty PO"
               subtitle="Kurangi jumlah antrean atau perbarui open qty PO sebelum cutoff dijalankan kembali"
+              search={<LiveSearch placeholder="Cari supplier atau part" />}
             />
-            <div className="px-6 pb-5"><LiveSearch placeholder="Cari supplier atau part" /></div>
             <Table>
               <thead>
                 <tr>

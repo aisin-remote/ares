@@ -137,28 +137,23 @@ export default async function ReceivingPage({
               icon={Truck}
               title="Daftar penerimaan"
               subtitle={`${meta.total} sesi`}
+              search={<LiveSearch placeholder="Cari receipt, Order Sheet, PO, atau supplier" wide />}
             />
-            <div className="flex flex-wrap items-center justify-between gap-3 px-6 pb-5">
-              <LiveSearch
-                placeholder="Cari receipt, Order Sheet, PO, atau supplier"
-                width="sm:w-96"
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {(['ALL', ...FILTERS] as const).map((s) => (
-                  <Link
-                    key={s}
-                    href={link(s)}
-                    className={cn(
-                      'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
-                      status === s
-                        ? 'border-ink bg-surface text-ink'
-                        : 'border-line text-ink-muted hover:border-ink hover:text-ink',
-                    )}
-                  >
-                    {s === 'ALL' ? 'Semua' : s === 'UNCONFIRMED' ? BELUM_DIKONFIRMASI : SESI_LABEL[s]}
-                  </Link>
-                ))}
-              </div>
+            <div className="flex flex-wrap gap-1.5 px-6 pb-5">
+              {(['ALL', ...FILTERS] as const).map((s) => (
+                <Link
+                  key={s}
+                  href={link(s)}
+                  className={cn(
+                    'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
+                    status === s
+                      ? 'border-ink bg-surface text-ink'
+                      : 'border-line text-ink-muted hover:border-ink hover:text-ink',
+                  )}
+                >
+                  {s === 'ALL' ? 'Semua' : s === 'UNCONFIRMED' ? BELUM_DIKONFIRMASI : SESI_LABEL[s]}
+                </Link>
+              ))}
             </div>
             <Table>
               <thead>

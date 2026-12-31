@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { AlertCircle, FileUp, Loader2, Plus, Save } from 'lucide-react';
+import { AlertCircle, Loader2, Plus, Save } from 'lucide-react';
 import { pdfJpegs, readWorkCalendar, type CalendarDay, type CalendarMark, type WorkCalendar } from '@ares/domain';
 import { saveHolidaysAction } from '@/app/(app)/master/actions';
 import { Button } from '../ui/button';
-import { Card, CardDivider, CardHeader } from '../ui/card';
+import { CardDivider } from '../ui/card';
 import { Chip } from '../ui/chip';
 import { useFeedback } from '../ui/feedback-provider';
 import { Table, Td, Th, Tr } from '../ui/table';
@@ -66,35 +66,24 @@ async function scanFile(file: File): Promise<Scan> {
   throw new Error('Kalender tidak terbaca. Pakai scan berwarna yang memuat 12 bulan penuh dan tidak terpotong.');
 }
 
-/** Isi Kalender Libur dari kalender kerja perusahaan: upload → periksa → simpan. */
-export function HolidayPdfImport({ saved, onSaved }: { saved: SavedHoliday[]; onSaved: (year: number) => void }) {
+/** Isi kartu Kalender Libur selama satu file kalender kerja diperiksa: baca → periksa → simpan. */
+export function HolidayPdfImport({ file, saved, onSaved, onClose }: {
+  file: File; saved: SavedHoliday[]; onSaved: (year: number) => void; onClose: () => void;
+}) {
   const [scan, setScan] = useState<Scan | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [reading, setReading] = useState(false);
   const [saving, startSaving] = useTransition();
   const nextKey = useRef(0);
-  const input = useRef<HTMLInputElement>(null);
   const feedback = useFeedback();
   const savedByDate = new Map(saved.map((row) => [row.date, row]));
 
   useEffect(() => () => { if (scan) URL.revokeObjectURL(scan.url); }, [scan]);
 
-  function close() {
-    setScan(null);
-    setRows([]);
-    setError(null);
-    if (input.current) input.current.value = '';
-  }
-
-  async function open(file: File | undefined) {
-    if (!file) return;
-    setScan(null);
-    setRows([]);
-    setError(null);
-    setReading(true);
-    try {
-      const result = await scanFile(file);
+  useEffect(() => {
+    let left = false;
+    scanFile(file).then((result) => {
+      if (left) return URL.revokeObjectURL(result.url);
       setScan(result);
       setRows(result.calendar.days.map(({ date, name, mark, box }) => {
         // Yang pernah disimpan menang: nama hasil koreksi dan tanggal yang
@@ -102,13 +91,13 @@ export function HolidayPdfImport({ saved, onSaved }: { saved: SavedHoliday[]; on
         const before = savedByDate.get(date);
         return { key: date, checked: before ? before.isActive : isSure(mark), date, name: before?.name ?? name, mark, box };
       }));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'File tidak bisa dibaca.');
-      if (input.current) input.current.value = '';
-    } finally {
-      setReading(false);
-    }
-  }
+    }).catch((cause: unknown) => {
+      if (!left) setError(cause instanceof Error ? cause.message : 'File tidak bisa dibaca.');
+    });
+    return () => { left = true; };
+    // Dibaca sekali per file; data tersimpan yang berubah sesudahnya tidak boleh menimpa koreksi di layar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file]);
 
   const change = (key: string, patch: Partial<Row>) => {
     setError(null);
@@ -128,7 +117,6 @@ export function HolidayPdfImport({ saved, onSaved }: { saved: SavedHoliday[]; on
       if ('error' in result) return setError(result.error);
       feedback.success('Kalender libur tersimpan', `${result.created} baru · ${result.updated} diubah · ${result.unchanged} tidak berubah`);
       if (scan) onSaved(scan.calendar.year);
-      close();
     });
   }
 
@@ -183,20 +171,14 @@ export function HolidayPdfImport({ saved, onSaved }: { saved: SavedHoliday[]; on
   ) : null;
 
   return (
-    <Card className="mb-5">
-      <CardHeader icon={FileUp} title="Isi dari PDF kalender" subtitle="Upload kalender kerja, periksa tanggalnya, lalu simpan" />
-      <CardDivider />
-      <div className="flex flex-wrap items-center gap-4 px-6 py-5">
-        <input ref={input} type="file" accept=".pdf,.jpg,.jpeg,.png" aria-label="File kalender kerja" disabled={reading || saving}
-          onChange={(event) => void open(event.target.files?.[0])}
-          className="block min-w-0 flex-1 text-[14px] text-ink-soft file:mr-3 file:h-10 file:rounded-full file:border file:border-line file:bg-card file:px-4 file:text-[13px] file:font-semibold file:text-ink hover:file:border-line-strong" />
-        {reading ? <span role="status" className="flex items-center gap-2 text-[14px] text-ink-muted">
+    <>
+      {scan || error ? null : (
+        <p role="status" className="flex items-center gap-2 px-6 py-10 text-[14px] text-ink-muted">
           <Loader2 className="size-4 animate-spin" strokeWidth={2} aria-hidden />Membaca kalender…
-        </span> : null}
-      </div>
+        </p>
+      )}
       {scan ? (
         <>
-          <CardDivider />
           <div className="space-y-4 px-6 py-5">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="mr-2 text-[17px] font-bold">Kalender {scan.calendar.year}</h3>
@@ -218,7 +200,7 @@ export function HolidayPdfImport({ saved, onSaved }: { saved: SavedHoliday[]; on
             {missing.length ? (
               <p className="flex items-start gap-2 rounded-2xl border border-warn/30 bg-warn/8 px-4 py-3 text-[14px]">
                 <AlertCircle className="mt-0.5 size-4 shrink-0 text-warn" strokeWidth={2} aria-hidden />
-                <span>Sudah tersimpan, tapi tidak ada di kalender ini: {missing.map((row) => `${dateLabel(row.date)} (${row.name})`).join(', ')}. Nonaktifkan di daftar bawah kalau tidak libur.</span>
+                <span>Sudah tersimpan, tapi tidak ada di kalender ini: {missing.map((row) => `${dateLabel(row.date)} (${row.name})`).join(', ')}. Nonaktifkan lewat tampilan Daftar kalau tidak libur.</span>
               </p>
             ) : null}
           </div>
@@ -236,18 +218,19 @@ export function HolidayPdfImport({ saved, onSaved }: { saved: SavedHoliday[]; on
               Tambah tanggal
             </Button>
             <div className="flex gap-3">
-              <Button variant="ghost" onClick={close} disabled={saving}>Batal</Button>
+              <Button variant="ghost" onClick={onClose} disabled={saving}>Batal</Button>
               <Button icon={Save} onClick={save} disabled={saving || !chosen.length}>{saving ? 'Menyimpan…' : `Simpan ${chosen.length} tanggal`}</Button>
             </div>
           </div>
         </>
       ) : null}
       {error ? (
-        <p role="alert" className="mx-6 mb-5 flex items-start gap-2 rounded-2xl border border-ng/25 bg-ng/8 px-4 py-3 text-[14px] text-ng">
+        <p role="alert" className="mx-6 my-5 flex items-start gap-2 rounded-2xl border border-ng/25 bg-ng/8 px-4 py-3 text-[14px] text-ng">
           <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={2} aria-hidden />{error}
         </p>
       ) : null}
-    </Card>
+      {error && !scan ? <Button variant="outline" onClick={onClose} className="mx-6 mb-5">Kembali</Button> : null}
+    </>
   );
 }
 

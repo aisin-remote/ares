@@ -111,8 +111,8 @@ export default async function SupplierPerformancePage({ searchParams }: { search
         </div>
 
         <Card className="mb-5">
-          <CardHeader icon={BarChart3} title="Perbandingan supplier" subtitle="Order asal dihitung sekali; penerimaan recovery ikut ke order asal" />
-          <div className="px-6 pb-5"><LiveSearch param="sq" pageParams={['spage']} placeholder="Cari nama atau kode supplier" /></div>
+          <CardHeader icon={BarChart3} title="Perbandingan supplier" subtitle="Order asal dihitung sekali; penerimaan recovery ikut ke order asal"
+            search={<LiveSearch param="sq" pageParams={['spage']} placeholder="Cari nama atau kode supplier" />} />
           <Table scroll><thead><tr><Th sticky="left">Supplier</Th><Th align="right">Jatuh tempo</Th><Th>Tepat waktu</Th><Th>Kelengkapan</Th><Th>Konfirmasi</Th><Th align="right">Belum tiba</Th><Th sticky="right">Aksi</Th></tr></thead>
             <tbody>{suppliers.data.length ? suppliers.data.map((supplier) => <Tr key={supplier.vendorId}>
               <Td sticky="left" strong><span className="block min-w-40">{supplier.vendorName}</span><span className="text-xs font-normal text-ink-muted">{supplier.vendorCode}</span></Td>
@@ -128,12 +128,10 @@ export default async function SupplierPerformancePage({ searchParams }: { search
         </Card>
 
         <Card className="mb-5">
-          <CardHeader icon={ClipboardList} title="Rincian order asal" subtitle={`${orders.meta.total} order · penerimaan dihitung dari sesi yang sudah ditutup`} />
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-6 py-4">
-            <LiveSearch placeholder="Cari nomor order atau supplier" />
-            <div className="flex flex-wrap gap-2">{Object.entries(LABEL).map(([value, label]) => <Link key={value}
+          <CardHeader icon={ClipboardList} title="Rincian order asal" subtitle={`${orders.meta.total} order · penerimaan dihitung dari sesi yang sudah ditutup`}
+            search={<LiveSearch placeholder="Cari nomor order atau supplier" />} />
+          <div className="flex flex-wrap gap-2 border-t border-line px-6 py-4">{Object.entries(LABEL).map(([value, label]) => <Link key={value}
             href={href({ status: value, page: undefined })} className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${status === value ? 'border-ink text-ink' : 'border-line text-ink-muted hover:border-ink'}`}>{label}</Link>)}</div>
-          </div>
           <Table scroll><thead><tr><Th sticky="left">Order / supplier</Th><Th>Jadwal WIB</Th><Th>Scan pertama WIB</Th><Th>Kedatangan</Th><Th align="right">Pcs diterima / dipesan</Th><Th>Waktu konfirmasi</Th></tr></thead>
             <tbody>{orders.data.length ? orders.data.map((order) => <Tr key={order.id}>
               <Td sticky="left" strong><Link href={`/picklist/${order.publicId}`} className="hover:underline">{order.orderNo}</Link><span className="mt-1 block text-xs font-normal text-ink-muted">{order.vendorName}</span></Td>

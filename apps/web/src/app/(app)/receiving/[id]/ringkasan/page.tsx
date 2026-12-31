@@ -245,8 +245,8 @@ export default async function ReceiptSummaryPage({ params, searchParams }: {
                 ? `${missingParts} part memiliki kekurangan penerimaan`
                 : 'Semua barang diterima'
             }
+            search={<LiveSearch placeholder="Cari part atau back number" />}
           />
-          <div className="px-6 pb-5"><LiveSearch placeholder="Cari part atau back number" /></div>
           <Table>
             <thead>
               <tr>

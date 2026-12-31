@@ -27,8 +27,8 @@ export default async function SupplierReadinessPage({ searchParams }: { searchPa
       {q ? <input type="hidden" name="q" value={q} /> : null}
       <button className="h-11 rounded-full bg-accent px-5 text-sm font-semibold text-white">Periksa ulang</button>
     </form></CardBody></Card>
-    <Card><CardHeader icon={ClipboardCheck} title="Daftar kesiapan" subtitle={`${rows.filter(row => row.ready).length} siap order · ${rows.length} supplier aktif dari SAP`} />
-      <div className="px-6 pb-5"><LiveSearch placeholder="Cari nama atau kode supplier" /></div>
+    <Card><CardHeader icon={ClipboardCheck} title="Daftar kesiapan" subtitle={`${rows.filter(row => row.ready).length} siap order · ${rows.length} supplier aktif dari SAP`}
+      search={<LiveSearch placeholder="Cari nama atau kode supplier" />} />
       <Table scroll><thead><tr><Th>Supplier</Th><Th>Status</Th><Th>Langkah berikutnya</Th><Th>Aksi</Th></tr></thead><tbody>
         {shown.length ? shown.map(row => <Tr key={row.vendor.sapVendorNo}>
           <Td strong><Link className="hover:underline" href={`/suppliers/readiness/${row.vendor.sapVendorNo}?month=${month}`}>{row.vendor.name}</Link><span className="block text-xs font-normal text-ink-muted">{row.vendor.sapVendorNo}</span></Td>

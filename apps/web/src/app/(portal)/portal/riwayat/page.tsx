@@ -55,10 +55,8 @@ export default async function RiwayatPage({
 
       <Reveal>
         <Card>
-          <CardHeader icon={BarChart3} title="Order selesai" subtitle={`${meta.total} dokumen`} />
-          <div className="px-6 pb-5">
-            <LiveSearch placeholder="Cari nomor order, PO, atau part" width="sm:w-96" />
-          </div>
+          <CardHeader icon={BarChart3} title="Order selesai" subtitle={`${meta.total} dokumen`}
+            search={<LiveSearch placeholder="Cari nomor order, PO, atau part" wide />} />
           {data.length === 0 ? (
             <div className="border-t border-line px-5 py-10 text-center text-[14px] leading-6 text-ink-muted md:hidden">
               {emptyMessage}

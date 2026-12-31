@@ -131,43 +131,22 @@ export default async function PortalPage({
             icon={ClipboardList}
             title="Order aktif"
             subtitle={status || q ? `${meta.total} dari ${totalAktif} order aktif` : `${meta.total} dokumen · Buka detail untuk memproses order`}
-            actions={
-              <div className="hidden flex-wrap gap-1.5 md:flex">
-                {[undefined, ...AKTIF].map((item) => (
-                  <Link
-                    key={item ?? 'ALL'}
-                    href={tautanStatus(item)}
-                    className={cn(
-                      'rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
-                      status === item
-                        ? 'border-ink bg-surface text-ink'
-                        : 'border-line text-ink-muted hover:border-ink hover:text-ink',
-                    )}
-                  >
-                    {item ? (portalStatus[item] ?? item) : 'Semua'}
-                  </Link>
-                ))}
-              </div>
-            }
+            search={<LiveSearch placeholder="Cari nomor order, PO, atau part" wide />}
           />
 
-          <div className="scroll-slim flex gap-2 overflow-x-auto border-t border-line px-4 py-3 md:hidden">
+          <div className="scroll-slim flex gap-2 overflow-x-auto border-t border-line px-4 py-3 md:border-0 md:px-6 md:pb-5 md:pt-0">
             {[undefined, ...AKTIF].map((item) => (
               <Link
-                key={item ?? 'ALL-MOBILE'}
+                key={item ?? 'ALL'}
                 href={tautanStatus(item)}
                 className={cn(
                   'shrink-0 rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors',
-                  status === item ? 'border-ink bg-surface text-ink' : 'border-line text-ink-muted',
+                  status === item ? 'border-ink bg-surface text-ink' : 'border-line text-ink-muted hover:border-ink hover:text-ink',
                 )}
               >
                 {item ? (portalStatus[item] ?? item) : 'Semua'}
               </Link>
             ))}
-          </div>
-
-          <div className="border-t border-line px-4 py-3 md:border-0 md:px-6 md:pb-5 md:pt-0">
-            <LiveSearch placeholder="Cari nomor order, PO, atau part" width="sm:w-96" />
           </div>
 
           {data.length === 0 ? (

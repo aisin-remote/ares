@@ -70,15 +70,13 @@ export default async function PoOverviewPage({ searchParams }: { searchParams: P
 
       <Card>
         <CardHeader icon={Building2} title="Daftar supplier"
-          subtitle={`${suppliers.length} supplier · ${ready.length} sudah ada PO · ${suppliers.length - ready.length} belum ada PO`} />
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
-          <LiveSearch placeholder="Cari supplier atau nomor PO" />
-          <div className="flex flex-wrap gap-2">
+          subtitle={`${suppliers.length} supplier · ${ready.length} sudah ada PO · ${suppliers.length - ready.length} belum ada PO`}
+          search={<LiveSearch placeholder="Cari supplier atau nomor PO" />} />
+        <div className="flex flex-wrap gap-2 border-t border-line px-5 py-3">
           {Object.entries(STATUS).map(([value, label]) => (
             <Link key={value} href={href({ status: value === 'ALL' ? undefined : value })}
               className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${status === value ? 'border-ink text-ink' : 'border-line text-ink-muted hover:border-ink'}`}>{label}</Link>
           ))}
-          </div>
         </div>
         <p className="px-5 pb-3 text-xs text-ink-soft">Klik supplier untuk melihat rincian dan sisa PO. Nomor PO dipilih saat membuat Order Manual atau menyiapkan Order Sheet.</p>
         <Table scroll>

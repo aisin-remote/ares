@@ -25,12 +25,14 @@ function sumber(key: string) {
 }
 
 export default async function ConsumptionPage({ searchParams }: {
-  searchParams: Promise<{ q?: string; line?: string; from?: string; to?: string; page?: string; failPage?: string }>;
+  searchParams: Promise<{ q?: string; fq?: string; line?: string; from?: string; to?: string; page?: string; failPage?: string }>;
 }) {
   await requirePermission('mes.read');
   const sp = await searchParams;
+  // Dua tabel, dua pencarian: `q` untuk riwayat, `fq` untuk yang belum tercatat.
+  const q = searchText(sp.q) || undefined;
+  const fq = searchText(sp.fq) || undefined;
   const opts = {
-    q: searchText(sp.q) || undefined,
     line: sp.line?.trim() || undefined,
     from: sp.from || undefined,
     to: sp.to || undefined,
@@ -38,23 +40,21 @@ export default async function ConsumptionPage({ searchParams }: {
   };
   // Status sinkron dibaca dari API; bila API tidak terjangkau riwayat tetap tampil.
   const [{ data: rows, meta }, { data: failures, meta: failMeta }, mes] = await Promise.all([
-    listConsumptions({ ...opts, page: pageNumber(sp.page) }), listConsumptionFailures({ ...opts, page: pageNumber(sp.failPage) }),
+    listConsumptions({ ...opts, q, page: pageNumber(sp.page) }), listConsumptionFailures({ ...opts, q: fq, page: pageNumber(sp.failPage) }),
     getMesStatus().catch(() => null)]);
   return <>
     <PageHeader
       crumbs={[{ label: 'Logistik' }, { label: 'Konsumsi' }]}
       title="Konsumsi produksi"
       description={`${meta.total} pemakaian komponen · ${failMeta.total} transaksi perlu diperbaiki`}
-      actions={<div className="flex flex-wrap items-center gap-2">
-        <LiveSearch placeholder="Cari part, supplier, atau masalah" pageParams={['page', 'failPage']} />
-        <form action="/consumption" className="flex flex-wrap items-center gap-2">
-        {opts.q ? <input type="hidden" name="q" value={opts.q} /> : null}
+      actions={<form action="/consumption" className="flex flex-wrap items-center gap-2">
+        {q ? <input type="hidden" name="q" value={q} /> : null}
+        {fq ? <input type="hidden" name="fq" value={fq} /> : null}
         <input name="line" defaultValue={sp.line ?? ''} placeholder="Line" className="h-10 w-24 rounded-full border border-line bg-card px-3 text-sm outline-none focus:border-line-strong" />
         <input type="date" name="from" defaultValue={sp.from ?? ''} aria-label="Dari tanggal" className="h-10 rounded-full border border-line bg-card px-3 text-sm" />
         <input type="date" name="to" defaultValue={sp.to ?? ''} aria-label="Sampai tanggal" className="h-10 rounded-full border border-line bg-card px-3 text-sm" />
         <button className="h-10 rounded-full bg-accent px-4 text-sm font-semibold text-white">Filter</button>
-        </form>
-      </div>}
+      </form>}
     />
 
     {/* Dulu halaman Sinkron MES sendiri (/mes); dipindah ke sini 2026-12-21. */}
@@ -71,10 +71,11 @@ export default async function ConsumptionPage({ searchParams }: {
       </Card></Reveal>
     </> : <p className="mb-5 text-sm text-warn">Status pengambilan data tidak bisa dibaca. Hubungi admin ARES.</p>}
 
-    {failMeta.total > 0 ? <Reveal><Card className="mb-5 border-ng/30">
-      <CardHeader icon={AlertTriangle} title="Pemakaian yang belum tercatat" subtitle="Perbaiki data sesuai kolom Masalah. Setelah itu sistem mencoba lagi otomatis." />
+    {failMeta.total > 0 || fq ? <Reveal><Card className="mb-5 border-ng/30">
+      <CardHeader icon={AlertTriangle} title="Pemakaian yang belum tercatat" subtitle="Perbaiki data sesuai kolom Masalah. Setelah itu sistem mencoba lagi otomatis."
+        search={<LiveSearch param="fq" pageParams={['failPage']} placeholder="Cari transaksi, part, atau masalah" />} />
       <Table><thead><tr><Th>No. transaksi</Th><Th>Part</Th><Th>Lokasi</Th><Th align="right">Qty</Th><Th>Waktu</Th><Th>Masalah</Th></tr></thead>
-        <tbody>{failures.map((row) => <Tr key={row.id}>
+        <tbody>{failures.length === 0 ? <EmptyState colSpan={6}>Tidak ada transaksi yang cocok dengan “{fq}”.</EmptyState> : failures.map((row) => <Tr key={row.id}>
           <Td strong className="tabular">{row.recordId}</Td><Td>{row.partNo}</Td><Td className="whitespace-nowrap">{row.line.replace('>', ' → ')}</Td>
           <Td align="right" className="tabular">{row.qty.toLocaleString('id-ID')}</Td><Td className="whitespace-nowrap">{waktu(row.occurredAt)}</Td><Td className="text-ng">{row.error}</Td>
         </Tr>)}</tbody>
@@ -83,9 +84,10 @@ export default async function ConsumptionPage({ searchParams }: {
     </Card></Reveal> : null}
 
     <Reveal><Card>
-      <CardHeader icon={Factory} title="Riwayat konsumsi" subtitle="Terbaru di atas; satu hasil produksi dapat menjadi beberapa komponen BOM." />
+      <CardHeader icon={Factory} title="Riwayat konsumsi" subtitle="Terbaru di atas; satu hasil produksi dapat menjadi beberapa komponen BOM."
+        search={<LiveSearch placeholder="Cari sumber, part, atau supplier" />} />
       <Table><thead><tr><Th>Sumber</Th><Th>Part jadi</Th><Th>Komponen</Th><Th>Supplier</Th><Th align="right">Qty (pcs)</Th><Th align="right">Kanban</Th><Th>Line</Th><Th>Produksi</Th><Th>Status</Th><Th>Aksi</Th></tr></thead>
-        <tbody>{rows.length === 0 ? <EmptyState colSpan={10}>{opts.q ? `Tidak ada pemakaian yang cocok dengan “${opts.q}”.` : 'Belum ada pemakaian pada filter ini. Tekan Ambil data sekarang untuk mengambil data terbaru.'}</EmptyState> : rows.map((row) => <Tr key={row.id}>
+        <tbody>{rows.length === 0 ? <EmptyState colSpan={10}>{q ? `Tidak ada pemakaian yang cocok dengan “${q}”.` : 'Belum ada pemakaian pada filter ini. Tekan Ambil data sekarang untuk mengambil data terbaru.'}</EmptyState> : rows.map((row) => <Tr key={row.id}>
           <Td className="tabular">{sumber(row.sourceKey)}</Td><Td>{row.parentPartNo}</Td><Td strong>{row.componentPartNo}<span className="ml-2 font-normal text-ink-muted">{row.componentName}</span></Td>
           <Td>{row.vendorName}</Td><Td align="right" className="tabular font-semibold">{row.qty.toLocaleString('id-ID')}</Td>
           {/* Ekuivalen kanban memakai qty/box part supplier antreannya; konsumsi jarang pas satu box. */}
