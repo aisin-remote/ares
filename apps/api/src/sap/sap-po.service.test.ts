@@ -81,11 +81,11 @@ describe('tarik PO SAP ke cache ARES', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ item: '00010', orderedQty: 10, openQty: 10, balanceVerified: true, sapPlantNo: '700' });
   });
-  it('sisa PO = qty PO − pesanan ARES; pesanan melebihi sisa ditolak (F-19)', async () => {
+  it('order boleh melebihi sisa PO dan tetap terbit saat sisa nol', async () => {
     const picklist = new PicklistService(db, new SequenceService(), queue, new NotifyService(db, queue), packagingFixture);
     await picklist.issueManual({ vendorId, deliveryDate: '2026-11-22', lines: [{ vendorPartId: vpId, boxes: 4 }] }, actor);
     await expect(picklist.issueManual({ vendorId, deliveryDate: '2026-11-23', lines: [{ vendorPartId: vpId, boxes: 7 }] }, actor))
-      .rejects.toThrow(/sudah dipesan 4 \+ baru 7 > qty PO 10 \(sisa 6\)/);
+      .resolves.toMatchObject({ picklistNo: expect.any(String) });
     await expect(picklist.issueManual({ vendorId, deliveryDate: '2026-11-23', lines: [{ vendorPartId: vpId, boxes: 6 }] }, actor))
       .resolves.toMatchObject({ picklistNo: expect.any(String) });
     // Tanggal kirim Desember tidak boleh memakai PO November.
@@ -115,11 +115,15 @@ describe('tarik PO SAP ke cache ARES', () => {
     const master = { supplierReferences: vi.fn().mockResolvedValue([{ code: source.vendorNo, name: 'Supplier langsung SAP' }]) } as unknown as StagingMasterService;
     const live = new SapPoService(db, { readPeriod } as unknown as SapPoGateway, queue, master);
     const before = await db.select().from(poHeaders).where(eq(poHeaders.sapPoNo, source.poNo));
+    readPeriod.mockResolvedValue([{ ...source, quantity: '10.000' }]);
+    expect(await live.liveOverview('2026-11', source.vendorNo!)).toMatchObject({
+      items: [{ isActive: true, openQty: 10, orderedPcs: 17, remainingPcs: 0 }],
+    });
     readPeriod.mockResolvedValue([{ ...source, quantity: '25.000', partName: 'Part staging terbaru', partNoDash: 'PART-DASH' },
       { ...source, poNo: 'VENDOR-LAIN', vendorNo: 'REMOVED' }]);
     expect(await live.liveOverview('2026-11', source.vendorNo!)).toMatchObject({
-      suppliers: [{ id: source.vendorNo, name: 'Supplier langsung SAP', itemCount: 1, openQty: 25, orderedPcs: 10, remainingPcs: 15 }],
-      items: [{ partName: 'Part staging terbaru', partNo: 'PART-DASH', openQty: 25, orderedPcs: 10, remainingPcs: 15 }], issues: [],
+      suppliers: [{ id: source.vendorNo, name: 'Supplier langsung SAP', itemCount: 1, openQty: 25, orderedPcs: 17, remainingPcs: 8 }],
+      items: [{ partName: 'Part staging terbaru', partNo: 'PART-DASH', openQty: 25, orderedPcs: 17, remainingPcs: 8 }], issues: [],
     });
     readPeriod.mockResolvedValue([{ ...source, closed: 'X' }]);
     expect(await live.liveOverview('2026-11')).toMatchObject({ items: [{ isActive: false, openQty: 0, remainingPcs: 0 }] });

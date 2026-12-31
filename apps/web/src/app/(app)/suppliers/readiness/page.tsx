@@ -33,7 +33,7 @@ export default async function SupplierReadinessPage({ searchParams }: { searchPa
         {shown.length ? shown.map(row => <Tr key={row.vendor.sapVendorNo}>
           <Td strong><Link className="hover:underline" href={`/suppliers/readiness/${row.vendor.sapVendorNo}?month=${month}`}>{row.vendor.name}</Link><span className="block text-xs font-normal text-ink-muted">{row.vendor.sapVendorNo}</span></Td>
           <Td><span className={row.ready ? 'font-semibold text-ok' : 'font-semibold text-warn'}>{row.ready ? 'Siap order' : 'Perlu dilengkapi'}</span><span className="block text-xs text-ink-muted">{row.steps.filter(step => step.status === 'READY' || step.status === 'SKIPPED').length}/5 pemeriksaan selesai</span></Td>
-          <Td>{row.next?.label ?? 'Buat order untuk part yang memiliki sisa PO.'}</Td>
+          <Td>{row.next?.label ?? 'Buat order untuk part yang tercantum di PO aktif.'}</Td>
           <Td><Link className="inline-flex min-h-10 items-center rounded-full border border-line px-4 text-sm font-semibold hover:bg-surface" href={row.ready ? readinessOrderHref(row.vendor) : `/suppliers/readiness/${row.vendor.sapVendorNo}?month=${month}`}>{row.ready ? 'Buat order' : 'Lihat kesiapan'}</Link></Td>
         </Tr>) : <EmptyState colSpan={4}>Supplier tidak ditemukan.</EmptyState>}
       </tbody></Table>

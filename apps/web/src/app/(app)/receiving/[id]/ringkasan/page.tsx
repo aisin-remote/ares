@@ -27,6 +27,24 @@ import { ConfirmReceipt } from '@/components/scan/confirm-receipt';
 
 export const dynamic = 'force-dynamic';
 
+function receiptSheetReason(r: NonNullable<Awaited<ReturnType<typeof getReceiptDetail>>>) {
+  if (r.status === 'OPEN') return 'Sesi penerimaan masih terbuka. Simpan penerimaan terlebih dahulu.';
+  if (r.status === 'CANCELLED') return 'Sesi penerimaan ini sudah dibatalkan.';
+  if (r.picklistType === 'CLAIM' || r.outbox?.status === 'SKIPPED')
+    return 'Penerimaan ini tidak memerlukan GR sehingga tidak ada Receipt Sheet.';
+  switch (r.outbox?.status) {
+    case 'PENDING': return 'Data penerimaan masih dalam antrean pengiriman ke SAP.';
+    case 'PROCESSING': return 'ARES sedang memproses pengiriman data penerimaan ke SAP.';
+    case 'STAGED': return 'Data penerimaan sudah masuk staging. ARES masih menunggu konfirmasi GR dan nomor Material Document dari SAP.';
+    case 'FAILED': return 'Proses GR gagal. Hubungi admin untuk memeriksa penerimaan ini.';
+    case 'HELD': return 'Pengiriman GR tertahan. Hubungi admin untuk memeriksa data penerimaan.';
+    case 'POSTED': return 'GR sudah tercatat, tetapi nomor Material Document belum valid. Hubungi admin untuk memeriksanya.';
+    default: return r.confirmedAt
+      ? 'Data penerimaan belum dikirim ke SAP.'
+      : 'Penerimaan belum dikonfirmasi. Konfirmasikan penerimaan untuk memulai proses GR.';
+  }
+}
+
 /** Ringkasan satu receipt (6.5.3): apa yang diterima, apa yang hilang, dan nasib GR-nya. */
 export default async function ReceiptSummaryPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
@@ -163,27 +181,49 @@ export default async function ReceiptSummaryPage({ params, searchParams }: {
             : `${totalScanned} dari ${totalTarget} kanban diterima · ${receivedSummary} masuk stok WH`
         }
         actions={
-          r.status === 'OPEN' ? (
-            <Link
-              href={`/receiving/${r.publicId}`}
-              className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft"
-            >
-              <ScanLine className="size-[18px]" strokeWidth={2.2} aria-hidden />
-              Lanjutkan sesi
-            </Link>
-          ) : materialDocument ? (
-            <a
-              href={`/api/receipt/${r.publicId}/sheet`}
-              className="inline-flex h-11 items-center gap-2 rounded-full border border-line bg-card px-5 text-[14px] font-semibold transition-colors hover:border-ink"
-            >
-              <Printer className="size-[18px]" strokeWidth={2} aria-hidden />
-              Receipt Sheet
-            </a>
-          ) : null
+          <>
+            {r.status === 'OPEN' && (
+              <Link
+                href={`/receiving/${r.publicId}`}
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-soft"
+              >
+                <ScanLine className="size-[18px]" strokeWidth={2.2} aria-hidden />
+                Lanjutkan sesi
+              </Link>
+            )}
+            {materialDocument ? (
+              <a
+                href={`/api/receipt/${r.publicId}/sheet`}
+                className="inline-flex h-11 items-center gap-2 rounded-full border border-line bg-card px-5 text-[14px] font-semibold transition-colors hover:border-ink"
+              >
+                <Printer className="size-[18px]" strokeWidth={2} aria-hidden />
+                Receipt Sheet
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                aria-describedby="receipt-sheet-reason"
+                className="inline-flex h-11 cursor-not-allowed items-center gap-2 rounded-full border border-line bg-card px-5 text-[14px] font-semibold text-ink-muted opacity-60"
+              >
+                <Printer className="size-[18px]" strokeWidth={2} aria-hidden />
+                Receipt Sheet
+              </button>
+            )}
+          </>
         }
       />
 
-      <div className="mb-5">{confirmation}</div>
+      {confirmation && <div className="mb-5">{confirmation}</div>}
+      {!materialDocument && (
+        <div role="status" className="mb-5 flex items-start gap-3 rounded-2xl border border-warn/35 bg-warn/10 p-4 text-sm">
+          <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warn" aria-hidden />
+          <div>
+            <p className="font-semibold text-warn">Receipt Sheet belum bisa diunduh</p>
+            <p id="receipt-sheet-reason" className="mt-1 text-ink-soft">{receiptSheetReason(r)}</p>
+          </div>
+        </div>
+      )}
       <Reveal>
         <Card>
           <CardHeader
@@ -202,8 +242,6 @@ export default async function ReceiptSummaryPage({ params, searchParams }: {
                 </span>
                 {materialDocument ? (
                   <span className="text-sm text-ink-soft">SAP Material Document · {materialDocument}</span>
-                ) : r.status === 'CLOSED' && r.picklistType !== 'CLAIM' && r.outbox?.status !== 'SKIPPED' ? (
-                  <span className="text-sm text-ink-muted">Receipt Sheet tersedia setelah GR berhasil di SAP.</span>
                 ) : null}
               </span>
             }

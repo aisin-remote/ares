@@ -338,20 +338,18 @@ describe('PicklistService.issueManual (F-17, F-21, F-22, 6.6.1)', () => {
     ).rejects.toBeInstanceOf(UnprocessableEntityException);
   });
 
-  it('outstanding aktif + pcs baru melebihi OPEN_QTY → seluruh order ditolak (F-19)', async () => {
+  it('order manual dapat melebihi qty PO', async () => {
     await db.update(poLines).set({ openQty: 1 }).where(eq(poLines.partId, partA));
     const before = await db.select({ value: count() }).from(picklistHeaders)
       .where(eq(picklistHeaders.vendorId, vendorId));
     await expect(svc.issueManual(
       { vendorId, deliveryDate: '2026-09-25', lines: [{ vendorPartId: vpA, boxes: 1 }] },
       actor,
-    )).rejects.toSatisfy((error: unknown) =>
-      error instanceof UnprocessableEntityException
-      && String((error as Error).message).includes('PO_OPEN_QTY'));
+    )).resolves.toMatchObject({ picklistNo: expect.any(String) });
     await db.update(poLines).set({ openQty: 1_000_000 }).where(eq(poLines.partId, partA));
     const after = await db.select({ value: count() }).from(picklistHeaders)
       .where(eq(picklistHeaders.vendorId, vendorId));
-    expect(Number(after[0]?.value)).toBe(Number(before[0]?.value));
+    expect(Number(after[0]?.value)).toBe(Number(before[0]?.value) + 1);
   });
 });
 
@@ -572,17 +570,16 @@ describe('PicklistService.issueAutomatic (F-16, F-18, 6.1–6.2)', () => {
     await db.delete(parts).where(eq(parts.id, noPoPart));
   });
 
-  it('OPEN_QTY tidak cukup → antrean cutoff tetap OPEN dengan alasan PO_OPEN_QTY (F-19)', async () => {
+  it('cutoff tetap terbit meskipun melebihi qty PO', async () => {
     await db.update(poLines).set({ openQty: 1 }).where(eq(poLines.partId, partA));
     const cutoffAt = new Date('2026-06-03T17:00:00Z');
     await db.insert(orderQueues).values({ vendorPartId: vpA, cutoffAt, pcs: 100 });
     const result = await svc.issueAutomatic(vendorId, cutoffAt, actor);
-    expect(result).toMatchObject({ status: 'BLOCKED', queueCount: 1 });
+    expect(result).toMatchObject({ status: 'CREATED' });
     const [queueRow] = await db.select().from(orderQueues).where(and(
       eq(orderQueues.vendorPartId, vpA), eq(orderQueues.cutoffAt, cutoffAt),
     ));
-    expect(queueRow).toMatchObject({ status: 'OPEN' });
-    expect(queueRow?.blockedReason).toMatch(/^PO_OPEN_QTY/);
+    expect(queueRow).toMatchObject({ status: 'CLOSED', blockedReason: null });
     await db.update(poLines).set({ openQty: 1_000_000 }).where(eq(poLines.partId, partA));
   });
 });
@@ -987,7 +984,7 @@ describe('PicklistService.overrideShipment (6.3.4)', () => {
     const recovery = await svc.get(result.revision!.id, null);
     expect(recovery.lines[0]).toMatchObject({ sapPoNo: line.sapPoNo, sapPoItem: line.sapPoItem, boxOrdered: 1 });
     await expect(svc.issueManual({ vendorId, deliveryDate: '2026-08-21', lines: [{ vendorPartId: vpA, boxes: 1 }] }, actor))
-      .rejects.toThrow('PO_OPEN_QTY');
+      .resolves.toMatchObject({ picklistNo: expect.any(String) });
   });
 
   it('koreksi PPIC lintas bulan memakai PO bulan recovery dan base Order Sheet tetap', async () => {
@@ -1003,7 +1000,7 @@ describe('PicklistService.overrideShipment (6.3.4)', () => {
     expect((await svc.get(issued.id, null)).lines[0]!.sapPoNo).toBe(`45${stamp}11`);
   });
 
-  it('recovery lintas tahun ditolak atomik tanpa PO baru/qty cukup, lalu bisa diulang setelah PO lengkap', async () => {
+  it('recovery lintas tahun perlu PO baru tetapi boleh melebihi qty PO', async () => {
     const issued = await svc.issueManual({ vendorId, deliveryDate: '2026-12-31', lines: [{ vendorPartId: vpA, boxes: 2 }] }, actor);
     const line = (await svc.get(issued.id, null)).lines[0]!;
     await svc.markDownloaded(issued.id, vendorId);
@@ -1017,12 +1014,6 @@ describe('PicklistService.overrideShipment (6.3.4)', () => {
       vendorId, sapPoNo: `45${stamp}13`, ...poPeriodForDate('2027-01-01'),
     }).$returningId())[0]!.id;
     await db.insert(poLines).values({ poId, item: '00020', partId: partA, openQty: 50, syncedAt: new Date() });
-    await expect(svc.confirmShipment(issued.id, input, supplier)).rejects.toThrow('PO_OPEN_QTY');
-    const unchanged = await svc.get(issued.id, null);
-    expect(unchanged).toMatchObject({ status: 'DOWNLOADED' });
-    expect(unchanged.lines[0]!.kanbans).toHaveLength(2);
-    expect(unchanged.lines[0]!.boxShipped).toBeNull();
-    await db.update(poLines).set({ openQty: 100 }).where(eq(poLines.poId, poId));
     const result = await svc.confirmShipment(issued.id, input, supplier);
     const recovery = await svc.get(result.revision!.id, null);
     expect(recovery).toMatchObject({ picklistNo: issued.picklistNo, revision: 1, deliveryDate: '2027-01-01' });

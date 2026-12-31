@@ -23,7 +23,7 @@ export default async function SupplierReadinessDetail({ params, searchParams }: 
     <Card className="mb-5"><CardBody>
       <form method="get" className="mb-5 flex flex-wrap items-end gap-3"><label className="grid gap-2 text-sm font-semibold">Bulan pengiriman<input className="h-11 rounded-input border border-line bg-field px-4" type="month" name="month" defaultValue={month} required /></label><button className="h-11 rounded-full border border-line px-5 text-sm font-semibold hover:bg-surface">Periksa ulang</button></form>
       <p className="text-lg font-bold">{row.ready ? 'Supplier siap untuk membuat order' : `Langkah berikutnya: ${row.next?.label ?? 'lengkapi pengaturan supplier'}`}</p>
-      <p className="mb-4 mt-2 text-sm text-ink-muted">{row.ready ? 'Pilih part yang memiliki sisa PO pada form order manual.' : row.next?.detail}</p>
+      <p className="mb-4 mt-2 text-sm text-ink-muted">{row.ready ? 'Pilih part yang tercantum di PO aktif pada form order manual.' : row.next?.detail}</p>
       <Link className="inline-flex min-h-11 items-center rounded-full bg-accent px-5 text-sm font-semibold text-white" href={row.ready ? readinessOrderHref(row.vendor) : row.next?.href ?? `/master/vendors?q=${code}`}>{row.ready ? 'Buat Order Manual' : row.next?.action ?? 'Atur supplier'}</Link>
       <p className="mt-3 text-xs text-ink-muted">Setelah menyimpan pengaturan, kembali ke halaman ini lalu pilih Periksa ulang.</p>
     </CardBody></Card>

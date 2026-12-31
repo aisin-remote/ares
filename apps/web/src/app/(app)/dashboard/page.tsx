@@ -107,8 +107,8 @@ export default async function DashboardPage({
     },
     {
       key: 'blocked',
-      title: `${summary.blockedQueues.length} antrean order terblokir`,
-      detail: 'Jumlah order melebihi sisa PO yang tersedia.',
+      title: `${summary.blockedQueues.length} antrean perlu diproses ulang`,
+      detail: 'Order sebelumnya tertahan karena sisa PO. Sekarang order boleh melebihi sisa PO.',
       href: '/queue',
       icon: ListX,
       tone: 'danger' as const,
@@ -254,9 +254,9 @@ export default async function DashboardPage({
         </StaggerItem>
         <StaggerItem>
           <StatCard
-            label="Antrean blocked"
+            label="Antrean perlu diproses ulang"
             value={summary.blockedQueues.length}
-            hint="melebihi open qty PO"
+            hint="sebelumnya tertahan karena sisa PO"
             icon={ListX}
           />
         </StaggerItem>
@@ -285,8 +285,8 @@ export default async function DashboardPage({
           <Card>
             <CardHeader
               icon={ListX}
-              title="Antrean tertahan oleh open qty PO"
-              subtitle="Kurangi jumlah antrean atau perbarui open qty PO sebelum cutoff dijalankan kembali"
+              title="Antrean yang sebelumnya tertahan karena sisa PO"
+              subtitle="Jalankan kembali cutoff. Order boleh melebihi sisa PO selama item PO masih aktif."
               search={<LiveSearch placeholder="Cari supplier atau part" />}
             />
             <Table>

@@ -42,7 +42,6 @@ import {
   sapOutbox,
   type Database,
   type Transaction,
-  poItemUsage,
   canPrintBeforeShipment,
 } from '@ares/db';
 import {
@@ -50,7 +49,6 @@ import {
   isPoValidForDelivery,
   selectOrderPoNumber,
   pickRecoveryPoItem,
-  checkPoOpenQty,
   assertTransition,
   canTransition,
   orderSheetDisplayNo,
@@ -279,16 +277,6 @@ export class PicklistService {
           `Tidak ada PO item aktif pada ${input.deliveryDate} untuk part: ${blocked.join(', ')}. Order tidak diterbitkan.`,
         );
       }
-      const capacity = await this.poCapacityProblems(tx, resolved.map((r) => ({
-        po: r.po!,
-        newPcs: r.line.boxes * r.vp.qtyPerBox,
-        partNo: r.vp.partNo,
-        vendorPartId: r.vp.id,
-      })));
-      if (capacity.length > 0) {
-        throw new UnprocessableEntityException(capacity.map((item) => item.reason).join('; '));
-      }
-
       const now = new Date();
       const picklistNo = await this.sequence.nextOrder(tx, orderPlant.code, input.deliveryDate);
       const publicId = randomUUID();
@@ -585,20 +573,6 @@ export class PicklistService {
             `Tidak ada PO item aktif pada ${delivery.deliveryDate} untuk part: ${withoutPo.join(', ')}`,
           );
         }
-        const capacity = await this.poCapacityProblems(tx, resolved.map((item) => ({
-          po: item.po!,
-          newPcs: item.plan.pcs,
-          partNo: item.row.partNo,
-          vendorPartId: item.row.vendorPartId,
-        })));
-        if (capacity.length > 0) {
-          const blockedVendorParts = new Set(capacity.map((item) => item.vendorPartId));
-          return block(
-            capacity.map((item) => item.reason).join('; '),
-            rows.filter((row) => blockedVendorParts.has(row.vendorPartId)),
-          );
-        }
-
         const now = new Date();
         const picklistNo = await this.sequence.nextOrder(tx, rows[0]!.plantCode, delivery.deliveryDate);
         const publicId = randomUUID();
@@ -1659,7 +1633,7 @@ export class PicklistService {
     }
   }
 
-  /** PO dikunci dan kapasitas diperiksa sebelum recovery diterbitkan, dalam transaksi asal. */
+  /** Item PO aktif dikunci dan dicocokkan sebelum recovery diterbitkan, dalam transaksi asal. */
   private async resolveRecoveryPos(tx: Transaction, vendorId: number, deliveryDate: string,
     lines: Array<{ id: number; vendorPartId: number; qtyPerBox: number; boxes: number; sapPoNo: string; sapPoItem: string }>,
   ): Promise<Map<number, PoCandidate>> {
@@ -1681,12 +1655,8 @@ export class PicklistService {
       if (!po) throw new UnprocessableEntityException(
         `PO bulan ${deliveryDate.slice(0, 7)} belum tersedia untuk part ${vp?.partNo ?? line.vendorPartId}. Recovery belum diterbitkan; lengkapi PO bulan pengiriman.`,
       );
-      return { line, po, partNo: vp!.partNo };
+      return { line, po };
     });
-    const problems = await this.poCapacityProblems(tx, resolved.map(({ line, po, partNo }) => ({
-      po, partNo, newPcs: line.boxes * line.qtyPerBox, vendorPartId: line.vendorPartId,
-    })));
-    if (problems.length) throw new UnprocessableEntityException(problems.map((problem) => problem.reason).join('; '));
     return new Map(resolved.map(({ line, po }) => [line.id, po]));
   }
 
@@ -1702,45 +1672,6 @@ export class PicklistService {
     if (!selected && poNos.length > 1)
       throw new ConflictException(`Pilih satu nomor PO untuk order ini pada form Order Manual atau halaman Siapkan Order Sheet (bulan ${month}).`);
     return valid.filter(row => row.sapPoNo === selected);
-  }
-
-  /**
-   * F-19: pcs yang sudah dipesan ARES per PO item + pcs baru tidak boleh melewati
-   * qty PO (OPEN_QTY hasil tarik bulanan).
-   * Baris PO sudah dikunci pemanggil, jadi penerbitan manual dan cutoff yang
-   * berjalan bersamaan tidak dapat sama-sama memakai sisa kapasitas terakhir.
-   */
-  private async poCapacityProblems(
-    tx: Transaction,
-    requested: Array<{
-      po: PoCandidate;
-      newPcs: number;
-      partNo: string;
-      vendorPartId?: number;
-    }>,
-  ): Promise<Array<{ reason: string; vendorPartId?: number }>> {
-    if (requested.length === 0) return [];
-    const outstanding = await poItemUsage(tx, [...new Set(requested.map((row) => row.po.sapPoNo))]);
-    const problems: Array<{ reason: string; vendorPartId?: number }> = [];
-    for (const row of requested) {
-      const key = `${row.po.sapPoNo}:${row.po.sapPoItem}`;
-      const current = outstanding.get(key) ?? 0;
-      const decision = checkPoOpenQty({
-        openQty: row.po.openQty,
-        orderedPcs: current,
-        newPcs: row.newPcs,
-      });
-      if (!decision.allowed) {
-        problems.push({
-          vendorPartId: row.vendorPartId,
-          reason: `PO_OPEN_QTY · ${row.partNo} · PO ${row.po.sapPoNo}/${row.po.sapPoItem}: ` +
-            `sudah dipesan ${current} + baru ${row.newPcs} > qty PO ${row.po.openQty} (sisa ${decision.availablePcs})`,
-        });
-      } else {
-        outstanding.set(key, decision.projectedPcs);
-      }
-    }
-    return problems;
   }
 
   async list(q: PicklistListQuery, scope: VendorScope, plantId?: number) {

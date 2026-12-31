@@ -122,11 +122,11 @@ export async function writeSapGr(tx: Transaction, input: unknown): Promise<void>
     if (matches.length !== 1 || !row || !samePoUnit(clean(row.unit), item.uom))
       throw new StagingGrValidationError(`PO ${poNo}/${item.poItem}: supplier, material atau satuan tidak cocok dengan staging`);
     const qty = Number(clean(row.qty));
-    if (!Number.isSafeInteger(qty) || qty < item.qty)
-      throw new StagingGrValidationError(`PO ${poNo}/${item.poItem}: qty penerimaan melebihi qty PO atau qty PO tidak valid`);
+    if (!Number.isSafeInteger(qty) || qty <= 0)
+      throw new StagingGrValidationError(`PO ${poNo}/${item.poItem}: qty PO tidak valid`);
     const sloc = clean(row.sloc);
     if (!sloc || sloc.length > 20) throw new StagingGrValidationError(`SLOC PO ${poNo}/${item.poItem} belum tersedia`);
-    return { ...item, sloc, poQty: qty };
+    return { ...item, sloc };
   });
   // Nomor proses membedakan receipt yang mempunyai PDS sama, termasuk nomor dari plant lain.
   // Pertahankan urutan proses dan perhitungan qty ketika receipt lama masih memakai PDS numerik.
@@ -161,7 +161,7 @@ export async function writeSapGr(tx: Transaction, input: unknown): Promise<void>
           AND L.CHR_PONO_R3=@po AND L.CHR_PONO_LINE_R3=@item AND ISNULL(H.CHR_FLG_DEL,'0')<>'1'
       `);
     const cumulative = Number(previous.recordset[0]?.qty ?? 0) + item.qty;
-    if (!Number.isSafeInteger(cumulative) || cumulative <= 0 || cumulative > item.poQty || cumulative > 2147483647)
+    if (!Number.isSafeInteger(cumulative) || cumulative <= 0 || cumulative > 2147483647)
       throw new StagingGrValidationError('Akumulasi qty receipt staging tidak valid');
     await request().input('sequence', Int, sequence).input('line', Int, index + 1)
       .input('material', VarChar(18), item.material).input('qty', Int, item.qty).input('total', Int, cumulative)

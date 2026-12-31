@@ -85,14 +85,15 @@ describe.runIf(process.env.STAGING_INTEGRATION_TEST === 'true')('GR writer SQL S
       const wrong = { ...payload, idempotencyKey: 'RCP-261204-WRONG' };
       await expect(writeSapGr(privateTx, { ...wrong, vendorNo: 'A10003' })).rejects.toThrow('tidak cocok');
       await expect(writeSapGr(privateTx, { ...wrong, items: [{ ...payload.items[0], uom: 'KG' }] })).rejects.toThrow('tidak cocok');
-      await expect(writeSapGr(privateTx, { ...wrong, items: [{ ...payload.items[0], qty: 301 }] })).rejects.toThrow('qty');
       await writeSapGr(privateTx, { ...payload, idempotencyKey: 'RCP-261204-NEXT',
         items: payload.items.map((item, index) => ({ ...item, qty: index === 0 ? 25 : 100 })) });
       const cumulative = (await tx.request().query('SELECT INT_SUM_RECQTY FROM #ARES_GR_L WHERE INT_PDS_PROCSEQ=2 ORDER BY INT_PDS_LINENO')).recordset;
       expect(cumulative.map(line => line.INT_SUM_RECQTY)).toEqual([75, 325]);
       await tx.request().query('SAVE TRANSACTION before_excess_gr');
-      await expect(writeSapGr(privateTx, { ...payload, idempotencyKey: 'RCP-261204-EXCESS',
-        items: [{ ...payload.items[0], qty: 250 }] })).rejects.toThrow('Akumulasi');
+      await writeSapGr(privateTx, { ...payload, idempotencyKey: 'RCP-261204-EXCESS',
+        items: [{ ...payload.items[0]!, qty: 301 }] });
+      const excess = await tx.request().query('SELECT INT_RECQTY, INT_SUM_RECQTY FROM #ARES_GR_L WHERE INT_PDS_PROCSEQ=3');
+      expect(excess.recordset[0]).toMatchObject({ INT_RECQTY: 301, INT_SUM_RECQTY: 376 });
       await tx.request().query('ROLLBACK TRANSACTION before_excess_gr');
       expect((await tx.request().query('SELECT * FROM #ARES_GR_H')).recordset).toHaveLength(2);
       await tx.request().query('SAVE TRANSACTION before_failed_gr');

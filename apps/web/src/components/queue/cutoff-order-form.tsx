@@ -11,6 +11,7 @@ import {
   setQueueKanbanAction,
 } from '@/app/(app)/queue/actions';
 import { Button } from '@/components/ui/button';
+import { poExcessPcs } from '@ares/domain';
 import { cn } from '@/components/ui/cn';
 import { useFeedback } from '@/components/ui/feedback-provider';
 import { tanggal } from '@/components/picklist/status';
@@ -97,8 +98,10 @@ export function CutoffOrderForm({
     && Number(part.kanban) !== part.standardKanban).length;
   const pickable = extraParts.filter((part) => !added.some((a) => a.vendorPartId === part.vendorPartId));
   const requiresReason = changed.length > 0 || added.length > 0 || anomalies.length + addedAnomalies > 0;
-  const poCapacityInvalid = Boolean(selectedPoNo) && (savedRows.some(row => Number(drafts[row.id]!.kanban) * row.qtyPerKanban > (poForPart(row.vendorPartId)?.remainingPcs ?? 0))
-    || added.some(part => Number(part.kanban) * part.qtyPerKanban > (poForPart(part.vendorPartId)?.remainingPcs ?? 0)));
+  const missingPoItem = Boolean(selectedPoNo) && (
+    savedRows.some(row => Number(drafts[row.id]!.kanban) > 0 && !poForPart(row.vendorPartId))
+    || added.some(part => Number(part.kanban) > 0 && !poForPart(part.vendorPartId))
+  );
   const packagingInvalid = savedRows.some(row => row.qtyPerKanban < 1) || added.some(part => part.qtyPerKanban < 1);
 
   useEffect(() => {
@@ -154,7 +157,7 @@ export function CutoffOrderForm({
     setError(undefined);
     if (issue && packagingInvalid) { setError('Lengkapi qty dan back number di menu Kanban sebelum menerbitkan order.'); return; }
     if (issue && totalKanban + addedKanban > 0 && !selectedPoNo) { setError('Pilih satu nomor PO untuk Order Sheet ini.'); return; }
-    if (issue && poCapacityInvalid) { setError('PO pilihan tidak mencukupi qty order. Sesuaikan qty atau pilih PO lain.'); return; }
+    if (issue && missingPoItem) { setError('Ada part yang tidak terdaftar di PO pilihan. Isi 0 untuk part tersebut atau pilih PO lain.'); return; }
     const invalid = savedRows.find((row) => {
       const value = drafts[row.id]!.kanban;
       return value.trim() === '' || !Number.isSafeInteger(Number(value)) || Number(value) < 0;
@@ -455,7 +458,7 @@ export function CutoffOrderForm({
         </p>
       ) : null}
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={busy || finished || !ready || packagingInvalid || 'error' in delivery || (totalKanban + addedKanban > 0 && (!selectedPoNo || poCapacityInvalid))} icon={busy ? Loader2 : undefined}>
+        <Button type="submit" disabled={busy || finished || !ready || packagingInvalid || 'error' in delivery || (totalKanban + addedKanban > 0 && (!selectedPoNo || missingPoItem))} icon={busy ? Loader2 : undefined}>
           {busy ? 'Sedang memproses…' : totalKanban + addedKanban > 0 ? 'Terbitkan Order Sheet' : 'Proses cutoff'}
         </Button>
         <Button variant="outline" icon={Save} onClick={() => void submit(false)} disabled={busy || finished || changed.length + added.length === 0}>
@@ -467,15 +470,16 @@ export function CutoffOrderForm({
   );
 }
 
-/** PO yang akan dipakai saat terbit dan sisanya (F-19, F-44); merah bila order melebihi sisa. */
+/** PO yang akan dipakai saat terbit dan sisanya (F-19, F-44); kelebihan hanya sebagai informasi. */
 function PoCell({ po, needPcs, uom, selected }: { po: CutoffPo; needPcs: number; uom: string; selected: boolean }) {
   if (!po) return <span className="text-[12px] font-semibold text-warn">{selected ? 'Part tidak ada di PO pilihan' : 'Pilih nomor PO dahulu'}</span>;
-  const kurang = needPcs > po.remainingPcs;
+  const excess = poExcessPcs(po.remainingPcs, needPcs);
   return (
     <div>
       <p className="font-mono text-[12px] font-semibold">{po.sapPoNo}/{po.item}</p>
-      <p className={cn('mt-0.5 text-[12px] tabular-nums', kurang ? 'font-semibold text-ng' : 'text-ink-muted')}>
-        {kurang ? 'Kurang · ' : ''}sisa {numberLabel(po.remainingPcs)} / {numberLabel(po.openQty)} {uom}
+      <p className={cn('mt-0.5 text-[12px] tabular-nums', excess > 0 ? 'font-semibold text-warn' : 'text-ink-muted')}>
+        Sisa {numberLabel(po.remainingPcs)} / {numberLabel(po.openQty)} {uom}
+        {excess > 0 && <span className="block">Melebihi sisa PO {numberLabel(excess)} {uom}. Tetap bisa dipesan.</span>}
       </p>
     </div>
   );

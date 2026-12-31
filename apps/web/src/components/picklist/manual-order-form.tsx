@@ -9,7 +9,7 @@ import type { OrderOption, OrderPoWindow } from '@/lib/queries';
 import { SelectSearch } from '@/components/ui/select-search';
 import { cn } from '@/components/ui/cn';
 import { useFeedback } from '@/components/ui/feedback-provider';
-import { isPoValidForDelivery, orderQuantityLimit } from '@ares/domain';
+import { isPoValidForDelivery, poExcessPcs } from '@ares/domain';
 
 const INPUT =
   'h-11 w-full rounded-2xl border border-line bg-field px-4 text-[15px] outline-none transition-colors duration-200 focus:border-line-strong focus:bg-card';
@@ -94,23 +94,18 @@ export function ManualOrderForm({
   const masalahMaster = vendor?.setupIssues ?? [];
   const kendalaPo = (vendor?.parts ?? []).flatMap((part) => {
     const po = poTersedia(part, deliveryDate);
-    if (orderQuantityLimit(po.sisa, part.qtyPerBox, part.usesKanban) > 0) return [];
     const alasan = !po.adaItem ? 'Tidak ada item PO aktif untuk tanggal kirim ini'
-      : po.sisa <= 0 ? `Sisa PO habis (0 dari ${po.qtyPo} ${part.uom})`
-      : !Number.isFinite(po.sisa) ? 'Sisa PO tidak valid'
       : part.usesKanban && (!Number.isSafeInteger(part.qtyPerBox) || part.qtyPerBox < 1)
-        ? 'Qty per kanban belum valid'
-        : `Sisa ${po.sisa} ${part.uom}, minimal ${part.usesKanban ? part.qtyPerBox : 1} ${part.uom}${part.usesKanban ? ' untuk 1 kanban' : ''}`;
+        ? 'Qty per kanban belum valid' : null;
+    if (!alasan) return [];
     return [{ id: part.id, partNo: part.partNo, alasan }];
   });
   const invalidQuantity = (vendor?.parts ?? []).some(part => {
     const value = boxesByPart[part.id] ?? '';
     return value !== '' && (!Number.isSafeInteger(Number(value)) || Number(value) < 0);
   });
-  const partDipilihBermasalah = (vendor?.parts ?? []).filter((part) => {
-    const box = Math.max(0, Number(boxesByPart[part.id] ?? 0) || 0);
-    return poReady && box > orderQuantityLimit(poTersedia(part, deliveryDate).sisa, part.qtyPerBox, part.usesKanban);
-  });
+  const kendalaById = new Map(kendalaPo.map(issue => [issue.id, issue.alasan]));
+  const partDipilihBermasalah = kendalaPo.filter(part => poReady && Number(boxesByPart[part.id]) > 0);
   const unitTotals = new Map<string, number>();
   for (const part of vendor?.parts ?? []) {
     const qty = Number(boxesByPart[part.id] ?? 0);
@@ -166,7 +161,7 @@ export function ManualOrderForm({
     }
     if (partDipilihBermasalah.length > 0) {
       setError(
-        `${partDipilihBermasalah[0]!.partNo}: PO aktif tidak tersedia atau sisa qty PO tidak cukup.`,
+        `${partDipilihBermasalah[0]!.partNo}: ${partDipilihBermasalah[0]!.alasan}.`,
       );
       return;
     }
@@ -349,14 +344,13 @@ export function ManualOrderForm({
                 {vendor.parts.map((part) => {
                   const dipilih = Number(boxesByPart[part.id] ?? 0) > 0;
                   const po = poTersedia(part, deliveryDate);
-                  const maxQty = orderQuantityLimit(po.sisa, part.qtyPerBox, part.usesKanban);
+                  const kendala = kendalaById.get(part.id);
                   const entered = Number(boxesByPart[part.id] ?? 0);
                   const invalid = !Number.isSafeInteger(entered) || entered < 0;
-                  const overLimit = Boolean(selectedPoNo) && entered > maxQty;
-                  const unit = part.usesKanban ? 'kanban' : part.uom;
-                  const qtyError = invalid ? 'Isi angka bulat minimal 0.' : overLimit ? `Melebihi sisa PO. Maksimal ${maxQty.toLocaleString('id-ID')} ${unit}.` : null;
-                  const pcsDipilih = (Number(boxesByPart[part.id] ?? 0) || 0) * part.qtyPerBox;
-                  const poCukup = maxQty > 0 && !invalid && !overLimit;
+                  const qtyError = invalid ? 'Isi angka bulat minimal 0.' : null;
+                  const pcsDipilih = entered * (part.usesKanban ? part.qtyPerBox : 1);
+                  const excess = poExcessPcs(po.sisa, pcsDipilih);
+                  const poCukup = !kendala && !invalid && !excess && po.sisa > 0;
                   return (
                     <tr
                       key={part.id}
@@ -384,14 +378,8 @@ export function ManualOrderForm({
                               : 'border-warn/35 bg-warn/10 text-warn',
                           )}
                         >
-                          {!selectedPoNo && poNos.length > 1 ? 'Pilih nomor PO dahulu' : !po.adaItem
-                            ? 'Tidak ada di PO pilihan'
-                            : po.sisa <= 0
-                              ? `PO habis · 0 / ${po.qtyPo} ${part.uom}`
-                              : maxQty === 0 ? kendalaPo.find(issue => issue.id === part.id)?.alasan
-                              : pcsDipilih > po.sisa
-                                ? `PO kurang · sisa ${po.sisa} ${part.uom}`
-                                : `Sisa PO · ${po.sisa} / ${po.qtyPo} ${part.uom}`}
+                          {!selectedPoNo ? 'Pilih nomor PO dahulu' : kendala ??
+                            `Sisa PO · ${po.sisa} / ${po.qtyPo} ${part.uom}`}
                         </span>
                       </td>
                       <td className="min-w-60 px-5 py-3 text-right">
@@ -400,18 +388,23 @@ export function ManualOrderForm({
                           type="number"
                           inputMode="numeric"
                           min={0}
-                          max={maxQty}
                           step={1}
                           aria-invalid={Boolean(qtyError)}
                           aria-describedby={`qty-help-${part.id}`}
-                          disabled={!poReady || Boolean(poError) || maxQty <= 0 || sibuk}
+                          disabled={!poReady || Boolean(poError) || !selectedPoNo || Boolean(kendala) || sibuk}
                           value={boxesByPart[part.id] ?? '0'}
                           onFocus={(event) => event.currentTarget.select()}
                           onChange={(event) => ubahJumlah(part.id, event.target.value)}
                           className={cn('h-10 w-28 rounded-xl border bg-field px-3 text-right text-[15px] font-semibold tabular outline-none transition-colors focus:border-accent focus:bg-card disabled:opacity-50', qtyError ? 'border-ng' : 'border-line')}
                         />
                         <div id={`qty-help-${part.id}`} className="mt-2 text-xs leading-5 text-ink-muted">
-                          {poReady && !selectedPoNo ? 'Pilih nomor PO untuk melihat sisa qty.' : poReady ? <><span className="block">Sisa PO {po.sisa.toLocaleString('id-ID')} {part.uom}{part.usesKanban ? ` · ${part.qtyPerBox.toLocaleString('id-ID')} ${part.uom}/kanban` : ''}</span><span className="block font-semibold text-ink-soft">Maksimal {maxQty.toLocaleString('id-ID')} {unit}</span></> : 'Menunggu pemeriksaan PO'}
+                          {poReady && selectedPoNo && !kendala && !invalid && (
+                            <span className={excess > 0 ? 'font-semibold text-warn' : undefined}>
+                              {pcsDipilih.toLocaleString('id-ID')} {part.uom}
+                              {excess > 0 ? ` · Melebihi sisa PO ${excess.toLocaleString('id-ID')} ${part.uom}. Tetap bisa dipesan.`
+                                : po.sisa === 0 ? ' · Sisa PO habis. Tetap bisa dipesan.' : ''}
+                            </span>
+                          )}
                           {qtyError && <p role="alert" className="mt-1 text-ng">{qtyError}</p>}
                         </div>
                       </td>
@@ -483,7 +476,7 @@ export function ManualOrderForm({
         >
           Batal
         </button>
-        {partDipilihBermasalah.length > 0 && <p role="status" className="text-sm text-ng">Kurangi qty yang melebihi batas PO sebelum menerbitkan.</p>}
+        {partDipilihBermasalah.length > 0 && <p role="status" className="text-sm text-ng">Isi 0 untuk part yang tidak bisa dipesan.</p>}
         </div>
       </section>
     </div>

@@ -4,36 +4,19 @@ import {
   pickPoItem,
   pickRecoveryPoItem,
   poPeriodForDate,
-  checkPoOpenQty,
+  poExcessPcs,
   canTransition,
   assertTransition,
   settleRecoveredOrders,
   type PoCandidate,
 } from './picklist';
 
-describe('checkPoOpenQty (F-19)', () => {
-  it('mengizinkan jumlah tepat sampai open qty', () => {
-    expect(checkPoOpenQty({ openQty: 1_000, orderedPcs: 700, newPcs: 300 })).toEqual({
-      allowed: true,
-      reason: null,
-      availablePcs: 300,
-      projectedPcs: 1_000,
-    });
-  });
-
-  it('memblokir jumlah yang membuat total pesanan melebihi qty PO', () => {
-    expect(checkPoOpenQty({ openQty: 1_000, orderedPcs: 700, newPcs: 301 })).toEqual({
-      allowed: false,
-      reason: 'PO_OPEN_QTY',
-      availablePcs: 300,
-      projectedPcs: 1_001,
-    });
-  });
-
-  it('sisa PO tidak pernah negatif walau pesanan lama melebihi qty PO hasil tarik ulang', () => {
-    expect(checkPoOpenQty({ openQty: 1_000, orderedPcs: 1_200, newPcs: 0 })).toMatchObject({
-      allowed: false, availablePcs: 0,
-    });
+describe('poExcessPcs', () => {
+  it('menampilkan kelebihan tanpa membatasi qty order', () => {
+    expect(poExcessPcs(300, 300)).toBe(0);
+    expect(poExcessPcs(300, 301)).toBe(1);
+    expect(poExcessPcs(0, 200)).toBe(200);
+    expect(poExcessPcs(10, 20)).toBe(10);
   });
 });
 

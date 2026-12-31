@@ -32,8 +32,6 @@ export function validateGrForSap(input: GrSapValidation): string[] {
     if (!item.uom?.trim()) errors.push(`${prefix} UOM belum tersedia`);
     if (!item.poMatchesVendor) errors.push(`${prefix} PO tidak aktif untuk supplier ini`);
     if (!item.poMatchesPart) errors.push(`${prefix} item PO tidak sesuai dengan part`);
-    if (item.poOpenQty != null && item.qty > item.poOpenQty)
-      errors.push(`${prefix} quantity ${item.qty} melebihi sisa PO ${item.poOpenQty}`);
   });
   return errors;
 }

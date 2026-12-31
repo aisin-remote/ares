@@ -54,13 +54,13 @@ describe('validasi GR sebelum SAP', () => {
     ]);
   });
 
-  it('menolak quantity yang melebihi sisa PO', () => {
+  it('mengizinkan GR melebihi qty PO', () => {
     expect(
       validateGrForSap({
         ...valid,
         items: [{ ...valid.items[0]!, qty: 101 }],
       }),
-    ).toEqual(['Baris 1: quantity 101 melebihi sisa PO 100']);
+    ).toEqual([]);
   });
 
   it('menolak receipt tanpa barang', () => {

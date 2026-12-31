@@ -67,7 +67,7 @@ export default async function PoVendorPage({
           },
           { label: 'Qty PO', value: total('openQty'), hint: supplier.syncedAt ? `Dibaca dari staging ${waktu(supplier.syncedAt)}` : 'Belum ada PO pada bulan ini' },
           { label: 'Sudah dipesan', value: total('orderedPcs'), hint: 'Order Sheet yang tidak dibatalkan' },
-          { label: 'Sisa', value: total('remainingPcs'), hint: 'Masih bisa dipesan bulan ini' },
+          { label: 'Sisa', value: total('remainingPcs'), hint: 'Order boleh melebihi sisa PO' },
         ].map((metric) => (
           <Card key={metric.label} className="p-5">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{metric.label}</p>

@@ -17,33 +17,9 @@ export interface PoCandidate {
   validTo: string | null;
 }
 
-export interface PoOpenQtyInput {
-  /** Qty PO item hasil tarik bulanan dari SAP (F-44). */
-  openQty: number;
-  /**
-   * Pcs yang sudah dipesan ARES pada PO item: semua Order Sheet yang tidak
-   * batal, termasuk yang sudah diterima. Kekurangan kirim dihitung di Order
-   * Sheet recovery-nya, bukan di order asal (keputusan 2026-11-03).
-   */
-  orderedPcs: number;
-  /** Pcs yang hendak diterbitkan sekarang. */
-  newPcs: number;
-}
-
-/** F-19: satu keputusan murni yang dipakai order manual dan cutoff otomatis. */
-export function checkPoOpenQty(input: PoOpenQtyInput): {
-  allowed: boolean;
-  reason: 'PO_OPEN_QTY' | null;
-  availablePcs: number;
-  projectedPcs: number;
-} {
-  for (const [name, value] of Object.entries(input)) {
-    if (!Number.isInteger(value) || value < 0) throw new Error(`${name} harus bilangan bulat ≥ 0`);
-  }
-  const availablePcs = Math.max(0, input.openQty - input.orderedPcs);
-  const projectedPcs = input.orderedPcs + input.newPcs;
-  const allowed = projectedPcs <= input.openQty;
-  return { allowed, reason: allowed ? null : 'PO_OPEN_QTY', availablePcs, projectedPcs };
+// The PO balance is advisory. ARES requires an active item, SAP decides GR tolerance.
+export function poExcessPcs(remainingPcs: number, requestedPcs: number): number {
+  return Math.max(0, requestedPcs - Math.max(0, remainingPcs));
 }
 
 /** Periode bisnis PO, bukan tanggal sinkronisasi atau tanggal GR. */
